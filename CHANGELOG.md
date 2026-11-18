@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 
 This fork was branched from [Vorbroker/Vribbels-CZN-Optimizer](https://github.com/Vorbroker/Vribbels-CZN-Optimizer) at v1.7.0 (2026-02-07) and restarts versioning from v1.0.0. For the pre-fork history, see the upstream repository's CHANGELOG.
 
+## [2.7.1] - unreleased
+
+### Changed
+
+- Checklist: the season 5 estimate counts part 2's achievements and Great Rift records.
+
 ## [2.7.0] - Galactic Disaster, Two Beta Tabs
 
 ### Added

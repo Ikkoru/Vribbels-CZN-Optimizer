@@ -318,20 +318,20 @@ SEASON_ESTIMATE = {
             (30 + 18) * 300,                        # Story nodes and star tiers
         ),
     },
-    # Off the build-126 client, which holds the first part's story and
-    # achievements alone; re-read with each of the season's patches.
+    # Off the build-166 client, which holds the first two parts' story
+    # and achievements; re-read when the third part's patch lands.
     "disaster_s05": {
         "days": 63,
         "fixed": (
             9 * 5 * 1000,                           # Chaos weekly progress
-            (4 + 4) * 4000,                         # Great Rift weekly: season 4's
-            (10 + 10) * 500,                        # Great Rift records: season 4's
-            9800,                                   # Mission Records
-            17900,                                  # Chaos Investigation
-            9300,                                   # Battle Report
+            (4 + 4) * 4000,                         # Great Rift weekly
+            9400,                                   # Great Rift records
+            10200,                                  # Mission Records
+            18300,                                  # Chaos Investigation
+            11300,                                  # Battle Report
             11550,                                  # Annihilation Reward
             11 * 1000,                              # Seasonal Chaos first clear
-            3 * (10 + 6) * 300,                     # Story, chapter 1's times three
+            3 * (10 + 6) * 300,                     # Story: two chapters read, the third as theirs
         ),
     },
 }
