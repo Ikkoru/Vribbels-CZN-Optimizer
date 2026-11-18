@@ -69,10 +69,10 @@ def _rows(addon, field):
 
 def run():
     add_source_to_path()
-    from capture.manager import ADDON_TEMPLATE
+    from capture.manager import ADDON_PATH, addon_source
 
     namespace = {}
-    exec(compile(ADDON_TEMPLATE, "<ADDON_TEMPLATE>", "exec"), namespace)
+    exec(compile(addon_source(), str(ADDON_PATH), "exec"), namespace)
     from .check_capture_history import addon_tables
     namespace.update(addon_tables())
     Addon = namespace["Addon"]
@@ -590,39 +590,39 @@ def run():
 
 # What this check must catch, for `checks/faults.py`.
 FAULTS = [
-    ("a Trauma Code's tables not kept", "capture.manager:ADDON_TEMPLATE",
+    ("a Trauma Code's tables not kept", "capture.addon:Addon",
      '"chaos_assault_entity", "trauma_code_entities",',
      '"chaos_assault_entity",', "the Trauma Codes held read"),
-    ("a login table sent as a list dropped", "capture.manager:ADDON_TEMPLATE",
+    ("a login table sent as a list dropped", "capture.addon:Addon",
      "if isinstance(data.get(key), (dict, list)) and data[key]:",
      "if isinstance(data.get(key), dict) and data[key]:",
      "the Trauma Codes held read"),
-    ("a Trauma Code claim dropped", "capture.manager:ADDON_TEMPLATE",
+    ("a Trauma Code claim dropped", "capture.addon:Addon",
      '+ [data.get("mission_entity")]', "+ []",
      "after the login and one claim"),
-    ("a sticker's claim dropped", "capture.manager:ADDON_TEMPLATE",
+    ("a sticker's claim dropped", "capture.addon:Addon",
      'for code in (data.get("entity"), data.get("trauma_code_entity")):',
      'for code in (data.get("entity"),):', "the sticker's claim left"),
-    ("a chapter's stars not kept", "capture.manager:ADDON_TEMPLATE",
+    ("a chapter's stars not kept", "capture.addon:Addon",
      '                    "story_node_mission_disaster_entities",\n', '',
      "story_node_mission_disaster_entities did not reach"),
-    ("a clear's stars dropped", "capture.manager:ADDON_TEMPLATE",
+    ("a clear's stars dropped", "capture.addon:Addon",
      "for row in (moving.get(STAR_MOVES_FIELD) or ()",
      "for row in (()", "story_map_condition did not reach"),
-    ("a Trauma Code claim-all dropped", "capture.manager:ADDON_TEMPLATE",
+    ("a Trauma Code claim-all dropped", "capture.addon:Addon",
      'claims = data.get("entities")', "claims = None", "after a claim-all"),
-    ("a Trauma Code filed as a completion", "capture.manager:ADDON_TEMPLATE",
+    ("a Trauma Code filed as a completion", "capture.addon:Addon",
      "                                        or TRAUMA_CODE_ROW in row):",
      "                                        ):",
      "filed as an event's completion"),
-    ("a gift claim replacing the last", "capture.manager:ADDON_TEMPLATE",
+    ("a gift claim replacing the last", "capture.addon:Addon",
      '                    held.setdefault(str(value["define_id"]), {})[\n'
      '                        str(value["reward_id"])] = value',
      '                    held[str(value["define_id"])] = {\n'
      '                        str(value["reward_id"]): value}',
      "two gifts claimed"),
     ("the free Rescues under reset_resp ignored",
-     "capture.manager:ADDON_TEMPLATE",
+     "capture.addon:Addon",
      '                     held.get("gacha_free_entities")',
      '                     None', "the free Rescues read"),
 ]

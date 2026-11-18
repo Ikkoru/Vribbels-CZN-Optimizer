@@ -163,11 +163,11 @@ def _the_addon_says_it(said_list, addon, flow):
 
 def _the_reader_hears_it():
     """Complaints about the reader, or []."""
-    from capture.manager import (ADDON_TEMPLATE, CaptureManager,
-                                 LOGIN_MARKER)
+    from capture.manager import (LOGIN_MARKER, CaptureManager,
+                                 addon_source)
     import tempfile
     out = []
-    if f'LOGIN_MARKER = "{LOGIN_MARKER}"' not in ADDON_TEMPLATE:
+    if f'LOGIN_MARKER = "{LOGIN_MARKER}"' not in addon_source():
         out.append(
             f"the reader watches for {LOGIN_MARKER!r} and the addon "
             f"template prints something else. No login would be held, and "
@@ -220,7 +220,7 @@ FAULTS = [
      "",
      "not at the 10.0s cap"),
     ("the marker not printed on a first login",
-     "capture.manager:ADDON_TEMPLATE",
+     "capture.addon:Addon",
      "        self.log_callback(LOGIN_MARKER)\n"
      "        if was is None or self.saved_path is None:\n"
      "            return                       # the capture's first login\n",

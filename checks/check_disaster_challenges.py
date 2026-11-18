@@ -333,7 +333,7 @@ def _addon():
     import capture.manager as manager
     from .check_capture_history import addon_tables
     namespace = {}
-    exec(compile(manager.ADDON_TEMPLATE, "<ADDON_TEMPLATE>", "exec"),
+    exec(compile(manager.addon_source(), str(manager.ADDON_PATH), "exec"),
          namespace)
     namespace.update(addon_tables())
     return namespace["Addon"](Path(tempfile.mkdtemp()),
@@ -481,7 +481,7 @@ def _capture_failures():
     import capture.manager as manager
     from .check_capture_history import addon_tables
     namespace = {}
-    exec(compile(manager.ADDON_TEMPLATE, "<ADDON_TEMPLATE>", "exec"),
+    exec(compile(manager.addon_source(), str(manager.ADDON_PATH), "exec"),
          namespace)
     namespace.update(addon_tables())
     again = namespace["Addon"](Path(addon.output_dir),
@@ -719,7 +719,7 @@ FAULTS = [
     ("a list's tag ignored", "game_client:_challenge_list",
      "if tagged is not None and row.get(\"link_relic_id\") not in tagged:",
      "if False:", "a tagged list read as"),
-    ("a progress report unclaims", "capture.manager:ADDON_TEMPLATE",
+    ("a progress report unclaims", "capture.addon:Addon",
      '            if row.get("complete_time"):\n'
      '                held["complete_time"] = row["complete_time"]\n'
      '            held.setdefault("complete_time", 0)\n'
@@ -727,29 +727,29 @@ FAULTS = [
      '            held["complete_time"] = row.get("complete_time", 0)\n'
      '            held.setdefault("season_id", season)',
      "unclaimed a claimed row"),
-    ("a claim ignored", "capture.manager:ADDON_TEMPLATE",
+    ("a claim ignored", "capture.addon:Addon",
      '        claimed = data.get("achievement_entities")',
      "        claimed = None", "a claim's achievement_entities"),
-    ("a run's archives ignored", "capture.manager:ADDON_TEMPLATE",
+    ("a run's archives ignored", "capture.addon:Addon",
      "        self._run_finds(data, found, RUN_FINDS_DEPTH)", "",
      "after one finished run and one open"),
-    ("the codex leaves stale finds", "capture.manager:ADDON_TEMPLATE",
+    ("the codex leaves stale finds", "capture.addon:Addon",
      '            self._drop_run_finds("chaos_")', "            pass",
      "a whole codex did not replace"),
     ("finished runs kept at their highest, not added",
-     "capture.manager:ADDON_TEMPLATE",
+     "capture.addon:Addon",
      "                self.chaos_run_finds.get(item, 0) + count)",
      "                max(self.chaos_run_finds.get(item, 0), count))",
      "add up to"),
-    ("a run's close not ending it", "capture.manager:ADDON_TEMPLATE",
+    ("a run's close not ending it", "capture.addon:Addon",
      "        if asked == CHAOS_CLOSES:\n            self._bank_run()", "",
      "add up to"),
-    ("the codex dropping the open run", "capture.manager:ADDON_TEMPLATE",
+    ("the codex dropping the open run", "capture.addon:Addon",
      "                                if not item.startswith(prefix)}\n",
      "                                if not item.startswith(prefix)}\n"
      "        self.chaos_run_open = {}\n",
      "dropped the open run's finds"),
-    ("not seeded from the last snapshot", "capture.manager:ADDON_TEMPLATE",
+    ("not seeded from the last snapshot", "capture.addon:Addon",
      '        held = previous.get("disaster_achievement_entities")\n'
      '        if isinstance(held, dict):\n'
      '            self.disaster_achievements = held',
@@ -814,10 +814,10 @@ FAULTS = [
     ("a step not on its Event's spot", "disaster_challenges:board",
      'here = (event or "").partition("-")[0]', 'here = event or ""',
      "lights []"),
-    ("a leaving not heard", "capture.manager:ADDON_TEMPLATE",
-     "        elif asked in (EVENT_LEAVES, CHAOS_CLOSES) \\\\\n",
-     "        elif asked == CHAOS_CLOSES \\\\\n", "after encounter/exit_encounter"),
-    ("a step moved on to not heard", "capture.manager:ADDON_TEMPLATE",
+    ("a leaving not heard", "capture.addon:Addon",
+     "        elif asked in (EVENT_LEAVES, CHAOS_CLOSES) \\\n",
+     "        elif asked == CHAOS_CLOSES \\\n", "after encounter/exit_encounter"),
+    ("a step moved on to not heard", "capture.addon:EVENT_SAYS",
      'EVENT_SAYS = ("encounter/get_info", "encounter/next_encounter")',
      'EVENT_SAYS = ("encounter/get_info",)',
      "after encounter/next_encounter"),
@@ -829,7 +829,7 @@ FAULTS = [
      "capture.manager:CaptureManager._read_proxy_output",
      "            self._set_chaos_event(None)\n", "",
      "the reader told the app of"),
-    ("every reply said, moved or not", "capture.manager:ADDON_TEMPLATE",
+    ("every reply said, moved or not", "capture.addon:Addon",
      "        if event != self.chaos_event:\n            self.chaos_event = event\n"
      '            self.log_callback("%s %s" % (EVENT_MARKER, event or ""))',
      "        self.chaos_event = event\n"

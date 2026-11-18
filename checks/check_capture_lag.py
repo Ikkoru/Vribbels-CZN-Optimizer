@@ -77,11 +77,11 @@ def _pair(addon, sent_at, got_at):
 
 def run():
     add_source_to_path()
-    from capture.manager import (ADDON_TEMPLATE, LAG_MARKER, split_lag)
+    from capture.manager import (LAG_MARKER, addon_source, split_lag)
     from ui.tabs.capture_tab import lag_text
 
     failures = []
-    if f'LAG_MARKER = "{LAG_MARKER}"' not in ADDON_TEMPLATE:
+    if f'LAG_MARKER = "{LAG_MARKER}"' not in addon_source():
         failures.append(
             f"the reader takes lines apart at {LAG_MARKER!r} and the addon "
             f"template does not define the same marker. The stamp would "

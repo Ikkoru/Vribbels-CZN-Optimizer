@@ -23,8 +23,7 @@ an account holding both research nodes and two passes too many for one
 holding neither.
 
 The fourth is the capture end: nothing downstream can show a board the
-addon does not save, and `ADDON_TEMPLATE` is a string literal that
-`compileall` cannot see.
+addon does not save.
 
 No Tk and no snapshot -- the shapes are synthesised here.
 """
@@ -39,7 +38,7 @@ NAME = "excursions"
 def run():
     add_source_to_path()
     import excursions as ex
-    from capture.manager import ADDON_TEMPLATE
+    from capture.manager import addon_source
 
     failures = []
 
@@ -104,9 +103,9 @@ def run():
             )
 
     # The addon has to save it, or none of the above ever sees data.
-    if not _template_saves(ADDON_TEMPLATE, ex.BOARD_FIELD):
+    if not _template_saves(addon_source(), ex.BOARD_FIELD):
         failures.append(
-            f"ADDON_TEMPLATE's save_data does not carry {ex.BOARD_FIELD!r}. "
+            f"the addon's save_data does not carry {ex.BOARD_FIELD!r}. "
             f"The board would be captured and dropped, and every count "
             f"would read `-` with nothing to say why."
         )
@@ -114,16 +113,16 @@ def run():
     # The same shape of loss, for the one payload carrying the Great
     # Rift weekly score. Nothing reads it yet, so a snapshot missing it
     # would go unnoticed until somebody came to show it.
-    if not _template_saves(ADDON_TEMPLATE, "disaster_boss_rank_entities"):
+    if not _template_saves(addon_source(), "disaster_boss_rank_entities"):
         failures.append(
-            "ADDON_TEMPLATE's save_data does not carry "
+            "the addon's save_data does not carry "
             "'disaster_boss_rank_entities'. It is the only thing the game "
             "sends that holds the Great Rift weekly score, and the frame "
             "it arrives in is otherwise dropped whole."
         )
-    if not _template_saves(ADDON_TEMPLATE, "disaster_boss_reward_entities"):
+    if not _template_saves(addon_source(), "disaster_boss_reward_entities"):
         failures.append(
-            "ADDON_TEMPLATE's save_data does not carry "
+            "the addon's save_data does not carry "
             "'disaster_boss_reward_entities': from season 5 the Great Rift "
             "weekly score is there, the rank row reading 0.")
     failures.extend(_one_rank_row_is_merged())
@@ -328,15 +327,15 @@ def _template_saves(source, field):
 
 # What this check must catch, for `checks/faults.py`.
 FAULTS = [
-    ("the login's boss table not kept", "capture.manager:ADDON_TEMPLATE",
+    ("the login's boss table not kept", "capture.addon:Addon",
      '            self.disaster_boss_rewards = data["disaster_boss_reward_entities"]\n',
      "            pass\n",
      "the login's `disaster_boss_reward_entities` was not kept"),
-    ("the clear's nested boss row not read", "capture.manager:ADDON_TEMPLATE",
-     '        hunt = hunt.get("disaster_boss_hunt_result") \\',
-     '        hunt = hunt.get("disaster_boss_hunt_result_") \\',
+    ("the clear's nested boss row not read", "capture.addon:Addon",
+     '        hunt = hunt.get("disaster_boss_hunt_result") ',
+     '        hunt = hunt.get("disaster_boss_hunt_result_") ',
      "under `return_info.disaster_boss_hunt_result`"),
-    ("the boss table not saved", "capture.manager:ADDON_TEMPLATE",
+    ("the boss table not saved", "capture.addon:Addon",
      '            "disaster_boss_reward_entities": self.disaster_boss_rewards,\n',
      "",
      "'disaster_boss_reward_entities': from season 5"),

@@ -183,7 +183,7 @@ def _addon():
     import capture.manager as manager
     from .check_capture_history import addon_tables
     namespace = {}
-    exec(compile(manager.ADDON_TEMPLATE, "<ADDON_TEMPLATE>", "exec"),
+    exec(compile(manager.addon_source(), str(manager.ADDON_PATH), "exec"),
          namespace)
     namespace.update(addon_tables())
     return namespace["Addon"](Path(tempfile.mkdtemp()),
@@ -457,19 +457,19 @@ FAULTS = [
      "line = next((clean(row.get(\"text_en\")) for row in lines",
      "line = next((clean(row.get(\"text_en\")) for row in lines[::-1]",
      "the opening line"),
-    ("a run's breakdowns ignored", "capture.manager:ADDON_TEMPLATE",
+    ("a run's breakdowns ignored", "capture.addon:Addon",
      '        broken = data.get("psychosis_chars")',
      "        broken = None", "psychosis_chars did not reach"),
-    ("a run's changed records ignored", "capture.manager:ADDON_TEMPLATE",
+    ("a run's changed records ignored", "capture.addon:Addon",
      '        entries = data.get("changed_counseling_archive_array")',
      "        entries = None", "changed_counseling_archive_array did not"),
-    ("a counseling not ending the breakdown", "capture.manager:ADDON_TEMPLATE",
+    ("a counseling not ending the breakdown", "capture.addon:Addon",
      '            fields = {"psychosis_id": None, "psychosis_recover_price_id": None}',
      "            fields = {}", "left the breakdown"),
-    ("a counseling never tracked", "capture.manager:ADDON_TEMPLATE",
+    ("a counseling never tracked", "capture.addon:Addon",
      "                    self.pending_counselings[qid] = int(res_id)",
      "                    pass", "left the breakdown"),
-    ("a partner card patched", "capture.manager:ADDON_TEMPLATE",
+    ("a partner card patched", "capture.addon:Addon",
      '            if (isinstance(row, dict) and "id" not in row\n',
      "            if (isinstance(row, dict)\n", "partner card's row"),
     ("an unclaimed pick not counted", "epione:_combatant",

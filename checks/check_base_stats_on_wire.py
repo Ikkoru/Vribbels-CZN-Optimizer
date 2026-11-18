@@ -63,9 +63,9 @@ SORTIE = [["ZERO_TACTICS_MAX_HP_UP_RATE__VALUE", "m", [20]]]
 
 
 def _addon(folder):
-    from capture.manager import ADDON_TEMPLATE
+    from capture.manager import ADDON_PATH, addon_source
     namespace = {}
-    exec(compile(ADDON_TEMPLATE, "<ADDON_TEMPLATE>", "exec"), namespace)
+    exec(compile(addon_source(), str(ADDON_PATH), "exec"), namespace)
     namespace.update(addon_tables())
     return namespace["Addon"](Path(folder), log_callback=lambda *a: None)
 
@@ -903,7 +903,7 @@ FAULTS = [
     ("the client's unplayable list ignored", "base_stats_store:audit",
      "own -= set(guests)", "own -= set()",
      "the client's list stands for the mark"),
-    ("a guest not marked", "capture.manager:ADDON_TEMPLATE",
+    ("a guest not marked", "capture.addon:Addon",
      '            if rec.get("is_custom_char") is True:\n'
      '                row["guest"] = True\n',
      "", "is filed `guest`"),

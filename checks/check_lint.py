@@ -8,11 +8,11 @@ branch no check takes. Ruff reads every line, in about a second.
 
 Two runs:
 
-1. `Vribbels/`, `checks/` and `docs/`, under the repo's `ruff.toml`;
-2. the capture addon AS MITMDUMP RUNS IT: the script
-   `_generate_addon_script` writes, constants appended. The template on
-   its own reads two dozen undefined names that generation supplies, and
-   `compileall` cannot see inside the string at all.
+1. `Vribbels/`, `checks/` and `docs/`, under the repo's `ruff.toml`,
+   which leaves out the capture addon;
+2. the capture addon, `capture/addon.py`, with the names
+   `_generate_addon_script` appends to it given as builtins: on its own
+   the file reads two dozen names that only generation defines.
 
 The ruff version is pinned, so a release that adds a rule to a family
 `ruff.toml` selects cannot fail this overnight; moving the pin is an
@@ -21,6 +21,7 @@ uv's `uvx`; where that is not installed, or ruff cannot be fetched, the
 check skips and says why.
 """
 
+import ast
 import shutil
 import subprocess
 import tempfile
@@ -68,10 +69,22 @@ def _ruff(uvx, args):
             and not line.startswith(("Found ", "All checks", "["))], None
 
 
-def _generated_addon(folder):
-    from capture.manager import CaptureManager
-    return CaptureManager(folder, log_callback=lambda *a, **k: None) \
-        ._generate_addon_script(debug_mode=False)
+def _appended_names():
+    """The names `_generate_addon_script` assigns after the addon's own
+    text: what the addon reads and does not define."""
+    from capture.manager import CaptureManager, addon_source
+    folder = Path(tempfile.mkdtemp(prefix="lint_addon_"))
+    try:
+        script = CaptureManager(folder, log_callback=lambda *a, **k: None) \
+            ._generate_addon_script(debug_mode=False)
+        text = script.read_text(encoding="utf-8")
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    tail = ast.parse(text[len(addon_source()):])
+    return sorted(target.id for node in tail.body
+                  if isinstance(node, ast.Assign)
+                  for target in node.targets
+                  if isinstance(target, ast.Name))
 
 
 def _complain(where, findings):
@@ -98,20 +111,16 @@ def run():
     if findings:
         failures.append(_complain("the repository", findings))
 
-    folder = Path(tempfile.mkdtemp(prefix="lint_addon_"))
-    try:
-        script = _generated_addon(folder)
-        findings, why = _ruff(uvx, [str(script), "--config",
-                                    str(REPO_ROOT / "ruff.toml")])
-    finally:
-        shutil.rmtree(folder, ignore_errors=True)
+    from capture.manager import ADDON_PATH
+    builtins = "builtins = [%s]" % ", ".join(
+        f'"{name}"' for name in _appended_names())
+    findings, why = _ruff(uvx, [str(ADDON_PATH), "--config",
+                                str(REPO_ROOT / "ruff.toml"),
+                                "--config", builtins])
     if findings is None:
-        failures.append(f"the generated capture addon could not be linted: "
-                        f"{why}")
+        failures.append(f"the capture addon could not be linted: {why}")
     elif findings:
-        failures.append(_complain(
-            "the generated capture addon (fix them in ADDON_TEMPLATE, "
-            "capture/manager.py)", findings))
+        failures.append(_complain("the capture addon", findings))
     return failures
 
 
@@ -125,7 +134,7 @@ def _a_name_never_defined():
 FAULTS = [
     ("a name never defined in the repository", _a_name_never_defined,
      None, None, "never_defined"),
-    ("a name never defined in the addon", "capture.manager:ADDON_TEMPLATE",
+    ("a name never defined in the addon", "capture.addon:SAVE_REPLACE_TRIES",
      "SAVE_REPLACE_TRIES = 5\n", "SAVE_REPLACE_TRIES = FIVE\n",
-     "generated capture addon"),
+     "the capture addon: "),
 ]

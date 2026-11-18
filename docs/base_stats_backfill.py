@@ -51,9 +51,9 @@ def _addon(folder):
     """The capture addon on `folder`, writing nothing until asked."""
     import base_stats_store
     import chaos_store
-    from capture.manager import ADDON_TEMPLATE
+    from capture.manager import ADDON_PATH, addon_source
     namespace = {}
-    exec(compile(ADDON_TEMPLATE, "<ADDON_TEMPLATE>", "exec"), namespace)
+    exec(compile(addon_source(), str(ADDON_PATH), "exec"), namespace)
     namespace.update(CHAR_NAMES={}, SET_NAMES={}, SLOT_NAMES={},
                      ITEM_NAMES={}, SKIN_NAMES={}, SKIN_PACK_NAMES={},
                      KNOWN_UNIT_IDS=set(), REGION_ROUTES={},

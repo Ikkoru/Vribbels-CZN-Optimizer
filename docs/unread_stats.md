@@ -13,7 +13,7 @@ A reader can only work off a snapshot if the capture wrote the field into one:
 | Case | Where | What a reader needs first |
 | ---- | ----- | ------------------------- |
 | **Kept whole under `characters`** | the `load/user` reply, which the capture stores entire | nothing -- read `raw["characters"][<key>]` |
-| **Kept by name** | the tuple beside the `event_*` sweep in `capture/manager.py`, with `story_event_entities` and the Sortie and Offensive records | nothing |
+| **Kept by name** | the tuple beside the `event_*` sweep in `capture/addon.py`, with `story_event_entities` and the Sortie and Offensive records | nothing |
 | **Kept as history** | the lifetime tables, and the Great Rift, Sortie and Full-Scale Offensive ranking readings, carried from one snapshot to the next by `_seed_from_previous` | nothing; `check_capture_history` pins them |
 | **Not kept** | only in the debug logs | add the key to that tuple -- a login table is kept whole by one string -- and pin it in `check_capture_event_state` |
 

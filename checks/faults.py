@@ -16,7 +16,9 @@ one fault at a time, and run the check against each.
   module-level assignment in it: "defaults_sync:_decide",
   "ui.defaults_notice:show". The fault replaces `old`, which must occur
   exactly once in that definition's source, with `new`; given lists of
-  each, it makes every replacement in turn.
+  each, it makes every replacement in turn. The capture addon is read
+  as text, never imported ("capture.addon:Addon"): its fault is a
+  patched copy of the file, which `TEXT_MODULES` says how to point at.
 - Or `where` is a function of the check's own module that breaks
   something itself, such as a data file the check reads, with `old`
   and `new` None.
@@ -72,6 +74,11 @@ from checks._harness import Skip, add_source_to_path, take_notes  # noqa: E402
 # A fault's process ends on this, then its verdict as JSON.
 VERDICT = "@@fault-verdict "
 TIMEOUT_S = 900
+
+# Modules the program reads as text and never imports, each with the
+# module attribute that names its file: a fault in one is a patched copy
+# of the file, and that attribute pointed at the copy.
+TEXT_MODULES = {"capture.addon": ("capture.manager", "ADDON_PATH")}
 
 
 # -------------------- finding and breaking a definition --------------------
@@ -165,6 +172,18 @@ def _rebind(old, new):
                 space[key] = new
 
 
+def _apply_to_text(module_name, path, source, first, old_text, text):
+    """A text module's fault: the patched file in a folder of this
+    process's own, and its holder's attribute pointed at it."""
+    holder_name, attribute = TEXT_MODULES[module_name]
+    start = len("".join(source.splitlines(keepends=True)[:first - 1]))
+    assert source[start:start + len(old_text)] == old_text
+    patched = source[:start] + text + source[start + len(old_text):]
+    copy = Path(tempfile.mkdtemp(prefix="fault-text-")) / path.name
+    copy.write_text(patched, encoding="utf-8", newline="")
+    setattr(importlib.import_module(holder_name), attribute, copy)
+
+
 def apply(fault, check_module):
     """Break what `fault` names, in this process."""
     _name, where, old, new, _says = fault
@@ -174,8 +193,12 @@ def apply(fault, check_module):
     module_name, _, qualname = where.partition(":")
     path, source = source_of(module_name)
     first, text = definition(source, qualname)
+    old_text = text
     for part, replacement in _pairs(old, new):
         text = text.replace(part, replacement, 1)
+    if module_name in TEXT_MODULES:
+        _apply_to_text(module_name, path, source, first, old_text, text)
+        return
     # Padded to its own line numbers, so a traceback points into the file.
     code = compile("\n" * (first - 1) + textwrap.dedent(text), str(path),
                    "exec")

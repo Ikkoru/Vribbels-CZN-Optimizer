@@ -53,10 +53,10 @@ def _coffee(addon):
 
 def run():
     add_source_to_path()
-    from capture.manager import ADDON_TEMPLATE
+    from capture.manager import ADDON_PATH, addon_source
 
     namespace = {}
-    exec(compile(ADDON_TEMPLATE, "<ADDON_TEMPLATE>", "exec"), namespace)
+    exec(compile(addon_source(), str(ADDON_PATH), "exec"), namespace)
     from .check_capture_history import addon_tables
     namespace.update(addon_tables())
     Addon = namespace["Addon"]

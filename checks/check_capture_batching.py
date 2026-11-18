@@ -47,10 +47,10 @@ def _drive(addon_class, output_dir, payload):
 def run():
     failures = []
     add_source_to_path()
-    from capture.manager import ADDON_TEMPLATE
+    from capture.manager import ADDON_PATH, addon_source
 
     namespace = {"__name__": "_addon_under_check"}
-    exec(compile(ADDON_TEMPLATE, "<ADDON_TEMPLATE>", "exec"), namespace)
+    exec(compile(addon_source(), str(ADDON_PATH), "exec"), namespace)
     from .check_capture_history import addon_tables
     namespace.update(addon_tables())
     addon_class = namespace["Addon"]

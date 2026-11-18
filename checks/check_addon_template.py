@@ -1,44 +1,52 @@
-"""The capture addon is a Python program inside a string literal.
+"""The capture addon, `capture/addon.py`, as mitmdump will run it.
 
-`ADDON_TEMPLATE` in `capture/manager.py` is written out to disk and then
-executed by mitmdump. It is roughly half of that file, and because it is
-a string, `python -m compileall` cannot see it: a syntax error there
-surfaces only when a capture starts, which is the worst possible moment
-to find one.
+`CaptureManager._generate_addon_script` writes the file's text, with a
+block of constants appended, to the snapshots folder, and mitmdump runs
+that script in ITS OWN Python. So:
 
-It also has a strict ASCII requirement. The generated script is written
-from a Windows process whose locale may be cp932 / cp949 / cp1252, and a
-smart quote or em dash in the template would fail to encode.
+- the addon may import the standard library and `zstandard`, and nothing
+  else: an import of the program's own modules, or of a package only the
+  program's Python has, fails the moment a capture starts;
+- the generated script must compile, constants and all;
+- the frozen build must carry the file where it looks for it.
 
-And it writes the snapshot ATOMICALLY. A capture rewrites one path for
-the whole session while the app reads that same path, so a write in
-place hands a reader a truncated file -- reported as a JSON error at
-some line number, which reads as corrupt data rather than as a race.
+It writes the snapshot ATOMICALLY. A capture rewrites one path for the
+whole session while the app reads that same path, so a write in place
+hands a reader a truncated file -- reported as a JSON error at some line
+number, which reads as corrupt data rather than as a race.
+
+And its markers are copies: the addon cannot import the reader's.
 """
 
 import ast
+import shutil
+import sys
+import tempfile
+from pathlib import Path
 
-from ._harness import add_source_to_path
+from ._harness import SOURCE_ROOT, add_source_to_path
 
-NAME = "capture addon template"
+NAME = "capture addon: imports, generated script, saves, markers"
+
+# Beyond the standard library: what mitmdump's own Python carries.
+ALLOWED_IMPORTS = {"zstandard"}
 
 
-def _save_marker_matches(failures):
+def _save_marker_matches(source, failures):
     """The reader's copy of the save marker must equal the addon's.
 
-    The addon is a GENERATED script and cannot import from the manager,
-    so the literal exists twice. Drift is silent and expensive: the
-    reader stops recognising a save, the app stops reloading, and the
-    tabs sit on whatever the first save of the session held -- which
-    during a login burst is an inventory and nothing else.
+    Drift is silent and expensive: the reader stops recognising a save,
+    the app stops reloading, and the tabs sit on whatever the first save
+    of the session held -- which during a login burst is an inventory and
+    nothing else.
     """
-    from capture.manager import ADDON_TEMPLATE, SAVE_MARKER
-    if SAVE_MARKER not in ADDON_TEMPLATE:
+    from capture.manager import SAVE_MARKER
+    if SAVE_MARKER not in source:
         failures.append(
             f"the reader watches for {SAVE_MARKER!r} and the addon "
-            f"template never prints it. Nothing would reload during a "
-            f"capture, and no error would say so.")
-    if 'self.log_callback(SAVE_MARKER)' not in ADDON_TEMPLATE:
+            f"never prints it. Nothing would reload during a capture, and "
+            f"no error would say so.")
+    if 'self.log_callback(SAVE_MARKER)' not in source:
         failures.append(
             "the addon no longer prints its save marker on every save. "
             "The reload would fall back to the human-readable `Saved:` "
@@ -46,92 +54,193 @@ def _save_marker_matches(failures):
             "for exactly the login-burst saves that carry the shops.")
 
 
-def _event_marker_matches(failures):
+def _event_marker_matches(source, failures):
     """The reader's copy of the Event marker must equal the addon's, for
     the save marker's reason: drift is silent, and the Galactic Disaster
     rows then never light."""
-    from capture.manager import ADDON_TEMPLATE, EVENT_MARKER
-    if f'EVENT_MARKER = "{EVENT_MARKER}"' not in ADDON_TEMPLATE:
+    from capture.manager import EVENT_MARKER
+    if f'EVENT_MARKER = "{EVENT_MARKER}"' not in source:
         failures.append(
             f"the reader watches for {EVENT_MARKER!r} and the addon "
-            f"template prints something else. No Galactic Disaster row "
-            f"would light on its Event, and no error would say so.")
+            f"prints something else. No Galactic Disaster row would light "
+            f"on its Event, and no error would say so.")
 
 
-def _readjust_marker_matches(failures):
+def _readjust_marker_matches(source, failures):
     """The reader's copy of the readjustment marker must equal the
     addon's: drift is silent, and a deal would never reach the Substat
     Readjustment tab's Before and After."""
-    from capture.manager import ADDON_TEMPLATE, READJUST_MARKER
-    if f'READJUST_MARKER = "{READJUST_MARKER}"' not in ADDON_TEMPLATE:
+    from capture.manager import READJUST_MARKER
+    if f'READJUST_MARKER = "{READJUST_MARKER}"' not in source:
         failures.append(
             f"the reader watches for {READJUST_MARKER!r} and the addon "
-            f"template prints something else. No readjustment's Before "
-            f"and After would reach the tab, and no error would say so.")
+            f"prints something else. No readjustment's Before and After "
+            f"would reach the tab, and no error would say so.")
+
+
+def _foreign_imports(tree):
+    """[(line, module)] for every import outside the allowed set,
+    anywhere in the file: a method's own import fails as surely, only
+    later."""
+    allowed = set(sys.stdlib_module_names) | ALLOWED_IMPORTS
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            names = ["." * node.level + (node.module or "")]
+        else:
+            continue
+        found.extend((node.lineno, name) for name in names
+                     if name.startswith(".")
+                     or name.split(".")[0] not in allowed)
+    return found
+
+
+def _generated_compiles(failures):
+    from capture.manager import CaptureManager
+    folder = Path(tempfile.mkdtemp(prefix="addon_compile_"))
+    try:
+        script = CaptureManager(folder, log_callback=lambda *a, **k: None) \
+            ._generate_addon_script(debug_mode=False)
+        text = script.read_text(encoding="utf-8")
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    try:
+        compile(text, "_capture_addon.py", "exec")
+    except SyntaxError as e:
+        failures.append(
+            f"the generated addon script does not compile: line "
+            f"{e.lineno}: {e.msg}. A capture would fail the moment it "
+            f"starts.")
+
+
+def _bundled_where_read(failures):
+    """`zCreate exe.bat` ships the addon as data to the folder a frozen
+    build reads it from. Nothing imports it, so PyInstaller carries it
+    only by that line: without it, or with another destination, the exe
+    builds and every capture fails as it starts."""
+    from capture import manager
+    bat = SOURCE_ROOT.parent / "zCreate exe.bat"
+    pairs = []
+    for line in bat.read_text(encoding="utf-8").splitlines():
+        if "--add-data" in line and "addon.py" in line:
+            source, _, dest = line.split('"')[1].partition(";")
+            pairs.append((source.replace("\\", "/"),
+                          dest.replace("\\", "/")))
+    bundle = Path(tempfile.gettempdir()) / "bundle"
+    sys._MEIPASS = str(bundle)
+    try:
+        frozen = manager._addon_path()
+    finally:
+        del sys._MEIPASS
+    want = ("capture/addon.py",
+            frozen.parent.relative_to(bundle).as_posix())
+    if pairs != [want]:
+        failures.append(
+            f"zCreate exe.bat bundles the capture addon as {pairs}, not "
+            f"once as {want}, where a frozen build reads it. The exe "
+            f"would build, and every capture would fail as it starts.")
 
 
 def run():
     failures = []
     add_source_to_path()
-    from capture.manager import ADDON_TEMPLATE
+    _bundled_where_read(failures)
+    from capture.manager import ADDON_PATH, addon_source
+    source = addon_source()
 
     try:
-        ast.parse(ADDON_TEMPLATE)
+        tree = ast.parse(source)
     except SyntaxError as e:
-        failures.append(
-            f"ADDON_TEMPLATE does not parse: line {e.lineno}: {e.msg}. "
-            "A capture would fail the moment it starts."
-        )
+        return [f"{ADDON_PATH.name} does not parse: line {e.lineno}: "
+                f"{e.msg}. A capture would fail the moment it starts."]
 
-    bad = [(i + 1, line) for i, line in enumerate(ADDON_TEMPLATE.splitlines())
-           if any(ord(c) > 127 for c in line)]
-    for lineno, line in bad[:5]:
+    for lineno, name in _foreign_imports(tree):
         failures.append(
-            f"ADDON_TEMPLATE line {lineno} is not ASCII: {line.strip()[:60]!r}. "
-            "The generated addon cannot be written on a cp932/cp949 locale."
-        )
+            f"{ADDON_PATH.name} line {lineno} imports {name!r}, which is "
+            f"neither the standard library nor zstandard. mitmdump runs "
+            f"the addon in its own Python: a capture would fail as it "
+            f"starts.")
 
-    for lineno in _unencoded_text_opens(ADDON_TEMPLATE):
+    _generated_compiles(failures)
+
+    for lineno in _unencoded_text_opens(tree):
         failures.append(
-            f"ADDON_TEMPLATE line {lineno}: open() in text mode with no "
+            f"{ADDON_PATH.name} line {lineno}: open() in text mode with no "
             f"encoding=. The snapshot would be written in whatever the "
             f"locale happens to be and read back as something else."
         )
 
-    if not _save_writes_atomically(ADDON_TEMPLATE):
+    if not _save_writes_atomically(tree):
         failures.append(
             "_save_data writes the snapshot in place. It has to go to a "
             "temp file and be replaced in: a capture rewrites one path "
             "all session, and a read landing mid-write gets a truncated "
             "file rather than an error saying what happened."
         )
-    _save_marker_matches(failures)
-    _event_marker_matches(failures)
-    _readjust_marker_matches(failures)
+    _save_marker_matches(source, failures)
+    _event_marker_matches(source, failures)
+    _readjust_marker_matches(source, failures)
     return failures
+
+
+def _broken_constants():
+    """Generation appending a line that does not compile. Broken from
+    here: the method's f-string sits at column 0, which the faults
+    runner's re-indented copy of a method cannot hold."""
+    from capture import manager
+    real = manager.CaptureManager._generate_addon_script
+
+    def broken(self, debug_mode=False):
+        path = real(self, debug_mode)
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write("addons =[,\n")
+        return path
+
+    manager.CaptureManager._generate_addon_script = broken
 
 
 FAULTS = [
     ("the addon's Event marker apart from the reader's",
-     "capture.manager:ADDON_TEMPLATE",
+     "capture.addon:EVENT_MARKER",
      'EVENT_MARKER = "[SYNC] event"', 'EVENT_MARKER = "[SYNC] spot"',
      "the reader watches for"),
     ("the addon's readjustment marker apart from the reader's",
-     "capture.manager:ADDON_TEMPLATE",
+     "capture.addon:READJUST_MARKER",
      'READJUST_MARKER = "[SYNC] readjust"',
      'READJUST_MARKER = "[SYNC] reroll"',
      "No readjustment's Before"),
+    ("an import of the program's own", "capture.addon:Addon",
+     '        """Cleanup on shutdown."""\n',
+     '        """Cleanup on shutdown."""\n        import game_data\n',
+     "imports 'game_data'"),
+    ("a relative import", "capture.addon:Addon",
+     '        """Cleanup on shutdown."""\n',
+     '        """Cleanup on shutdown."""\n        from . import hosts\n',
+     "imports '.'"),
+    ("a script that does not compile", "capture.addon:Addon",
+     "    def done(self):\n", "    def done(self)\n",
+     "does not parse"),
+    ("the addon read from elsewhere when frozen", "capture.manager:_addon_path",
+     'Path(bundle) / "capture"', 'Path(bundle) / "addon"',
+     "where a frozen build reads it"),
+    ("appended constants that do not compile", _broken_constants,
+     None, None, "the generated addon script does not compile"),
+    ("the snapshot written in place", "capture.addon:Addon._save_data",
+     '            with open(tmp, "w", encoding="utf-8") as f:\n',
+     '            with open(self.saved_path, "w", encoding="utf-8") as f:\n',
+     "writes the snapshot in place"),
 ]
 
 
-def _save_writes_atomically(source):
+def _save_writes_atomically(tree):
     """True when `_save_data` opens a temp path and replaces into the
     snapshot, rather than opening the snapshot itself."""
 
     def names(node, attr):
         return (isinstance(node, ast.Attribute) and node.attr == attr)
 
-    tree = ast.parse(source)
     for node in ast.walk(tree):
         if not (isinstance(node, ast.FunctionDef)
                 and node.name == "_save_data"):
@@ -147,17 +256,8 @@ def _save_writes_atomically(source):
     return False
 
 
-def _unencoded_text_opens(source):
-    """Line numbers of text-mode open() calls with no explicit encoding.
-
-    Parsed rather than grepped: the template is a string literal, so a
-    substring probe lands on whichever occurrence comes first and says
-    nothing about the call that matters.
-    """
-    try:
-        tree = ast.parse(source)
-    except SyntaxError:
-        return []                      # already reported above
+def _unencoded_text_opens(tree):
+    """Line numbers of text-mode open() calls with no explicit encoding."""
     bad = []
     for node in ast.walk(tree):
         if not (isinstance(node, ast.Call)

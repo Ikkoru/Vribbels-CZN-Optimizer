@@ -59,14 +59,14 @@ class _Flow:
 
 def run():
     add_source_to_path()
-    from capture.manager import ADDON_TEMPLATE
+    from capture.manager import ADDON_PATH, addon_source
 
     # The addon is a program inside a string literal -- mitmdump writes
     # it out and runs it -- so there is no class to import. Executing the
     # template is what `check_addon_template` already proves is safe: it
     # imports nothing beyond the standard library.
     namespace = {}
-    exec(compile(ADDON_TEMPLATE, "<ADDON_TEMPLATE>", "exec"), namespace)
+    exec(compile(addon_source(), str(ADDON_PATH), "exec"), namespace)
     # The tables the generated script appends below the template. Empty
     # is enough here -- every lookup falls back to a res_id -- but they
     # have to EXIST, or a line that names a fragment raises instead.

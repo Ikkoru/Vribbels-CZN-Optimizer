@@ -1,6 +1,6 @@
 # Gacha History
 
-Read before touching `Vribbels/gacha_history.py`, `ui/tabs/gacha_history_tab.py`, or the addon's `_merge_gacha` and `_merge_skins` in `capture/manager.py`.
+Read before touching `Vribbels/gacha_history.py`, `ui/tabs/gacha_history_tab.py`, or the addon's `_merge_gacha` and `_merge_skins` in `capture/addon.py`.
 
 **The game lists about half a year of pulls and then drops them for good.** A longer history exists only if someone read it while it was still listed, so everything here is built around keeping what was read and never losing it.
 

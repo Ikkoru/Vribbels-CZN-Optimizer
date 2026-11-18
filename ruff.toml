@@ -18,7 +18,11 @@
 #             restructure, not a defect
 
 target-version = "py314"
-extend-exclude = ["Vribbels/build", "Vribbels/dist", "_tmp", "past_plans"]
+# The capture addon reads names its generated script appends, so on its
+# own it is all undefined names: `check_lint` lints it by path, with
+# those names given as builtins.
+extend-exclude = ["Vribbels/build", "Vribbels/dist", "_tmp", "past_plans",
+                  "Vribbels/capture/addon.py"]
 
 [lint]
 select = [

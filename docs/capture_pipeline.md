@@ -2,11 +2,11 @@
 
 Read before touching `capture/`, the snapshot parser (`optimizer.GearOptimizer._parse_character_data`), or the live-update path in `czn_optimizer_gui.py`.
 
-The chain: mitmdump intercepts the game's WebSocket traffic → the addon template embedded in `capture/manager.py` parses it and maintains `piece_items` + `characters` → `_save_data()` writes `snapshots/memory_fragments_*.json` → the optimizer reads that and builds `character_info` → the tabs render from it.
+The chain: mitmdump intercepts the game's WebSocket traffic → the addon, `capture/addon.py`, parses it and maintains `piece_items` + `characters` → `_save_data()` writes `snapshots/memory_fragments_*.json` → the optimizer reads that and builds `character_info` → the tabs render from it.
 
 **One FRAME writes the snapshot at most once, and the frame is the unit rather than the payload.** The client batches its commands whenever it has several to send and the server answers in kind, so a frame carries a LIST of replies. Loading into the game sends the roster, the inventory and the banner schedule that way. Every branch that changes cached data sets `_save_pending`; the single save runs after the payload loop in `websocket_message`. `_save_data` writes the whole cache whenever it runs, so a second call in one frame adds nothing but a duplicate `Saved:` line.
 
-**`capture/manager.py` is the ONLY file in the repo with a strict ASCII requirement**: the addon is written out as a generated script, and a cp932/cp949 locale cannot encode a smart quote or an em dash into it.
+**The addon is never imported; mitmdump runs it in its own Python.** `CaptureManager._generate_addon_script` reads `capture/addon.py` as text (`addon_source()`), appends the constants it needs from the program (output folder, dictionary path, names, region routes, the stores' file names), and writes the result to `snapshots/_capture_addon.py`, which mitmdump loads with `-s`. So the addon imports only the standard library and `zstandard`, and a frozen build carries the file as data, under the bundle's `capture/` (`zCreate exe.bat`'s `--add-data`). Checks that drive it exec `addon_source()` compiled under `ADDON_PATH`, so a traceback names a line of `addon.py`. Guard: `checks/check_addon_template.py` (imports, the generated script compiles, the bat's line); `check_lint` lints the file with the appended names as builtins, since on its own it reads them undefined.
 
 ## Character vs partner classification
 

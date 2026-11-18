@@ -129,10 +129,10 @@ class _Flow:
 
 
 def _capture(folder):
-    from capture.manager import ADDON_TEMPLATE
+    from capture.manager import ADDON_PATH, addon_source
     from .check_capture_history import addon_tables
     namespace = {}
-    exec(compile(ADDON_TEMPLATE, "<ADDON_TEMPLATE>", "exec"), namespace)
+    exec(compile(addon_source(), str(ADDON_PATH), "exec"), namespace)
     namespace.update(addon_tables())
     addon = namespace["Addon"](Path(folder),
                                log_callback=lambda *a, **k: None)
@@ -202,10 +202,10 @@ FAULTS = [
      "if not episodes or not isinstance(cleared, list):",
      "cleared = cleared or []\n    if not episodes:",
      "which is not 0%"),
-    ("any `ids` taken", "capture.manager:ADDON_TEMPLATE",
+    ("any `ids` taken", "capture.addon:Addon",
      "if (asked == EPISODES_LISTED\n", "if (True\n",
      "only the episode list's own command"),
-    ("a clear not added", "capture.manager:ADDON_TEMPLATE",
+    ("a clear not added", "capture.addon:Addon",
      "self.episodes.add(str(cleared[\"res_id\"]))", "pass",
      "not the chapter's first five"),
 ]

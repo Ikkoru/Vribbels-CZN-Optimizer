@@ -72,9 +72,9 @@ def addon_tables():
 
 
 def _addon_class():
-    from capture.manager import ADDON_TEMPLATE
+    from capture.manager import ADDON_PATH, addon_source
     namespace = {}
-    exec(compile(ADDON_TEMPLATE, "<ADDON_TEMPLATE>", "exec"), namespace)
+    exec(compile(addon_source(), str(ADDON_PATH), "exec"), namespace)
     namespace.update(addon_tables())
     return namespace["Addon"]
 
@@ -432,10 +432,10 @@ def run():
 
 
 FAULTS = [
-    ("the weekly tasks' moves dropped", "capture.manager:ADDON_TEMPLATE",
+    ("the weekly tasks' moves dropped", "capture.addon:Addon",
      '("weekly_achievement", "weekly_achieve")', '("x", "weekly_achieve")',
      "the weekly tasks read"),
-    ("the Offensive's tier not kept", "capture.manager:ADDON_TEMPLATE",
+    ("the Offensive's tier not kept", "capture.addon:Addon",
      '"rank_id": (offensive.get("rank_id")', '"rank_id": (None and 1',
      "readings keep the tiers"),
 ]

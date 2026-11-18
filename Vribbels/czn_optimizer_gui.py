@@ -13,7 +13,7 @@ Where to look when changing X
   Character data (stats, potential)  game_data/characters.py
   Partner data                       game_data/partners.py
   EXP -> level conversion            game_data/constants.py
-  Live inventory updates             capture/manager.py (addon template)
+  Live inventory updates             capture/addon.py
   Inventory display / filtering      ui/tabs/inventory_tab.py
   Per-character preset assignment    ui/tabs/heroes_tab.py
   Settings reconciliation            defaults_sync.py

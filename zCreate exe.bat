@@ -66,6 +66,8 @@ REM installed (every image shipped is a PNG); the rest is the standard
 REM library's test, help and REPL machinery. game_data is not added as
 REM data: its modules are in the bundle, and nothing reads its files in
 REM a frozen build (the validator and the client sync run from source).
+REM capture\addon.py is the other way about: nothing imports it, so it
+REM ships as data, for the capture to write out for mitmdump.
 set EXCLUDES=--exclude-module numpy --exclude-module PIL._avif --exclude-module PIL._webp --exclude-module unittest --exclude-module pydoc_data --exclude-module xmlrpc --exclude-module _pyrepl
 
 echo.
@@ -76,6 +78,7 @@ echo on
   %EXCLUDES% ^
   --add-data "images;images" ^
   --add-data "zstd_dictionary.bin;." ^
+  --add-data "capture\addon.py;capture" ^
   --add-data "default_settings\presets.json;default_settings" ^
   --add-data "default_settings\defaults_history.json;default_settings" ^
   --add-data "default_settings\preset_archetypes.json;default_settings" ^
