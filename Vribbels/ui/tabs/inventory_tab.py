@@ -174,11 +174,11 @@ def highest_potential_cell(low, high, potential_name, gs_name):
     then the preset behind the Highest GS column's value where that is a
     different one.
 
-    A fully leveled fragment has no range, so the cell names only the
+    A fully leveled fragment has no range, so the cell is a dash and the
     Highest GS preset: the Highest GS column already shows the value.
     """
     if low == high:
-        return f"[{gs_name}]" if gs_name else "-"
+        return f"- [{gs_name}]" if gs_name else "-"
     cell = f"{low:.0f}-{high:.0f}"
     if potential_name:
         cell += f" [{potential_name}]"
@@ -1684,7 +1684,7 @@ class InventoryTab(BaseTab):
                     "comes from.\n"
                     "\"GS [preset]\" names the preset behind Highest GS "
                     "where that is a different one; a maxed MF shows "
-                    "only that preset.\n"
+                    "\"- [preset]\" with that preset.\n"
                     "Useful for finding bad MFs.")
         return None
 

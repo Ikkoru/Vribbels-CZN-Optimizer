@@ -5459,7 +5459,7 @@ def _scene_cells(potential, highest, gs_name):
     pot = f"{low:.0f}-{high:.0f}" if low != high else "-"
     low, high, name = highest
     if low == high:
-        hpot = f"[{gs_name}]"
+        hpot = f"- [{gs_name}]"
     else:
         hpot = f"{low:.0f}-{high:.0f} [{name}]"
         if gs_name != name:
@@ -7557,6 +7557,6 @@ FAULTS = [
      "a fragment's row shows"),
     ("a maxed fragment's Highest GS preset left out",
      "ui.tabs.inventory_tab:highest_potential_cell",
-     'return f"[{gs_name}]" if gs_name else "-"', 'return "-"',
+     'return f"- [{gs_name}]" if gs_name else "-"', 'return "-"',
      "a fragment's row shows"),
 ]

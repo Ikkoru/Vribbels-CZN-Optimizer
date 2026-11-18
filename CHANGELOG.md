@@ -51,7 +51,7 @@ This fork was branched from [Vorbroker/Vribbels-CZN-Optimizer](https://github.co
 ### Changed
 
 - Optimizer: runs about 1.7× faster.
-- Memory Fragments tab: Highest Potential names the preset behind Highest GS too. A maxed MF shows that preset in place of `-`, and an unmaxed one adds `, GS [preset]` where it differs from the Highest Potential preset.
+- Memory Fragments tab: Highest Potential names the preset behind Highest GS too. A maxed MF shows `- [preset]`, and an unmaxed one adds `, GS [preset]` where it differs from the Highest Potential preset.
 - **Stats & Gacha History tab:**
   - The Prism Module's and the Card Skin Packs' records are a second column beside the Combatant & Partner banners', leaving the standings more room. A record in the first column shows up to three ties.
   - The Pulls list's columns sit closer, and the other lists take the width saved.
