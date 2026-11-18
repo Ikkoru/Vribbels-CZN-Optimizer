@@ -318,20 +318,23 @@ SEASON_ESTIMATE = {
             (30 + 18) * 300,                        # Story nodes and star tiers
         ),
     },
-    # Off the build-166 client, which holds the first two parts' story
-    # and achievements; re-read when the third part's patch lands.
+    # The terms between the markers are written by `docs/client_tables.py
+    # --ship` off the client (`season_lines`); the weeks and `days` are
+    # hand-counted.
     "disaster_s05": {
         "days": 63,
         "fixed": (
             9 * 5 * 1000,                           # Chaos weekly progress
             (4 + 4) * 4000,                         # Great Rift weekly
+            # client-season block start disaster_s05
             9400,                                   # Great Rift records
             10200,                                  # Mission Records
             18300,                                  # Chaos Investigation
             11300,                                  # Battle Report
             11550,                                  # Annihilation Reward
-            11 * 1000,                              # Seasonal Chaos first clear
-            3 * (10 + 6) * 300,                     # Story: two chapters read, the third as theirs
+            11000,                                  # Seasonal Chaos first clear
+            14400,                                  # Story: 2 of 3 parts on build 166, the rest as theirs
+            # client-season block end disaster_s05
         ),
     },
 }

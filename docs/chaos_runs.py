@@ -4,6 +4,7 @@ pays in a run and whether it has moved.
     python docs/chaos_runs.py          # the runs' file, snapshots, and logs since the newest row
     python docs/chaos_runs.py --all    # the same, and every log, loose and archived
     python docs/chaos_runs.py --full   # the report with every row, nothing pooled
+    python docs/chaos_runs.py --ship   # and write the newest season's figures into chaos_estimate.SHIPPED
     python docs/chaos_runs.py --out my_runs.tsv    # write the table there instead
     python docs/chaos_runs.py --data "C:\\CZN Optimizer\\snapshots"   # read another data folder
 
@@ -1950,6 +1951,8 @@ def pooled(runs, tiers=POOLS, fewest=FEWEST_POOL_RUNS):
 # season's offseason and the preseason one row unless a Chaos breaks
 # its pattern. `main` sets this off the command line.
 FULL = False
+# `--ship`: write the newest season's figures into SHIPPED (`ship_figures`).
+SHIP = False
 FINER = ("map, mode", "map")
 
 
@@ -2259,23 +2262,21 @@ def map_mix(runs, group="ELITE_ADD"):
 
 
 
-def shipped_figures(rows):
-    """Print, per season, what `chaos_estimate.SHIPPED` wants, at 0
-    nodes: each part's bosses as its latest cleared run paid them, each
-    mark's amount as last paid, each read back at its run's own nodes
-    (`chaos_estimate.base_of`, the season's `flat` bosses as paid); each
-    mark per whole run, the break-in marks' at no Invasion raise
-    (`chaos_estimate.base_rates`); and the most nodes a part's runs had,
-    beside the shipped `nodes` to compare. A line is green where it
-    says what is shipped, yellow, with what is, where it differs."""
+def measured_figures(rows):
+    """{season: what `chaos_estimate.SHIPPED` wants of it, at 0 nodes},
+    seasons as `disaster_sNN`: each part's bosses as its latest cleared
+    run paid them, each mark's amount as last paid, each read back at
+    its run's own nodes (`chaos_estimate.base_of`, the season's `flat`
+    bosses as paid); each mark per whole run, the break-in marks' at no
+    Invasion raise (`chaos_estimate.base_rates`); `nodes` the client's
+    tree, every node of each part, as the maintainer buys them all
+    within a season's first days. Beside them, `whole` the whole runs
+    the marks are over and `most` the most nodes a part's runs had."""
     by_season = collections.defaultdict(dict)
     for date, row in rows.items():
         if row["season"] != "?":
             by_season[row["season"]][date] = row
-    heading("The Checklist's built-in figures, as these runs measure them, "
-            "for the release step to copy into chaos_estimate.SHIPPED: "
-            "green where they match what ships, yellow where they differ "
-            "(what ships after `# shipped:`)")
+    out = {}
     for season in sorted(by_season):
         members = by_season[season]
         flat = chaos_estimate.flat_places("disaster_" + season)
@@ -2313,7 +2314,24 @@ def shipped_figures(rows):
         marks = {mark: (amounts.get(mark, 0), round(rates.get(mark, 0), 2))
                  for mark in sorted(set(amounts) | set(counted))}
         tree = game_client.known_season_nodes().get("disaster_" + season)
-        shipped = chaos_estimate.SHIPPED.get("disaster_" + season) or {}
+        out["disaster_" + season] = {
+            "bosses": dict(sorted(bosses.items())),
+            "flat": tuple(sorted(flat)), "nodes": tuple(tree or ()),
+            "marks": marks, "whole": len(whole),
+            "most": dict(sorted(most.items()))}
+    return out
+
+
+def shipped_figures(figures):
+    """Print `measured_figures`' beside what ships: a line is green
+    where it says what is shipped, yellow, with what is, where it
+    differs."""
+    heading("The Checklist's built-in figures, as these runs measure them, "
+            "for chaos_estimate.SHIPPED (`--ship` writes the newest "
+            "season's): green where they match what ships, yellow where "
+            "they differ (what ships after `# shipped:`)")
+    for season, got in figures.items():
+        shipped = chaos_estimate.SHIPPED.get(season) or {}
 
         def line(key, value, note=""):
             same = shipped.get(key) == value  # noqa: B023 -- called within this iteration
@@ -2322,13 +2340,83 @@ def shipped_figures(rows):
                 text += "  # shipped: %s" % (shipped.get(key),)  # noqa: B023 -- called within this iteration
             print(paint(text, GOOD if same else FLAG))
 
-        print('       "disaster_%s": {' % season)
-        line("bosses", dict(sorted(bosses.items())))
-        line("flat", tuple(sorted(flat)))
-        line("nodes", tuple(tree or ()), "  # the client's tree; runs had "
-             "at most %s" % dict(sorted(most.items())))
-        line("marks", marks, "  # %d whole run(s)" % len(whole))
+        print('       "%s": {' % season)
+        line("bosses", got["bosses"])
+        line("flat", got["flat"])
+        line("nodes", got["nodes"], "  # the client's tree; runs had "
+             "at most %s" % got["most"])
+        line("marks", got["marks"], "  # %d whole run(s)" % got["whole"])
         print('       },')
+
+
+# `chaos_estimate.SHIPPED`'s entries `--ship` writes, each between this
+# tag's markers (`marked_block`). A season with no entry gets one, with
+# its markers, at the end of the table; an entry without markers is the
+# maintainer's and is left alone.
+SHIP_TAG = "chaos-runs"
+ESTIMATE = ROOT / "Vribbels" / "chaos_estimate.py"
+TABLE_OPENS = "SHIPPED = {"
+
+
+def shipped_entry(season, got):
+    """`SHIPPED`'s entry for `season` from `measured_figures`' `got`,
+    as source lines at the table's indent."""
+    missing = [p for p in range(1, len(got["nodes"]) + 1)
+               if p not in got["bosses"]]
+    note = "    # Written by docs/chaos_runs.py --ship over %d whole run(s)" \
+        % got["whole"]
+    if missing:
+        note += ("; part%s %s never captured: the program borrows a "
+                 "neighbour's" % ("s" if len(missing) > 1 else "",
+                                  ", ".join(map(str, missing))))
+    nodes = ", ".join(map(str, got["nodes"]))
+    lines = [note + ".",
+             '    "%s": {' % season,
+             '        "bosses": {%s},' % ", ".join(
+                 "%d: {%s}" % (part, ", ".join(
+                     "%d: %d" % (place, amount)
+                     for place, amount in sorted(table.items())))
+                 for part, table in sorted(got["bosses"].items())),
+             '        "flat": (%s),' % "".join(
+                 "%d, " % place for place in got["flat"]).rstrip(" "),
+             '        "nodes": (%s),' % (nodes + ("," if len(got["nodes"]) == 1
+                                                  else "")),
+             '        "marks": {']
+    lines += ['            "%s": (%d, %s),' % (mark, amount, rate)
+              for mark, (amount, rate) in sorted(got["marks"].items())]
+    return lines + ["        },", "    },"]
+
+
+def ship_figures(figures, text):
+    """(`chaos_estimate.py`'s `text` with the newest season's entry
+    written, what to say): the text unchanged, and why, where there is
+    nothing fit to write -- no cleared run of a part, no whole run to
+    count the marks over, or no node tree."""
+    import marked_block
+    if not figures:
+        return text, "nothing shipped: no run of a season was read"
+    season = max(figures)
+    got = figures[season]
+    if not got["bosses"] or not got["whole"] or not got["nodes"]:
+        return text, ("%s not shipped: it needs a cleared run of a part, a "
+                      "whole run and the client's node tree" % season)
+    body = shipped_entry(season, got)
+    new = marked_block.replace(text, SHIP_TAG, season, body)
+    if new is None:
+        if season in chaos_estimate.SHIPPED:
+            return text, ("%s not shipped: its SHIPPED entry is the "
+                          "maintainer's, without `%s` markers"
+                          % (season, SHIP_TAG))
+        if TABLE_OPENS not in text:
+            return text, "nothing shipped: no SHIPPED table found"
+        head, tail = text.split(TABLE_OPENS, 1)
+        # The table's own closing brace is the first at column 0.
+        new = head + TABLE_OPENS + marked_block.insert(
+            tail, SHIP_TAG, season, body, r"^}", "    ")
+    if new == text:
+        return text, "%s: SHIPPED already says what the runs measure" % season
+    return new, "%s: SHIPPED written over %d whole run(s)" % (season,
+                                                             got["whole"])
 
 
 def period_of(row):
@@ -2420,9 +2508,10 @@ def others_table(others, met_on):
 
 
 def main():
-    global FULL, OUT, DATA
+    global FULL, OUT, DATA, SHIP
     args = sys.argv[1:]
     FULL = "--full" in args
+    SHIP = "--ship" in args
     full = "--all" in args
     for flag in ("--out", "--data"):
         if flag in args:
@@ -2554,7 +2643,14 @@ def main():
     report(own)
     bosses_table(kept)
     rate_shifts(kept)
-    shipped_figures(own)
+    figures = measured_figures(own)
+    shipped_figures(figures)
+    if SHIP:
+        text = ESTIMATE.read_text(encoding="utf-8")
+        new, said = ship_figures(figures, text)
+        if new != text:
+            ESTIMATE.write_text(new, encoding="utf-8", newline="\n")
+        print(paint("   " + said, GOOD if new != text else QUIET))
     if others:
         others_table(others, spots_met(kept.values()))
 

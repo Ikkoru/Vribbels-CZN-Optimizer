@@ -17,7 +17,7 @@ Run the doc audit first (`/craft:doc-audit`, which reads `.claude/overlays/doc-a
 
 1. Commit whatever is uncommitted before touching anything.
 2. Read the maintainer's edits to the last release, and ask what they leave unclear — see below. Asking first lets the answers arrive while the audit runs.
-3. Chaos runs — the season estimate's shipped Chaos figures, and whether what a run pays has moved. See below.
+3. Chaos runs — whether what a run pays has moved, and what the build cannot write itself. See below.
 4. The client's facts — `python docs/client_tables.py --ship --audit`, and review its diff: `game_data/from_client.py` and the `# client-based` lines of `game_data`'s own tables are what a player sees whose client the program cannot read (`docs/client_data.md`). A launch from source and the build run it too; what the audit lists is the maintainer's to settle before the release.
 5. Doc audit, `/craft:doc-audit`. At minimum, the sweeps.
 6. CHANGELOG pass — accuracy, then register.
@@ -37,14 +37,14 @@ Read the older versions' files too. An edit pass can stop partway, and the commi
 
 ## Chaos runs
 
-Run `python docs/chaos_runs.py`, and read what it prints before touching `SHIPPED` in `Vribbels/chaos_estimate.py` or `SEASON_ESTIMATE` in `Vribbels/ui/tabs/checklist_tab.py`:
+Run `python docs/chaos_runs.py --ship`, and read what it prints. `--ship` writes the newest season's `SHIPPED` entry in `Vribbels/chaos_estimate.py` between its `# chaos-runs block` markers, and `docs/client_tables.py --ship` the season's client-read terms in `SEASON_ESTIMATE` (`Vribbels/ui/tabs/checklist_tab.py`) between its `# client-season block` markers; the build runs both. What is left to judge:
 
-- **`The Checklist's built-in figures` is the block to copy** into `chaos_estimate.SHIPPED`: each part's bosses as its latest cleared run paid them, and each mark's amount and its count per whole run, all read back to base at each run's own amplification nodes. Beside them are the season's `flat` bosses, which no node raises, and the client's `nodes` by part beside the most a part's runs had. Bosses are keyed by their place in the run, 1 to 3, not their floor (`chaos_estimate.boss_places`), so a new map's keys match the old one's. A part the block lacks was never captured, and borrows its neighbour's in the program; say so in the entry's comment. A green line is as shipped, a yellow one says what is shipped beside it. A `flat` place the block carries over from the entry it borrows wants checking on a new map: a boss that pays the same at every node count is one, and the report flags a third boss not paying 60.
+- **`The Checklist's built-in figures`** are what `--ship` wrote: each part's bosses as its latest cleared run paid them, and each mark's amount and its count per whole run, all read back to base at each run's own amplification nodes, beside the season's `flat` bosses, which no node raises, and the client's whole node tree by part. Bosses are keyed by their place in the run, 1 to 3, not their floor (`chaos_estimate.boss_places`), so a new map's keys match the old one's. A part the entry lacks was never captured, and borrows its neighbour's in the program; the written comment says so. An entry without markers is the maintainer's, and `--ship` leaves it. A `flat` place the block carries over from the entry it borrows wants checking on a new map: a boss that pays the same at every node count is one, and the report flags a third boss not paying 60.
 - **`From one season to the next`**, and the steps it shows between parts and game versions where one shows a possible shift (`STEPS`), say whether a set amount or a mark's rate moved, and with what. A moved amount is a CHANGELOG line only where the estimate moved with it. Where a part and a version changed together, a capture on the far side of either settles which; `too few` is too few fights or runs to say.
 - **`Mark rates over N whole run(s)`**, its `shift over time` column, flags a shift in a mark's rate, dated. A shift inside a known event that raised the rates is not one: add the event's window to `chaos_estimate.RATE_EVENTS` and run again.
 - **A run with no season** paid a currency `CURRENCY` does not hold, cleared before any Great Rift standings were read. Add the id.
 - **`filled `missed` for whole lost runs`** names the lost runs it priced itself. A `!` line where your own `missed` disagrees with the loss wants one of the two corrected.
-- **A new season wants its own `SEASON_ESTIMATE` entry**, whose `days` and `fixed` are hand-counted (`past_plans/seasonal_shop.md`); what a run pays is `SHIPPED`'s.
+- **A new season wants its own `SEASON_ESTIMATE` entry**, its `days` and weekly terms hand-counted (`past_plans/seasonal_shop.md`), with an empty `# client-season block` pair for the rest, which `client_tables.py --ship` fills and says so; it names a season the client holds and the table lacks. What a run pays is `SHIPPED`'s.
 
 Commit `docs/chaos_runs.tsv` with the estimate.
 

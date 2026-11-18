@@ -603,6 +603,90 @@ def season_payouts(client, season):
     return item, out
 
 
+# How many parts a Galactic Disaster season has: every season so far
+# has had three. A part the client does not hold yet is taken to pay
+# the story the parts it holds pay, each (`season_lines`).
+SEASON_PARTS = 3
+# `checklist_tab.SEASON_ESTIMATE`'s terms `--ship` writes, between this
+# tag's markers (`marked_block`), for each season that has them.
+SEASON_TAG = "client-season"
+CHECKLIST = REPO / "Vribbels" / "ui" / "tabs" / "checklist_tab.py"
+# The terms written, by the words `season_payouts` gives each, in the
+# order they stand; the story's two are written as one.
+SEASON_WRITTEN = (("Great Rift records", "Great Rift records"),
+                  ("Mission Records", "Mission Records"),
+                  ("Chaos Investigation", "Chaos Investigation"),
+                  ("Battle Report", "Battle Report"),
+                  ("Annihilation Rewards", "Annihilation Reward"),
+                  ("Seasonal Chaos first clears", "Seasonal Chaos first clear"))
+
+
+def season_lines(terms, parts_held, build):
+    """`SEASON_ESTIMATE`'s client-read `fixed` terms for one season, as
+    source lines, from `season_payouts`' `terms`: each as the client
+    pays it, and the story's nodes and star tiers together, scaled from
+    the `parts_held` parts on the client to `SEASON_PARTS`."""
+    paid = {}
+    for words, amount, _note in terms:
+        paid[words.split(" (")[0]] = amount
+    lines = []
+    for key, label in SEASON_WRITTEN:
+        lines.append(f"            {str(paid.get(key, 0)) + ',':<40}# {label}")
+    story = paid.get("Story nodes", 0) + paid.get("Story star tiers", 0)
+    held = max(1, min(parts_held, SEASON_PARTS))
+    whole = round(story * SEASON_PARTS / held)
+    note = "# Story" + ("" if held == SEASON_PARTS else
+                        f": {held} of {SEASON_PARTS} parts on build "
+                        f"{build}, the rest as theirs")
+    lines.append(f"            {str(whole) + ',':<40}{note}")
+    return lines
+
+
+def ship_seasons(client, text):
+    """(`checklist_tab.py`'s `text` with every marked season's terms
+    written off `client`, what to say). A season the client holds
+    and `SEASON_ESTIMATE` does not name is said, for a hand entry."""
+    import marked_block
+    said = []
+    # The parts a season's tree has: the client's own reading, or the
+    # program's table grown by captures where that holds more -- season
+    # 5's later layouts list no number its first did not, so the client
+    # alone reads it as one part.
+    read = game_client.season_nodes(client)
+    known = game_client.known_season_nodes()
+    nodes = {s: max(read.get(s) or (), known.get(s) or (), key=len)
+             for s in set(read) | set(known)}
+    seasons = sorted(row["id"] for row in
+                     client.rows("disaster_season@disaster_season"))
+    for season in seasons:
+        try:
+            _item, terms = season_payouts(client, season)
+        except Exception:                              # noqa: BLE001
+            continue
+        if not any(amount for _w, amount, _n in terms):
+            continue
+        weekly = {w.split(",")[0]: amount for w, amount, _n in terms}
+        body = season_lines(terms, len(nodes.get(season) or ()),
+                            client.archive.build)
+        new = marked_block.replace(text, SEASON_TAG, season, body)
+        if new is None:
+            if f'"{season}"' not in text:
+                said.append(f"{season}: no SEASON_ESTIMATE entry -- add one "
+                            f"by hand (days, the weekly terms, the "
+                            f"`{SEASON_TAG}` markers)")
+            continue
+        if new != text:
+            said.append(f"{season}: SEASON_ESTIMATE's terms written off "
+                        f"build {client.archive.build}")
+            text = new
+        said.append(f"{season}: the weekly terms are hand-kept; the client "
+                    f"pays {weekly.get('Chaos weekly progress', 0):,} a "
+                    f"Chaos week and "
+                    f"{weekly.get('Great Rift weekly tiers', 0):,} a Great "
+                    f"Rift week")
+    return text, said
+
+
 # Each rescue pool of `gacha_history`'s, by the banner type the client
 # names it under (`gacha_type@gacha_type`).
 POOL_TYPES = {
@@ -1593,6 +1677,11 @@ def main(argv=None):
                 return 1
             print("\n".join(said) if said else
                   f"already level with build {archive.build}")
+            held = CHECKLIST.read_text(encoding="utf-8")
+            text, told = ship_seasons(client, held)
+            if text != held:
+                CHECKLIST.write_text(text, encoding="utf-8", newline="\n")
+            print("\n".join(told))
             if args.audit and said:
                 # This process holds the tables as they were before
                 # `--ship` wrote them: the audit reads them afresh.

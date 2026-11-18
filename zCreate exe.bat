@@ -43,6 +43,14 @@ REM committing. A client it cannot read leaves the last copy shipped,
 REM which is said and does not stop the build.
 %COLOUR% python "../docs/client_tables.py" --ship || (echo %RED%THE CLIENT'S FACTS WERE NOT SHIPPED: the build carries the last copy%OFF%)
 
+REM The live season's Chaos figures, off your captured runs: what a
+REM run's bosses and marks pay, and the season's node tree as the client
+REM has it (after the step above, which ships the tree). Written into
+REM chaos_estimate.SHIPPED between its markers, with docs\chaos_runs.tsv;
+REM review both diffs before committing. A new season's flat bosses, the
+REM rate events and new currency ids stay yours: the report says so.
+%COLOUR% python "../docs/chaos_runs.py" --ship || (echo %RED%THE CHAOS FIGURES WERE NOT SHIPPED: the build carries the last copy%OFF%)
+
 REM Tcl/Tk 9 keeps its library inside the DLL, where PyInstaller cannot
 REM find it -- and its runtime hook then raises on the built exe's first
 REM line. This unpacks the library only when PyInstaller needs the help;

@@ -95,8 +95,9 @@ from game_client import AMPLIFY_GROUP
 from version import RELEASED_IN, RELEASED_ON
 
 # The shipped figures at base, no amplification node bought, measured
-# off the maintainer's own runs by `docs/chaos_runs.py` and refreshed by
-# the release step.
+# off the maintainer's own runs by `docs/chaos_runs.py`, whose `--ship`
+# writes the newest season's entry between its `# chaos-runs block`
+# markers at each build; an entry without them is kept by hand.
 #
 # `bosses` is {part: {boss place: amount}}, place 1 the first boss of a
 # run (`boss_places`); `flat` the places no node amplifies; `nodes` the amplification nodes the season's tree
@@ -114,14 +115,20 @@ SHIPPED = {
         "marks": {"k5": (48, 1.43), "e": (72, 0.36), "b1": (0, 0.36),
                   "b1+k5": (48, 0.07)},
     },
+    # chaos-runs block start disaster_s05
+    # Written by docs/chaos_runs.py --ship over 29 whole run(s).
     "disaster_s05": {
         "bosses": {1: {1: 144, 2: 144, 3: 60}, 2: {1: 144, 2: 144, 3: 60}},
         "flat": (3,),
         "nodes": (13, 19),
-        # Over 29 whole runs of parts 1 and 2.
-        "marks": {"k5": (48, 1.34), "b1": (0, 0.51), "b1+k5": (48, 0.1),
-                  "e": (72, 0.1)},
+        "marks": {
+            "b1": (0, 0.51),
+            "b1+k5": (48, 0.1),
+            "e": (72, 0.1),
+            "k5": (48, 1.34),
+        },
     },
+    # chaos-runs block end disaster_s05
 }
 
 # A run's Memory Resonance Amplification nodes, off the Zero System
