@@ -1707,7 +1707,8 @@ class Addon:
                      if isinstance(held, dict) else None,
                      [data.get("gacha_free_entity")]):
             for row in rows if isinstance(rows, list) else ():
-                if isinstance(row, dict) and row.get("res_id") is not None                         and self.free_gacha.get(str(row["res_id"])) != row:
+                if isinstance(row, dict) and row.get("res_id") is not None \
+                        and self.free_gacha.get(str(row["res_id"])) != row:
                     self.free_gacha[str(row["res_id"])] = row
                     self._save_pending = True
         # Watching an episode answers with its ONE row, keyed by the
@@ -2067,8 +2068,10 @@ class Addon:
         # come only when the Great Rift's screen lists them, so without
         # this a run's new score waits for the next time it is opened.
         row = data.get("disaster_boss_rank_entity")
-        if isinstance(row, dict) and row.get("season_id")                 and row.get("define_id"):
-            ranks = dict(self.disaster_ranks)                 if isinstance(self.disaster_ranks, dict) else {}
+        if isinstance(row, dict) and row.get("season_id") \
+                and row.get("define_id"):
+            ranks = dict(self.disaster_ranks) \
+                if isinstance(self.disaster_ranks, dict) else {}
             season = ranks.get(row["season_id"])
             season = dict(season) if isinstance(season, dict) else {}
             season[row["define_id"]] = row
@@ -2086,12 +2089,15 @@ class Addon:
             self.disaster_boss_rewards = data["disaster_boss_reward_entities"]
             self._save_pending = True
         hunt = data.get("return_info")
-        hunt = hunt.get("disaster_boss_hunt_result")             if isinstance(hunt, dict) else None
+        hunt = hunt.get("disaster_boss_hunt_result") \
+            if isinstance(hunt, dict) else None
         for row in (data.get("disaster_boss_reward_entity"),
                     hunt.get("disaster_boss_reward_entity")
                     if isinstance(hunt, dict) else None):
-            if isinstance(row, dict) and row.get("season_id")                     and row.get("define_id"):
-                rewards = dict(self.disaster_boss_rewards)                     if isinstance(self.disaster_boss_rewards, dict) else {}
+            if isinstance(row, dict) and row.get("season_id") \
+                    and row.get("define_id"):
+                rewards = dict(self.disaster_boss_rewards) \
+                    if isinstance(self.disaster_boss_rewards, dict) else {}
                 season = rewards.get(row["season_id"])
                 season = dict(season) if isinstance(season, dict) else {}
                 season[row["define_id"]] = row
@@ -2115,7 +2121,8 @@ class Addon:
                 str(mine["define_id"]), {})
             tops = {}
             for entry in page:
-                row = entry.get("rank_list") if isinstance(entry, dict)                     else None
+                row = entry.get("rank_list") if isinstance(entry, dict) \
+                    else None
                 if (not isinstance(row, dict) or not row.get("rank_id")
                         or not isinstance(row.get("rank"), int)):
                     continue
@@ -2168,7 +2175,8 @@ class Addon:
             entity = data.get("chaos_assault_rank_entity")
             entity = entity if isinstance(entity, dict) else {}
             first = next(iter(data.get("rank_list") or ()), None)
-            top = first if isinstance(first, dict)                 and first.get("rank") == 1 else {}
+            top = first if isinstance(first, dict) \
+                and first.get("rank") == 1 else {}
             sample = {
                 "tab": data.get("tab"),
                 "total_count": data.get("total_count"),
@@ -2296,7 +2304,8 @@ class Addon:
         # the login's stamp -- yesterday's, for a task first done
         # today -- files today's score under yesterday.
         condition = data.get("mission_condition")
-        condition = condition.get("condition")             if isinstance(condition, dict) else None
+        condition = condition.get("condition") \
+            if isinstance(condition, dict) else None
         if isinstance(condition, dict):
             for wire, key in (("accumulate_condition", "mission_accumulate"),
                               ("achievement", "achievements"),
@@ -3019,9 +3028,11 @@ class Addon:
                 "layers": {k: v for k, v in _numbers(st).items()
                            if k.endswith(("_INC_RATE_OUT", "_INC_ADD_OUT"))
                            and k[2:5] in ("ATK", "DEF", "HP_")}}
-            sup = sups[i] if i < len(sups) and isinstance(sups[i], dict)                 else {}
+            sup = sups[i] if i < len(sups) and isinstance(sups[i], dict) \
+                else {}
             if sup.get("res_id"):
-                sup_st = (sup.get("status") or {}).get("info")                     if isinstance(sup.get("status"), dict) else None
+                sup_st = (sup.get("status") or {}).get("info") \
+                    if isinstance(sup.get("status"), dict) else None
                 sup_st = sup_st if isinstance(sup_st, dict) else {}
                 row.update(partner_id=sup.get("res_id"),
                            partner_level=sup.get("level"),
@@ -3922,7 +3933,8 @@ class Addon:
                         field: row[field] for field in PSYCHOSIS_FIELDS
                         if field in row})):
                 self._save_pending = True
-        res_id = self.pending_counselings.pop(qid, None)             if qid is not None else None
+        res_id = self.pending_counselings.pop(qid, None) \
+            if qid is not None else None
         if res_id is not None:
             fields = {"psychosis_id": None, "psychosis_recover_price_id": None}
             if isinstance(data.get("friendship_exp"), int):
