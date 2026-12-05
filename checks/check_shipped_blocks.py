@@ -3,7 +3,7 @@
 `zCreate exe.bat` runs `docs/chaos_runs.py --ship`, which writes the
 live season's measured Chaos figures into `chaos_estimate.SHIPPED`, and
 `docs/client_tables.py --ship`, which writes each marked season's
-client-read payouts into `checklist_tab.SEASON_ESTIMATE`. A wrong write
+client-read payouts into `views.checklist.SEASON_ESTIMATE`. A wrong write
 reads as a plausible estimate on the seasonal shop's tip, and lands in
 a build unreviewed:
 
@@ -19,8 +19,14 @@ a build unreviewed:
    parts the client holds to `SEASON_PARTS`, counted off the kept
    `SEASON_NODES` grown by the client's read, as at the first `--ship`
    after a patch opens a part.
+5. **Each writer points at the file that holds its table**: the real
+   file each `--ship` opens defines the table it writes, and holds its
+   markers. Parts 1 to 4 run on a sample, so a table moved to another
+   module leaves the writer appending to a file nothing reads, or
+   saying every season wants a hand entry, with every part passing.
 """
 
+import ast
 import sys
 
 from ._harness import add_source_to_path
@@ -130,6 +136,27 @@ def run():
                    f"not grown by the client's read, and the story is "
                    f"scaled by a part too few (21,600 for 14,400 on build "
                    f"196).")
+
+    # 5
+    for writer, path, table, tag in (
+            ("chaos_runs", chaos_runs.ESTIMATE, "SHIPPED",
+             chaos_runs.SHIP_TAG),
+            ("client_tables", client_tables.CHECKLIST, "SEASON_ESTIMATE",
+             client_tables.SEASON_TAG)):
+        try:
+            text = Path(path).read_text(encoding="utf-8")
+        except OSError as exc:
+            out.append(f"{writer} --ship writes {table} into {path}, which "
+                       f"cannot be read ({exc}).")
+            continue
+        defined = any(isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == table for t in node.targets)
+            for node in ast.parse(text).body)
+        if not defined or f"# {tag} block start" not in text:
+            out.append(f"{writer} --ship writes {table} into {path}, which "
+                       f"does not define it with its `{tag}` markers: the "
+                       f"build writes into a file the estimate never "
+                       f"reads.")
     return out
 
 
@@ -157,4 +184,10 @@ FAULTS = [
      "    if len(found) != 1 or len(ended) != 1 or ended[0] < found[0]:",
      "    if len(found) > 1:",
      "the block's end is guessed"),
+    ("the season table's writer left on the tab", "client_tables:CHECKLIST",
+     '"views" / "checklist.py"', '"ui" / "tabs" / "checklist_tab.py"',
+     "the estimate never reads"),
+    ("the Chaos table's writer on another module", "chaos_runs:ESTIMATE",
+     '"chaos_estimate.py"', '"excursions.py"',
+     "the estimate never reads"),
 ]

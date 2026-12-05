@@ -3,7 +3,7 @@
 `docs/chaos_runs.py --ship` writes the live season's measured Chaos
 figures into `chaos_estimate.SHIPPED`, and `docs/client_tables.py
 --ship` the live season's client-read payouts into
-`checklist_tab.SEASON_ESTIMATE`, each between
+`views.checklist.SEASON_ESTIMATE`, each between
 
     # <tag> block start <key>
     ...

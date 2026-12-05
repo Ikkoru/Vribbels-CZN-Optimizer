@@ -33,7 +33,7 @@ no build, the newest archived one older than the client.
 
 `--season disaster_s05` prints what a Galactic Disaster season pays in
 its own currency, term by term as `SEASON_ESTIMATE` in
-`Vribbels/ui/tabs/checklist_tab.py` adds them up: the weekly rewards a
+`Vribbels/views/checklist.py` adds them up: the weekly rewards a
 week, everything else once. A season's tables fill in by part, so it is
 re-run after each patch; `docs/client_data.md`, *Where each fact is*,
 says which table is which term.
@@ -622,10 +622,10 @@ def season_payouts(client, season):
 # has had three. A part the client does not hold yet is taken to pay
 # the story the parts it holds pay, each (`season_lines`).
 SEASON_PARTS = 3
-# `checklist_tab.SEASON_ESTIMATE`'s terms `--ship` writes, between this
+# `views.checklist.SEASON_ESTIMATE`'s terms `--ship` writes, between this
 # tag's markers (`marked_block`), for each season that has them.
 SEASON_TAG = "client-season"
-CHECKLIST = REPO / "Vribbels" / "ui" / "tabs" / "checklist_tab.py"
+CHECKLIST = REPO / "Vribbels" / "views" / "checklist.py"
 # The terms written, by the words `season_payouts` gives each, in the
 # order they stand; the story's two are written as one.
 SEASON_WRITTEN = (("Great Rift records", "Great Rift records"),
@@ -678,7 +678,7 @@ def kept_rank_shares(shipped, read):
 
 
 def ship_seasons(client, text):
-    """(`checklist_tab.py`'s `text` with every marked season's terms
+    """(`views/checklist.py`'s `text` with every marked season's terms
     written off `client`, what to say). A season the client holds
     and `SEASON_ESTIMATE` does not name is said, for a hand entry."""
     import marked_block
@@ -1000,13 +1000,13 @@ def audit(client):
 def limit_problems(client):
     """Lines naming each of the Checklist's maximums the client states
     otherwise, over every id the client holds
-    (`checklist_tab.limit_mismatches` with no snapshot): the tab reads
+    (`views.checklist.limit_mismatches` with no snapshot): the tab reads
     the client's, and the constant wants updating."""
-    from ui.tabs import checklist_tab
+    from views import checklist
     try:
         game_client.use({"limits": game_client.limits(client)})
         return [f"Checklist {line}"
-                for line in checklist_tab.limit_mismatches()]
+                for line in checklist.limit_mismatches()]
     finally:
         game_client.use(None)
 

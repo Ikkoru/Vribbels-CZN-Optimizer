@@ -564,11 +564,11 @@ def season_parts(raw):
     try:
         import schedules
         import shop_stock
-        from ui.tabs import checklist_tab
+        from views import checklist
         group = shop_stock.season_group_of(
-            checklist_tab.SEASONAL_SHOP_CATEGORY)
+            checklist.SEASONAL_SHOP_CATEGORY)
         name, season = schedules.live(group, raw, time.time())
-        starts = checklist_tab._page_openings(raw, name, season)
+        starts = checklist._page_openings(raw, name, season)
     except Exception:                                         # noqa: BLE001
         return {}
     return {name: list(starts)} if name and starts else {}

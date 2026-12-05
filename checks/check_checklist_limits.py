@@ -313,7 +313,7 @@ def run():
 def _run():
     add_source_to_path()
     import game_client as gc
-    from ui.tabs import checklist_tab as ct
+    from views import checklist as ct
 
     failures = []
     failures.extend(_reader(gc))
@@ -335,21 +335,21 @@ FAULTS = [
     ("one missing table losing them all", "game_client:limits",
      "except (KeyError, ValueError, TypeError):\n            continue",
      "except ():\n            continue", "left out alone"),
-    ("the pass's limits not the client's", "ui.tabs.checklist_tab:_pass_limits",
+    ("the pass's limits not the client's", "views.checklist:_pass_limits",
      'stated = _limit("passes", pass_id) if pass_id else None',
      "stated = None", "for the id the snapshot has live"),
     ("the Overclock's stated cap ignored",
-     "ui.tabs.checklist_tab:_event_overclock",
+     "views.checklist:_event_overclock",
      'stated = _limit("overclocks", name)', "stated = None",
      "ahead of the shapes"),
     ("the pages not dated off the client",
-     "ui.tabs.checklist_tab:_client_rounds",
+     "views.checklist:_client_rounds",
      "    if not _is_count(start):\n        return None",
      "    return None", "`arrives after` popup"),
-    ("a mismatch not told", "ui.tabs.checklist_tab:limit_mismatches",
+    ("a mismatch not told", "views.checklist:limit_mismatches",
      "if theirs is not None and theirs != ours:", "if False:",
      "goes stale with nothing to say so"),
-    ("the Chinese server's figures told", "ui.tabs.checklist_tab:"
+    ("the Chinese server's figures told", "views.checklist:"
      "limit_mismatches", 'if "_ch" not in key', "if key",
      "runs its own figures"),
     ("another effect's research read", "game_client:_research_levels",
@@ -364,7 +364,7 @@ FAULTS = [
      '"visit_tickets": lambda: 3 or _constant(client, TOWN_CONSTANTS,',
      "a research node only its own"),
     ("the passes' research not told",
-     "ui.tabs.checklist_tab:limit_mismatches",
+     "views.checklist:limit_mismatches",
      'research if isinstance(research, dict) and research else None)',
      "None)", "excursions.VISIT_RESEARCH"),
 ]

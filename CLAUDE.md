@@ -19,7 +19,7 @@ The topic docs are NOT loaded; read them on demand.
 - **Build: `zCreate exe.bat`** (PyInstaller, onefile).
   - **Edit the bat, never the spec.** `--add-data` is passed on the command line, so `Vribbels_CZN_Optimizer_Ikkoru.spec` is an artifact the build overwrites.
   - Four scripts run first, and any failing stops the build: `normalize_defaults.py`, `fold_shared_facts.py` and `defaults_history.py` in `Vribbels/default_settings/normalize/` (workflow: `docs/how_to_maintain_default_settings.md`), and `Vribbels/build_tcl/prepare_tcl_data.py`. `docs/client_tables.py --ship` runs among them, then `docs/chaos_runs.py --ship`; neither stops the build when it cannot run.
-  - **The two `--ship` steps write the live season's estimate**: `chaos_estimate.SHIPPED` and `checklist_tab.SEASON_ESTIMATE`, between `# chaos-runs block` and `# client-season block` markers (`docs/marked_block.py`). Commit what they wrote like any of the maintainer's edits.
+  - **The two `--ship` steps write the live season's estimate**: `chaos_estimate.SHIPPED` and `views.checklist.SEASON_ESTIMATE`, between `# chaos-runs block` and `# client-season block` markers (`docs/marked_block.py`). Commit what they wrote like any of the maintainer's edits.
   - **`--ship` writes into `game_data/` on its own**, at the build and at a launch from source when the client is a newer build than the shipped copy. Lines marked `# client-based` or between `# client-based block start` / `# client-based block end` are the client's (`docs/client_data.md`, *game_data kept level with the client*). Commit what it wrote at the start of a turn like any of the maintainer's edits.
 - Spacing audit: `zRUN Spacing Audit.bat` prints every gap missing its target, at 100% and at 200%. The app is rendered, never shown, so a run takes nothing over and can go any time. A normal launch never imports it. The launchers and how to read the table: the `spacing-audit` skill.
 
@@ -71,6 +71,7 @@ Snapshots are the maintainer's captured game data. Read them; never write to `Vr
 | The Galactic Disaster tab: the season's challenge pages, what counts as done or locked, the lists | `docs/disaster_challenges.md` |
 | The Epione tab: counseling options, the record of those picked, who awaits counseling, the whiff count | `docs/epione.md` |
 | The Substat Readjustment tab: what a readjustment is worth, per Shuffling Quartz | `docs/readjust.md` |
+| Moving a tab's display logic out of `ui/tabs/` into the toolkit-free `views/`, and repointing what imported it | `docs/move_to_view.py` |
 | Tk threading, startup, display quirks | `docs/ui_runtime.md` |
 | Panel layout, spacing rules, the ledger | `docs/ui_spacing.md` |
 | Fonts, colours, ttk styles, Treeviews, the UI scale | `docs/ui_styles.md` |

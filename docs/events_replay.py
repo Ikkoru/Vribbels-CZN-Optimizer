@@ -52,7 +52,7 @@ os.chdir(SOURCE)
 import game_client                                            # noqa: E402
 import schedules                                              # noqa: E402
 from capture import archive                                   # noqa: E402
-from ui.tabs import checklist_tab as ct                       # noqa: E402
+from views import checklist as ct                             # noqa: E402
 
 # What a login reply is reduced to: the fields the event readers take.
 MISSION_FIELDS = ("event_mission_reward_entities", "attendance_entities",

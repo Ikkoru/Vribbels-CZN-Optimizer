@@ -63,8 +63,15 @@ def run():
 def _readings():
     import game_client
     import shop_stock
-    from ui.tabs.checklist_tab import (
-        DISASTER_NOT_OPEN, DONE, MUTED, NO_DATA, TODO, UNKNOWN, _readings)
+    from views.checklist import (
+        DISASTER_NOT_OPEN,
+        DONE,
+        MUTED,
+        NO_DATA,
+        TODO,
+        UNKNOWN,
+        _readings,
+    )
     started = int(shop_stock.period_start("weekly", {}, NOW))
     this_week, last_week = started + 600, started - 600
     failures = []
@@ -120,7 +127,7 @@ def _reply(addon, qid, **fields):
 
 
 def _capture():
-    from ui.tabs.checklist_tab import DONE, TODO, _readings
+    from views.checklist import DONE, TODO, _readings
     import shop_stock
     started = int(shop_stock.period_start("weekly", {}, NOW))
     Addon = _addon_class()
@@ -207,16 +214,16 @@ def _capture():
 
 
 FAULTS = [
-    ("last week's rows read", "ui.tabs.checklist_tab:_operation_points",
+    ("last week's rows read", "views.checklist:_operation_points",
      "if _is_count(issued) and issued < started:", "if False:",
      "last week's 5000"),
     ("every row of the operation read",
-     "ui.tabs.checklist_tab:_operation_points",
+     "views.checklist:_operation_points",
      "if res_id not in tiers or not isinstance(row, dict) \\",
      "if not isinstance(row, dict) \\", "another achievement"),
-    ("the points not capped", "ui.tabs.checklist_tab:_readings",
+    ("the points not capped", "views.checklist:_readings",
      "min(points, full)", "points", "capped"),
-    ("the client's tiers ignored", "ui.tabs.checklist_tab:_operation_tiers",
+    ("the client's tiers ignored", "views.checklist:_operation_tiers",
      "tiers = held if isinstance(held, dict) and held else CORE_BREAK_TIERS",
      "tiers = CORE_BREAK_TIERS", "the client's tiers"),
     ("progress not folded", "capture.addon:Addon",

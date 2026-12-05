@@ -605,12 +605,12 @@ def _late_read(gc):
     they were first asked for, as the first launch after a patch has
     it: the read runs on a worker and the tab is built before it ends.
     Returns complaints."""
-    from ui.tabs import checklist_tab
+    from views import checklist
     try:
         gc.use(None)
-        checklist_tab.item_name(0)
+        checklist.item_name(0)
         gc.use({"item_names": {"999999903": "Landed Late"}})
-        named = checklist_tab.item_name(999999903)
+        named = checklist.item_name(999999903)
     finally:
         gc.use(None)
     if named != "Landed Late":
@@ -619,7 +619,7 @@ def _late_read(gc):
             f"for a name reads {named!r} there, not 'Landed Late'. On the "
             f"first launch after a patch the read lands late, and every "
             f"item the patch added -- the new season's shop -- shows its "
-            f"id until the next launch (`checklist_tab.item_name`)."]
+            f"id until the next launch (`views.checklist.item_name`)."]
     return []
 
 
@@ -865,8 +865,9 @@ def _measure(scale_name):
 def _fits(root, tab, mod, key, name, scale):
     """The row naming `name` is drawn whole, and the tab still fits
     the default window. Returns complaints."""
+    from views import checklist as view
     out = []
-    row_key = mod.EVENT_KEY_PREFIX + key
+    row_key = view.EVENT_KEY_PREFIX + key
     holder = None
     for title, (text, rows) in tab.column_texts.items():
         for each, label, _widest in rows:
@@ -891,7 +892,7 @@ def _fits(root, tab, mod, key, name, scale):
                 f"name, so the widest case was not the one measured."]
         try:
             marked = bool(int(text.tag_cget(
-                mod.EVENT_TIP_PREFIX + row_key, "underline") or 0))
+                view.EVENT_TIP_PREFIX + row_key, "underline") or 0))
         except (ValueError, Exception):              # noqa: BLE001
             marked = False
         if not marked:
@@ -941,6 +942,8 @@ def _fills(root, tab, mod, scale):
     floor apart but for what the cut itself leaves: the names took
     every pixel the tab had spare."""
     import tkinter.font as tkfont
+
+    from views import checklist as view
     from ui.scaling import px
     columns = sorted((frame for frame in tab._column_frames
                       if frame.winfo_ismapped()),
@@ -950,7 +953,7 @@ def _fills(root, tab, mod, scale):
     floor = px(mod.COLUMN_GAP_FLOOR)
     label = next((label for _t, (_text, rows) in tab.column_texts.items()
                   for key, label, _w in rows
-                  if key == mod.EVENT_KEY_PREFIX + LONGEST_KEY), "")
+                  if key == view.EVENT_KEY_PREFIX + LONGEST_KEY), "")
     # A cut falls on a character, and trims a separator before its mark,
     # so up to that much of the room goes unused -- shared out among
     # the spacers whole pixels at a time.
@@ -1052,7 +1055,7 @@ FAULTS = [
      "for tier in sorted(held, key=lambda t: int(",
      "for tier in sorted(held, key=lambda t: -int(",
      "in their own order"),
-    ("the Checklist's item names built once", "ui.tabs.checklist_tab:item_name",
+    ("the Checklist's item names built once", "views.checklist:item_name",
      "if built_at != game_client.generation():", "if built_at is None:",
      "not 'Landed Late'"),
     ("a client read not moving the generation", "game_client:use",

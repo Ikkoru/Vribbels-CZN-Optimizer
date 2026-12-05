@@ -212,7 +212,7 @@ CHAOS_FIGHT_SPOTS = ("SPOT_TYPE_BATTLE", "SPOT_TYPE_ELITE",
 # The schedule groups a run's season is named by and its part dated
 # from: the Galactic Disaster's own window, and the Sortie rotations
 # inside it, the first of which is the preseason. The Checklist dates
-# its shop pages off the same two -- `checklist_tab._season_rotations`.
+# its shop pages off the same two -- `views.checklist._season_rotations`.
 CHAOS_SEASON_GROUP = "DISASTER_SEASON"
 CHAOS_PART_GROUP = "ASSAULT_SCHEDULE"
 # What a run pays in: the season's currency, whatever its id this
@@ -5018,7 +5018,7 @@ class Addon:
         outside a season or where the schedules cannot say.
 
         The Checklist's reading, less its hand table of Supply rounds
-        (`checklist_tab._page_openings`): a season whose parts are not
+        (`views.checklist._page_openings`): a season whose parts are not
         one Sortie rotation long is misdated here as it is there before
         the table names it.
         """

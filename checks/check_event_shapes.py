@@ -67,7 +67,8 @@ def _asked(ct, raw, name, segments):
     or None where it asks nothing."""
     key = ct.EVENT_KEY_PREFIX + name
     stub = SimpleNamespace(context=SimpleNamespace())
-    return ct.ChecklistTab._mark_finished(
+    from ui.tabs.checklist_tab import ChecklistTab
+    return ChecklistTab._mark_finished(
         stub, raw, {key: tuple(segments)}).get(key)
 
 
@@ -938,7 +939,7 @@ def _unread_rows_asked(ct):
 
 def run():
     add_source_to_path()
-    from ui.tabs import checklist_tab as ct
+    from views import checklist as ct
 
     failures = []
     for probe in (_node_lists, _earlier_instalments, _client_totals,
@@ -954,40 +955,40 @@ def run():
 
 # What this check must catch, for `checks/faults.py`.
 FAULTS = [
-    ("a trial padded to three a banner", "ui.tabs.checklist_tab:_event_trials",
+    ("a trial padded to three a banner", "views.checklist:_event_trials",
      "most = len(slots) if slots else _trial_count(raw, window)",
      "most = _trial_count(raw, window)", "not 2/2 done"),
-    ("the countdown unread", "ui.tabs.checklist_tab:_event_countdown",
+    ("the countdown unread", "views.checklist:_event_countdown",
      "    if not isinstance(window, dict):\n        return []",
      "    return []", "not ('15/15'"),
-    ("the session's claim ignored", "ui.tabs.checklist_tab:_filed_claims",
+    ("the session's claim ignored", "views.checklist:_filed_claims",
      "claimed.add(latest.get(\"reward_id\"))", "pass",
      "counts before the next login"),
-    ("a stalled Exchange left in place", "ui.tabs.checklist_tab:event_rows",
+    ("a stalled Exchange left in place", "views.checklist:event_rows",
      "found.append((not _stalled(raw, name, window, now),",
      "found.append((True,", "was not sorted to the top"),
-    ("a stall's clock ignoring the claims", "ui.tabs.checklist_tab:_stalled",
+    ("a stall's clock ignoring the claims", "views.checklist:_stalled",
      "since = max(stamps + [", "since = max([", "was sorted to the top"),
-    ("a day done sorted with the finished", "ui.tabs.checklist_tab:_event_rank",
+    ("a day done sorted with the finished", "views.checklist:_event_rank",
      "return 1 if any(", "return 2 if any(", "the Events sorted"),
     ("an answered Finished? sorted with the days done",
-     "ui.tabs.checklist_tab:_event_rank",
+     "views.checklist:_event_rank",
      "    if str(name) in ((raw or {}).get(EVENT_FINISHED_FIELD) or ()):\n"
      "        return 2\n", "", "the Events sorted"),
     ("a chapter green on its stars alone",
-     "ui.tabs.checklist_tab:_event_stars", "_done(claimed >= total)",
+     "views.checklist:_event_stars", "_done(claimed >= total)",
      "_done(max(earned, claimed) >= total)", "is not done"),
-    ("a clear's stars not counted", "ui.tabs.checklist_tab:_event_stars",
+    ("a clear's stars not counted", "views.checklist:_event_stars",
      "(raw or {}).get(STARS_MOVED_FIELD) or {})", "{})",
      "both count"),
     ("a chapter's total not falling back",
-     "ui.tabs.checklist_tab:_event_stars",
+     "views.checklist:_event_stars",
      "total = total or STORY_STARS_FALLBACK", "total = total or 1",
      "no ladder in the client"),
     ("a chapter listed before it opens",
-     "ui.tabs.checklist_tab:_open_chapters",
+     "views.checklist:_open_chapters",
      "if opens <= now:", "if opens:", "a chapter gets its row"),
-    ("a Node List's chapters unread", "ui.tabs.checklist_tab:_event_stars",
+    ("a Node List's chapters unread", "views.checklist:_event_stars",
      "earned_field = STARS_EARNED_FIELDS.get(group)",
      "earned_field = STARS_EARNED_FIELDS['DISASTER_SEASON']",
      "a Node List chapter's stars read"),
@@ -995,23 +996,23 @@ FAULTS = [
      "ui.tabs.checklist_tab:ChecklistTab._mark_finished",
      "not_asked |= set(game_client.known_story_stars())", "pass",
      "was asked `Finished?`"),
-    ("gifts unread", "ui.tabs.checklist_tab:_event_missions",
+    ("gifts unread", "views.checklist:_event_missions",
      "_gift_progress(raw, name)\n", "[]\n", "Carnival's gifts"),
     ("free pulls issued counted as taken",
-     "ui.tabs.checklist_tab:_free_pull_progress",
+     "views.checklist:_free_pull_progress",
      "TODO if issued > taken else CYCLE_DONE", "CYCLE_DONE",
      "free Rescues 50 taken"),
-    ("a Trauma Code's gates ignored", "ui.tabs.checklist_tab:_gate_open",
+    ("a Trauma Code's gates ignored", "views.checklist:_gate_open",
      "    if gate is None:\n        return True",
      "    return True", "not open yet"),
     ("a Trauma Code's sticker not waited on",
-     "ui.tabs.checklist_tab:_event_trauma",
+     "views.checklist:_event_trauma",
      "FINAL_WAITING if final and not sticker else DONE", "DONE",
      "waits on the sticker"),
-    ("a battle's gate listed as an event", "ui.tabs.checklist_tab:event_rows",
+    ("a battle's gate listed as an event", "views.checklist:event_rows",
      "            if group in GATED_GROUPS and any(",
      "            if False and any(", "opens one of its battles"),
-    ("tokens never enough", "ui.tabs.checklist_tab:_payment_progress",
+    ("tokens never enough", "views.checklist:_payment_progress",
      "held >= tokens for tier", "held > 10 ** 9 + tokens for tier",
      "a reward waiting"),
     ("a row with no reading not asked", "ui.tabs.checklist_tab:"

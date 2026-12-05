@@ -75,38 +75,94 @@ def _run():
     add_source_to_path()
     import excursions
     import weekly_reset
-    from ui.tabs.checklist_tab import (
-        ACTIVITY_FULL, CHAOS_CURRENCY, COFFEE_DONE, COFFEE_TODO,
+    from ui.tabs.checklist_tab import ChecklistTab
+    from views.checklist import (
+        ACTIVITY_FULL,
+        CHAOS_CURRENCY,
+        COFFEE_DONE,
+        COFFEE_TODO,
         columns_for,
-        ACTIVITY_READING, DAILY_TASK_FIELD,
-        ACTIVITY_WEEKLY_FULL, WEEKLY_TASK_FIELD,
-        DELEGATION_CURRENCY, DELEGATION_DONE, DELEGATION_TODO,
-        is_countdown, countdown_words, LATER, SOON, WARN, WARN_BLINK,
-        PASS_DAILY_COUNT, PERIOD_LENGTHS,
-        _period_band, _period_left, _period_words, _heading_colour,
-        DONE, GREAT_RIFT_TARGET,
-        MODULE_WINDOWS, NO_DATA,
-        SORTIE_CAP, SORTIE_CURRENCY, TODO, UNKNOWN, _readings,
-        CHAOS_CAP, CHAOS_WEEKLY_GRANT, SORTIE_WEEKLY_GRANT,
-        CYCLE_DONE, OVERCLOCK_USES, OVERCLOCK_SHAPE_SIGHTINGS,
+        ACTIVITY_READING,
+        DAILY_TASK_FIELD,
+        ACTIVITY_WEEKLY_FULL,
+        WEEKLY_TASK_FIELD,
+        DELEGATION_CURRENCY,
+        DELEGATION_DONE,
+        DELEGATION_TODO,
+        is_countdown,
+        countdown_words,
+        LATER,
+        SOON,
+        WARN,
+        WARN_BLINK,
+        PASS_DAILY_COUNT,
+        PERIOD_LENGTHS,
+        _period_band,
+        _period_left,
+        _period_words,
+        _heading_colour,
+        DONE,
+        GREAT_RIFT_TARGET,
+        MODULE_WINDOWS,
+        NO_DATA,
+        SORTIE_CAP,
+        SORTIE_CURRENCY,
+        TODO,
+        UNKNOWN,
+        _readings,
+        CHAOS_CAP,
+        CHAOS_WEEKLY_GRANT,
+        SORTIE_WEEKLY_GRANT,
+        CYCLE_DONE,
+        OVERCLOCK_USES,
+        OVERCLOCK_SHAPE_SIGHTINGS,
         _event_overclock,
-        EVENT_DONE_FIELD, EVENT_DONE_FLAG, EVENT_DONE_VALUE,
-        UNKNOWN_MORE, FLOOR, FLOOR_SETTLES_AFTER,
-        PASS_MISSION_FIELD, _at_ceiling, _event_missions,
-        EXPECTED_VALUE, EVENT_KEY_PREFIX, _event_rows,
-        SHOP_HEAD_PREFIX, SHOP_TOTAL_PREFIX, shop_head_key,
-        currency_earned, currency_rate, shop_period, shop_rates,
+        EVENT_DONE_FIELD,
+        EVENT_DONE_FLAG,
+        EVENT_DONE_VALUE,
+        UNKNOWN_MORE,
+        FLOOR,
+        FLOOR_SETTLES_AFTER,
+        PASS_MISSION_FIELD,
+        _at_ceiling,
+        _event_missions,
+        EXPECTED_VALUE,
+        EVENT_KEY_PREFIX,
+        _event_rows,
+        SHOP_HEAD_PREFIX,
+        SHOP_TOTAL_PREFIX,
+        shop_head_key,
+        currency_earned,
+        currency_rate,
+        shop_period,
+        shop_rates,
         shop_full_cost,
         _event_attendance,
-        RATE_RECENT_LABEL, RATE_LONG_LABEL,
-        SHOP_RATE_FLOOR, season_estimate, ATTENDANCE_FLOOR, SEASON_ESTIMATE,
-        LOCKED_PAGES, shop_pages_open, shop_shut_for_now,
-        DISASTER_NEXT, DISASTER_NOT_OPEN, MUTED, _live_season,
+        RATE_RECENT_LABEL,
+        RATE_LONG_LABEL,
+        SHOP_RATE_FLOOR,
+        season_estimate,
+        ATTENDANCE_FLOOR,
+        SEASON_ESTIMATE,
+        LOCKED_PAGES,
+        shop_pages_open,
+        shop_shut_for_now,
+        DISASTER_NEXT,
+        DISASTER_NOT_OPEN,
+        MUTED,
+        _live_season,
         next_disaster_words,
-        ChecklistTab, WRITTEN_TOTALS, unsure_ceiling, EVENT_FINISHED_FIELD,
-        EVENT_CLIENT_FIELD, event_totals_onto, EVENT_TOTALS_FIELD,
+        WRITTEN_TOTALS,
+        unsure_ceiling,
+        EVENT_FINISHED_FIELD,
+        EVENT_CLIENT_FIELD,
+        event_totals_onto,
+        EVENT_TOTALS_FIELD,
         LIKELY_DONE,
-        GRANT_FITS, SOON_SETTLED, EXPIRING_KEY_PREFIX, REWARD_UNCLAIMED,
+        GRANT_FITS,
+        SOON_SETTLED,
+        EXPIRING_KEY_PREFIX,
+        REWARD_UNCLAIMED,
     )
     import checklist_manager
 
@@ -1164,7 +1220,7 @@ def _run():
     # Guardian Angel's Vacation and Sereniel's Memoirs issue each task as
     # it is reached, so their first day holds one row per page. One
     # stamp proves nothing about a page being whole.
-    from ui.tabs.checklist_tab import _page_totals
+    from views.checklist import _page_totals
     got = _page_totals([{"res_id": "event_x_1_01_01", "issued_time": 5}])
     if got != (0, 1):
         failures.append(
@@ -1284,7 +1340,7 @@ def _run():
     # **And that row says its price instead**, first, in the middle
     # column and the shop heading's colour; the rows priced in the
     # shop's own say nothing of theirs.
-    import ui.tabs.checklist_tab as ct_
+    from views import checklist as ct_
     colour = ct_._label_tag(shop_head_key(prism, "monthly"),
                             "Shop - Exchange Shop - Prism Module")
     for pid, want in (("card_factor_5", [("3 Prism Lens", colour[0]),
@@ -1384,7 +1440,7 @@ def _run():
 
     # And what clearing the shelf costs is summed PER PRODUCT, since
     # the rows and the prices do not line up one to one.
-    from ui.tabs.checklist_tab import shop_display_rows
+    from views.checklist import shop_display_rows
     shelf = ("shop_disaster", shop_stock.ALL_SCREENS)
     got = shop_full_cost(shelf, "account", seasonal(pages))
     if got != 200 * 30 + 200 * 30 + 300 * 120:
@@ -1479,9 +1535,9 @@ def _run():
     # is the reading for a season `SUPPLY_ROUNDS` does not name, and
     # the test season is one it names, so the table is emptied here
     # and tested on its own below.
-    import ui.tabs.checklist_tab as checklist_tab
-    supply = checklist_tab.SUPPLY_ROUNDS
-    checklist_tab.SUPPLY_ROUNDS = {}
+    from views import checklist
+    supply = checklist.SUPPLY_ROUNDS
+    checklist.SUPPLY_ROUNDS = {}
     shelf = ("shop_disaster", shop_stock.ALL_SCREENS)
     # A rotation of ten days and a season of four of them: one
     # preseason and a page each. `now` sits in the second, so one page
@@ -1731,13 +1787,13 @@ def _run():
     # the Sortie seasons would open one.
     def day_of(moment):
         return time.strftime("%Y-%m-%d", time.gmtime(moment))
-    checklist_tab.SUPPLY_ROUNDS = {season: (
+    checklist.SUPPLY_ROUNDS = {season: (
         day_of(opens + 2 * DAY), day_of(opens + 3 * DAY),
         day_of(opens + 60 * DAY))}
     try:
         got = shop_pages_open(shelf, "account", three_pages(), now)
     finally:
-        checklist_tab.SUPPLY_ROUNDS = supply
+        checklist.SUPPLY_ROUNDS = supply
     if got != {"shop_disaster_1", "shop_disaster_2"}:
         failures.append(
             f"with Supply rounds copied in for the season, the open pages "
@@ -2537,14 +2593,15 @@ def _run():
 
     # --- an event row reserves its own reading's shape -----------------
     from ui.tabs import checklist_tab as ct
+    from views import checklist as view
     key_a, key_b = EVENT_KEY_PREFIX + "event_a", EVENT_KEY_PREFIX + "event_b"
-    sized = dict(ct.size_event_readings((("Other", (
-        (key_a, "A", ct.with_countdown(ct.EVENT_WIDEST)),
-        (key_b, "B", ct.with_countdown(ct.EVENT_WIDEST)))),),
+    sized = dict(view.size_event_readings((("Other", (
+        (key_a, "A", view.with_countdown(view.EVENT_WIDEST)),
+        (key_b, "B", view.with_countdown(view.EVENT_WIDEST)))),),
         {key_a: [("3/21", TODO), ("2d left", LATER)],
          key_b: [("9d left", LATER)]}))["Other"]
-    want = ((key_a, "A", ct.with_countdown("9/99")),
-            (key_b, "B", ct.WIDEST_COUNTDOWN))
+    want = ((key_a, "A", view.with_countdown("9/99")),
+            (key_b, "B", view.WIDEST_COUNTDOWN))
     if sized != want:
         failures.append(
             f"event rows reserve {sized!r}, not {want!r}: a reading's "
@@ -2553,7 +2610,7 @@ def _run():
             f"alone.")
 
     # --- a heading on two lines, and the blocks of the Other column ---
-    head = ct.SHOP_HEAD_PREFIX + "shop_contents/shop_hyperspace/monthly"
+    head = view.SHOP_HEAD_PREFIX + "shop_contents/shop_hyperspace/monthly"
     merged = "Shop - Integrated Supply Exchange - Zeronium Shop"
     for key, label, want in (
             (head, "Shop - Prism Module", ("Shop -", "Prism Module")),
@@ -2561,20 +2618,20 @@ def _run():
              ("Shop - Integrated Supply Exchange -", "Zeronium Shop")),
             (head, "Nono's Shop", ("Nono's Shop",)),
             ("coffee", "Shop - not a heading", ("Shop - not a heading",))):
-        if ct._label_lines(key, label) != want:
+        if view._label_lines(key, label) != want:
             failures.append(
                 f"{label!r} under {key!r} draws as "
-                f"{ct._label_lines(key, label)!r}, not {want!r}. Only a "
+                f"{view._label_lines(key, label)!r}, not {want!r}. Only a "
                 f"shop heading opening one of `HEAD_BREAKS` breaks after "
                 f"it, after the longest it opens with.")
     drawn = [((key, label, True, (), None), ("row",), (), None)
              for key, label in (("coffee", "Coffee"),
                                 (head, merged),
-                                (ct.SHOP_KEY_PREFIX + "p", "Prism Lens"))]
-    if ct._value_lines(drawn) != [1, 3, 4]:
+                                (view.SHOP_KEY_PREFIX + "p", "Prism Lens"))]
+    if view._value_lines(drawn) != [1, 3, 4]:
         failures.append(
             f"rows below a two-line heading are patched on lines "
-            f"{ct._value_lines(drawn)!r}, not [1, 3, 4]. A patch by row "
+            f"{view._value_lines(drawn)!r}, not [1, 3, 4]. A patch by row "
             f"index lands on the line above the reading it means.")
 
     class _Font:
@@ -2582,20 +2639,20 @@ def _run():
         def measure(self, text):
             return 7 * len(str(text))
 
-    sortie = ct.SHOP_HEAD_PREFIX + "shop_assault/none/account"
-    rows = (("basin", "Basin", ct.with_countdown("99/99")),
+    sortie = view.SHOP_HEAD_PREFIX + "shop_assault/none/account"
+    rows = (("basin", "Basin", view.with_countdown("99/99")),
             (sortie, "Sortie - Lab", None),
-            (ct.SHOP_KEY_PREFIX + "core", "Core", "1/1"),
+            (view.SHOP_KEY_PREFIX + "core", "Core", "1/1"),
             (EVENT_KEY_PREFIX, "Events", None),
             (EVENT_KEY_PREFIX + "event_a", "A long event name, the longest",
-             ct.with_countdown(ct.EVENT_WIDEST)))
+             view.with_countdown(view.EVENT_WIDEST)))
     gap = ct.px(ct.TEXT_INSET + ct.LABEL_TO_VALUE)
     _stop, _width, tags = ct._column_geometry(_Font(), "Other", rows, 10,
                                               reserve=())
     got = tuple((tags.get(tag) or (None,))[0] for tag in (
-        ct.COUNTDOWN_STOP_PREFIX + ct.COUNTDOWN_FIXED,
-        ct.VALUE_STOP_PREFIX + sortie,
-        ct.COUNTDOWN_STOP_PREFIX + ct.COUNTDOWN_EVENTS))
+        view.COUNTDOWN_STOP_PREFIX + view.COUNTDOWN_FIXED,
+        view.VALUE_STOP_PREFIX + sortie,
+        view.COUNTDOWN_STOP_PREFIX + view.COUNTDOWN_EVENTS))
     want = (35 + gap, 28 + 10 + gap, 7 * 30 + gap)
     if got != want:
         failures.append(
@@ -2614,12 +2671,12 @@ def _run():
             ("modules_week", "Delegation Module")) + others)
         stop, _width, tags = ct._column_geometry(_Font(), "Weekly", weekly,
                                                  10, reserve=())
-        words, wide = 7 * len("Delegation Module"), 7 * len(ct.MIDDLE_WIDEST)
+        words, wide = 7 * len("Delegation Module"), 7 * len(view.MIDDLE_WIDEST)
         want = (round((words + stop + wide) / 2), "right", stop)
-        if tags.get(ct.MIDDLE_STOP_TAG) != want:
+        if tags.get(view.MIDDLE_STOP_TAG) != want:
             failures.append(
                 f"the module rows' middle stop is "
-                f"{tags.get(ct.MIDDLE_STOP_TAG)!r}, not {want!r} "
+                f"{tags.get(view.MIDDLE_STOP_TAG)!r}, not {want!r} "
                 f"({why}): right-aligned, centred between the label and "
                 f"the value stop.")
         if stop - words < wide + 2 * ct.px(ct.LABEL_TO_VALUE):
@@ -2628,13 +2685,13 @@ def _run():
                 f"values ({why}), short of `24h!` and a gap either side.")
     # A shop row priced apart: the same, at a stop of its shop's own,
     # its checkbox reaching `overhead` further than its words.
-    head = ct.SHOP_HEAD_PREFIX + "shop_exchange_product/shop_card_factor/monthly"
-    lens = ct.SHOP_KEY_PREFIX + "card_factor_5"
-    held = dict(ct.SHOP_PRICE_APART)
+    head = view.SHOP_HEAD_PREFIX + "shop_exchange_product/shop_card_factor/monthly"
+    lens = view.SHOP_KEY_PREFIX + "card_factor_5"
+    held = dict(view.SHOP_PRICE_APART)
     try:
-        ct.SHOP_PRICE_APART.clear()
-        ct.SHOP_PRICE_APART[lens] = "3 Prism Lens"
-        for others, why in ((((ct.SHOP_KEY_PREFIX + "long",
+        view.SHOP_PRICE_APART.clear()
+        view.SHOP_PRICE_APART[lens] = "3 Prism Lens"
+        for others, why in ((((view.SHOP_KEY_PREFIX + "long",
                                "Great Growth Stone of Instinct"),),
                              "beside a longer label"),
                             ((), "with no longer label beside it")):
@@ -2645,10 +2702,10 @@ def _run():
                                                      monthly, 10, reserve=())
             words, wide = 7 * len("Lumina Lens") + 10, 7 * len("3 Prism Lens")
             want = (round((words + stop + wide) / 2), "right", stop)
-            if tags.get(ct.MIDDLE_STOP_PREFIX + head) != want:
+            if tags.get(view.MIDDLE_STOP_PREFIX + head) != want:
                 failures.append(
                     f"the Lumina Lens row's middle stop is "
-                    f"{tags.get(ct.MIDDLE_STOP_PREFIX + head)!r}, not "
+                    f"{tags.get(view.MIDDLE_STOP_PREFIX + head)!r}, not "
                     f"{want!r} ({why}): right-aligned, centred between its "
                     f"checkbox and the value stop, as the module rows'.")
             if stop - words < wide + 2 * ct.px(ct.LABEL_TO_VALUE):
@@ -2656,13 +2713,13 @@ def _run():
                     f"the Lumina Lens row leaves {stop - words}px between "
                     f"its checkbox and the values ({why}), short of its "
                     f"price and a gap either side.")
-        tags = ct._row_tags(lens, head, (), None, head)
-        if tags != ("boxheadrow", ct.MIDDLE_STOP_PREFIX + head):
+        tags = view._row_tags(lens, head, (), None, head)
+        if tags != ("boxheadrow", view.MIDDLE_STOP_PREFIX + head):
             failures.append(f"the Lumina Lens row takes the tags {tags!r}, "
                             f"not its pitch and its shop's middle stops.")
     finally:
-        ct.SHOP_PRICE_APART.clear()
-        ct.SHOP_PRICE_APART.update(held)
+        view.SHOP_PRICE_APART.clear()
+        view.SHOP_PRICE_APART.update(held)
     for seconds, want in ((9 * DAY + HOUR, "9d left"), (DAY, "1d left"),
                           (23 * HOUR + 59, "23h left"), (44 * 60, "44m left"),
                           (30, "1m left"), (0, "Over")):
@@ -2675,8 +2732,8 @@ def _run():
 
     _stop, _width, tags = ct._column_geometry(_Font(), "Weekly", rows, 10,
                                               reserve=())
-    if len({tags[ct.COUNTDOWN_STOP_PREFIX + ct.COUNTDOWN_FIXED][0],
-            tags[ct.COUNTDOWN_STOP_PREFIX + ct.COUNTDOWN_EVENTS][0]}) != 1:
+    if len({tags[view.COUNTDOWN_STOP_PREFIX + view.COUNTDOWN_FIXED][0],
+            tags[view.COUNTDOWN_STOP_PREFIX + view.COUNTDOWN_EVENTS][0]}) != 1:
         failures.append("a column not in SPLIT_COLUMNS split its readings "
                         "into blocks.")
 
@@ -2721,10 +2778,25 @@ def _expiring(now):
     from game_data.constants import item_names
     from ui.scaling import px
     from ui.tabs.checklist_tab import (
-        EXPIRING_COLUMN_GAP, EXPIRING_KEY_PREFIX, EXPIRING_LATER,
-        EXPIRING_NONE, EXPIRING_TIPS, LABEL_TO_VALUE, MUTED, NO_DATA,
-        SEGMENT_GAP, SOON, TEXT_INSET, UNKNOWN, WARN_BLINK,
-        countdown_words, expiring_layout, expiring_rows)
+        EXPIRING_COLUMN_GAP,
+        LABEL_TO_VALUE,
+        TEXT_INSET,
+        expiring_layout,
+    )
+    from views.checklist import (
+        EXPIRING_KEY_PREFIX,
+        EXPIRING_LATER,
+        EXPIRING_NONE,
+        EXPIRING_TIPS,
+        MUTED,
+        NO_DATA,
+        SEGMENT_GAP,
+        SOON,
+        UNKNOWN,
+        WARN_BLINK,
+        countdown_words,
+        expiring_rows,
+    )
     failures = []
 
     # A tip is found by the name a line shows, so a key no item carries
@@ -2817,51 +2889,51 @@ def _expiring(now):
 # What this check must catch, for `checks/faults.py`.
 FAULTS = [
     ("the Great Rift's boss row not read",
-     "ui.tabs.checklist_tab:_great_rift",
+     "views.checklist:_great_rift",
      "raw.get(GREAT_RIFT_FIELD), raw.get(GREAT_RIFT_BOSS_FIELD)]",
      "raw.get(GREAT_RIFT_FIELD)]",
      "a season-5 Great Rift week"),
     ("a reached, unclaimed Great Rift week read as done",
-     "ui.tabs.checklist_tab:_readings",
+     "views.checklist:_readings",
      "REWARD_UNCLAIMED if reached and not claimed else _done(reached))",
      "_done(reached))",
      "a season-5 Great Rift week"),
     ("a weekly task issued last week paying this week",
-     "ui.tabs.checklist_tab:_activity_weekly_points",
+     "views.checklist:_activity_weekly_points",
      "weekly_reset.last_weekly_reset(now)", "0",
      "the weekly Activities row with"),
     ("the week's claim read as the day's",
-     "ui.tabs.checklist_tab:_readings",
+     "views.checklist:_readings",
      '_claimed_points(point, "week_id", "week_point",',
      '_claimed_points(point, "day_id", "week_point",',
      "the weekly Activities row with"),
     ("the Great Rift's opening coloured as a deadline",
-     "ui.tabs.checklist_tab:_readings",
+     "views.checklist:_readings",
      'out["seasonal_score"] = _one(countdown_words(opens - now), UNKNOWN)',
      'out["seasonal_score"] = _one(countdown_words(opens - now), '
      '_countdown_state(opens - now))',
      "the Great Rift row reads"),
     ("the Great Rift read from the season's first part",
-     "ui.tabs.checklist_tab:rift_opens",
+     "views.checklist:rift_opens",
      "return starts[1] if starts and len(starts) > 1 else None",
      "return None", "the Great Rift row reads"),
     ("a shop of two currencies given none",
-     "ui.tabs.checklist_tab:shop_currency",
+     "views.checklist:shop_currency",
      "if not ranked or (len(ranked) > 1 and ranked[0][1] == ranked[1][1]):",
      "if not ranked or len(ranked) > 1:", "not 500/700"),
     ("another currency's product billed",
-     "ui.tabs.checklist_tab:_add_shop_totals",
+     "views.checklist:_add_shop_totals",
      'if define.get("price_link_item_id") != currency:', "if False:",
      "not 500/700"),
     ("the rotations to come not projected",
-     "ui.tabs.checklist_tab:_season_rotations",
+     "views.checklist:_season_rotations",
      "while step > 0 and upcoming < ends:", "while False:",
      "projected from it"),
-    ("a price apart not said", "ui.tabs.checklist_tab:_readings",
+    ("a price apart not said", "views.checklist:_readings",
      "price = [priced] if priced else []", "price = []",
      "says its price before its count"),
     ("a price in the shop's own currency said",
-     "ui.tabs.checklist_tab:shop_prices_apart", "money != currency", "True",
+     "views.checklist:shop_prices_apart", "money != currency", "True",
      "says only its count"),
     ("the price apart off centre", "ui.tabs.checklist_tab:_column_geometry",
      "round((words + base + wide) / 2)", "round((words + base) / 2)",
@@ -2869,26 +2941,26 @@ FAULTS = [
     ("no room for the price apart", "ui.tabs.checklist_tab:_column_geometry",
      "+ (middle if key in MIDDLE_ROWS else 0) + beside.get(key, 0)",
      "+ (middle if key in MIDDLE_ROWS else 0)", "short of its price"),
-    ("the price apart at the value stop", "ui.tabs.checklist_tab:_row_tags",
+    ("the price apart at the value stop", "views.checklist:_row_tags",
      "if priced:\n            return (pitch, MIDDLE_STOP_PREFIX + priced)",
      "if False:\n            return (pitch, MIDDLE_STOP_PREFIX + priced)",
      "its shop's middle stops"),
     ("an item a row already counts listed again",
-     "ui.tabs.checklist_tab:expiring_rows",
+     "views.checklist:expiring_rows",
      "if res_id in modules:", "if False:",
      "left to the Weekly rows"),
     ("only an expiring line's countdown blinking",
-     "ui.tabs.checklist_tab:expiring_rows",
+     "views.checklist:expiring_rows",
      "((name, state), (str(count), state), (words, late))",
      "((name, UNKNOWN), (str(count), UNKNOWN), (words, late))",
      "the whole line blinks"),
     ("a far expiry's countdown left uncoloured",
-     "ui.tabs.checklist_tab:expiring_rows",
+     "views.checklist:expiring_rows",
      "late = EXPIRING_LATER if left is not None and state is UNKNOWN \\\n"
      "            else state",
      "late = state", "only the countdown yellow"),
     ("the 7- and 21-day modules left out of the module rows",
-     "ui.tabs.checklist_tab:_readings",
+     "views.checklist:_readings",
      "expiries = period_items.module_expiries(raw.get(\"inventory\") or {},\n"
      "                                            item_name)",
      "expiries = period_items.held(raw.get(\"inventory\") or {}).get(\n"
@@ -2899,7 +2971,7 @@ FAULTS = [
      "start = end + px(EXPIRING_COLUMN_GAP)", "start = end",
      "plus the gap"),
     ("an Expiring Items tip keyed on a name nothing carries",
-     "ui.tabs.checklist_tab:EXPIRING_TIPS",
+     "views.checklist:EXPIRING_TIPS",
      "\"Core of Phase\": \"Equipment\",",
      "\"Core of Phases\": \"Equipment\",",
      "tips never come up"),

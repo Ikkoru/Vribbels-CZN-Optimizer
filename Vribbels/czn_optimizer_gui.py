@@ -1432,9 +1432,9 @@ class OptimizerGUI:
         self._parts_told = True
         import perf_log
         try:
-            from ui.tabs import checklist_tab
+            from views import checklist
             raw = getattr(getattr(self, "optimizer", None), "raw_data", None)
-            limits = checklist_tab.limit_mismatches(raw or None)
+            limits = checklist.limit_mismatches(raw or None)
         except Exception as exc:                         # noqa: BLE001
             perf_log.log("limit_mismatches:FAILED", error=repr(exc))
             limits = []

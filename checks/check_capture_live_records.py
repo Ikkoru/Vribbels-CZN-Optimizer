@@ -47,7 +47,7 @@ def _reply(addon, qid, **fields):
 
 def run():
     add_source_to_path()
-    from ui.tabs.checklist_tab import TODO, _readings
+    from views.checklist import TODO, _readings
 
     Addon = _addon_class()
     failures = []
@@ -131,7 +131,7 @@ def _chaos_progress_moves(Addon):
     them (`websocket_debug_20260928_205310`: 4000 read all evening after
     a run took it to 8000)."""
     import weekly_reset
-    from ui.tabs.checklist_tab import DONE, TODO, _readings
+    from views.checklist import DONE, TODO, _readings
     week = weekly_reset.week_index(NOW)
     addon = Addon(Path(tempfile.mkdtemp(prefix="capture_live_")),
                   log_callback=lambda *a, **k: None)

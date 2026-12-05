@@ -181,7 +181,7 @@ def _capture(folder):
 def run():
     add_source_to_path()
     import game_client as gc
-    from ui.tabs import checklist_tab as ct
+    from views import checklist as ct
 
     failures = _client_chapters(gc) + _readings(ct)
     with tempfile.TemporaryDirectory() as folder:
@@ -195,10 +195,10 @@ FAULTS = [
      "                and \"_\" in node):",
      "if \"_\" in node:",
      "no_use counted"),
-    ("rounded to nearest", "ui.tabs.checklist_tab:_story_progress",
+    ("rounded to nearest", "views.checklist:_story_progress",
      "100 * done // len(episodes)", "round(100 * done / len(episodes))",
      "rounded up"),
-    ("no list read as none cleared", "ui.tabs.checklist_tab:_story_progress",
+    ("no list read as none cleared", "views.checklist:_story_progress",
      "if not episodes or not isinstance(cleared, list):",
      "cleared = cleared or []\n    if not episodes:",
      "which is not 0%"),

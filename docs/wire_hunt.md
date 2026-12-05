@@ -82,13 +82,13 @@ The same capture confirmed the grant itself. `total_amount` went 192 → 196 acr
 
 Over and over the wire describes one thing in two places under ids that do not match, and the table joining them is in the client's own data files rather than in any message. Four ways out, cheapest first. **Try them in this order** — each later one costs more and is worth less.
 
-**1. Normalise the ids.** Where the two ids differ only in decoration, strip it and compare. An event's `event_schedule_policy_005` and its missions' `event_policy_5_*` become the same string once the word `schedule` and the zero padding are gone. Costs nothing, needs no history, and keeps working as the numbers increment. `checklist_tab._event_key` does this.
+**1. Normalise the ids.** Where the two ids differ only in decoration, strip it and compare. An event's `event_schedule_policy_005` and its missions' `event_policy_5_*` become the same string once the word `schedule` and the zero padding are gone. Costs nothing, needs no history, and keeps working as the numbers increment. `views.checklist._event_key` does this.
 
 **Its failure mode is a PARTIAL match, which looks like a small answer rather than a wrong one.** `event_devil_*` leaves its index out entirely and number the DAY in that position, so the normalised key matched day one and dropped six more days — a 21-reward event reading `3/3` with nothing to see. Where a family can be counted independently, count it and compare; `docs/events.md` has the recovery.
 
 Use it whenever the two ids share a stem. It fails silently if a rename breaks the stem, so it belongs with a case that shows on screen rather than one that only feeds a calculation.
 
-**2. Match on the WINDOW.** Where both things are scheduled, two entries covering the same second-exact span are the same period. Every Combatant Trial event's window equals a `gacha_pickup_combatant_*` banner's, which is what says the event runs that banner's combatant — and where two banners share a window they share the trial event, which is then twice the size. `checklist_tab._trial_banners`.
+**2. Match on the WINDOW.** Where both things are scheduled, two entries covering the same second-exact span are the same period. Every Combatant Trial event's window equals a `gacha_pickup_combatant_*` banner's, which is what says the event runs that banner's combatant — and where two banners share a window they share the trial event, which is then twice the size. `views.checklist._trial_banners`.
 
 Use it when the ids share nothing but both are dated. It is exact when spans match to the second; treat a near-match as no match, since an off-by-an-hour pairing is a guess.
 
@@ -127,7 +127,7 @@ And nothing says which of a seasonal shop's PAGES is open. No `event_schedules` 
 
 **A season's catalogue arrives whole, and outlives its prices only in part.** Every s04 snapshot read the same catalogue, and a mid-season s03 capture held all of its own: a catalogue does not grow part by part. Once a season is over its purchase rows survive in `shop_list` and its prices go: the game keeps the definitions of s01, s02 and the live season only. That is why s03's earned total cannot be finished off.
 
-No achievement states its REWARD. The shop sends definitions — `shop_res_data`, one per product, naming the item it gives and the price — and nothing else does. Every achievement payload the login burst carries (`achievements`, `disaster_achievement_entities`, `assault_achievement_entities`, `zero_orb_achievement_entities`, `mission_accumulate`, `chapter_achieve`) is the account's own progress: an id, a score, a claim time. Searched every debug capture for the live season's currency and it appears in exactly two places — a payout already made (`drop_item`, `drop_item_info`, `confirm_drop_item`, `result_reward_drop_item`) and the shop's prices. So "how much does this content pay in total" cannot be read off the wire, and anything that needs it counts by hand: `checklist_tab.SEASON_ESTIMATE` is the one place that does.
+No achievement states its REWARD. The shop sends definitions — `shop_res_data`, one per product, naming the item it gives and the price — and nothing else does. Every achievement payload the login burst carries (`achievements`, `disaster_achievement_entities`, `assault_achievement_entities`, `zero_orb_achievement_entities`, `mission_accumulate`, `chapter_achieve`) is the account's own progress: an id, a score, a claim time. Searched every debug capture for the live season's currency and it appears in exactly two places — a payout already made (`drop_item`, `drop_item_info`, `confirm_drop_item`, `result_reward_drop_item`) and the shop's prices. So "how much does this content pay in total" cannot be read off the wire, and anything that needs it counts by hand: `views.checklist.SEASON_ESTIMATE` is the one place that does.
 
 ## Identifying a mission or a shop product
 

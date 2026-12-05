@@ -59,7 +59,7 @@ UNKNOWN_TOTAL = "%d?" % VISIT_TYPES
 # from. The client's figures stand ahead of these
 # (`game_client.known_limits`' `visit_tickets` and `visit_research`);
 # these are for a player without the client, and
-# `checklist_tab.limit_mismatches` says when the two part.
+# `views.checklist.limit_mismatches` says when the two part.
 VISIT_TICKETS = 3
 VISIT_RESEARCH = {"126": [1], "149": [1]}
 # Where the account's research levels are kept, by node, and where the

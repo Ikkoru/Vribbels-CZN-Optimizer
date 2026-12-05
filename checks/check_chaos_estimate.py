@@ -376,7 +376,7 @@ def _lost(ce):
 def _setting(ce):
     """9: the setting."""
     import settings_manager
-    from ui.tabs import checklist_tab
+    from views import checklist
     failures = []
     for value, want in ((None, 1), ("2", 2), (1.5, 1.5), (0, 1), (-2, 1),
                         ("abc", 1), (float("nan"), 1), (float("inf"), 1),
@@ -396,10 +396,10 @@ def _setting(ce):
             "run a day.")
     for runs, want in ((1, "1 lvl 8+ Chaos run/day"),
                        (2, "2 lvl 8+ Chaos runs/day")):
-        if not checklist_tab.season_estimate_label(runs).startswith(want):
+        if not checklist.season_estimate_label(runs).startswith(want):
             failures.append(
                 f"the tip's label at {runs} a day reads "
-                f"{checklist_tab.season_estimate_label(runs)!r}.")
+                f"{checklist.season_estimate_label(runs)!r}.")
     return failures
 
 

@@ -1823,7 +1823,7 @@ def _checklist_redraw_replaces_nothing(tab):
     keyed = [key for key, _label, widest in rows if widest]
     if not keyed:
         return []
-    import ui.tabs.checklist_tab as mod
+    from views import checklist as mod
     moved = mod._readings(getattr(tab.optimizer, "raw_data", None) or {})
     moved[keyed[0]] = [("999999", mod.TODO)]
     tab._fill(title, text, rows, moved)
@@ -2096,9 +2096,15 @@ def _countdowns_line_up(tab):
     Returns a list of complaints.
     """
     import tkinter as tk
-    from ui.tabs.checklist_tab import (
-        COLUMN_SEP, COUNTDOWN_EVENTS, COUNTDOWN_FIXED,
-        COUNTDOWN_STOP_PREFIX, COUNTDOWN_LEFT, EVENT_KEY_PREFIX, LINE_SEP)
+    from views.checklist import (
+        COLUMN_SEP,
+        COUNTDOWN_EVENTS,
+        COUNTDOWN_FIXED,
+        COUNTDOWN_STOP_PREFIX,
+        COUNTDOWN_LEFT,
+        EVENT_KEY_PREFIX,
+        LINE_SEP,
+    )
     import re
     out = []
     held = tab.column_texts.get("Other")
@@ -2168,9 +2174,12 @@ def _finished_boxes_ask_only_where_it_is_open(tab):
     Returns a list of complaints.
     """
     import schedules
-    from ui.tabs.checklist_tab import (
-        EVENT_KEY_PREFIX, FINISHED_LABEL, NOT_ASKED_GROUPS,
-        unsure_ceiling)
+    from views.checklist import (
+        EVENT_KEY_PREFIX,
+        FINISHED_LABEL,
+        NOT_ASKED_GROUPS,
+        unsure_ceiling,
+    )
     out = []
     drawn = tab._rendered.get("Other")
     if drawn is None:
@@ -2229,7 +2238,7 @@ def _a_shut_seasonal_shop_keeps_its_width(tab):
     """
     import tkinter as tk
     from tkinter import ttk
-    from ui.tabs import checklist_tab as mod
+    from views import checklist as mod
 
     raw = getattr(tab.optimizer, "raw_data", None) or {}
     shelf = mod._shelf_season(raw)
@@ -2312,6 +2321,7 @@ def _checklist_block_is_tall_enough(tab):
     import tkinter.font as tkfont
     from ui.scaling import px
     from ui.tabs import checklist_tab as mod
+    from views import checklist as view
     out = []
 
     texts = [widget for frame in tab._column_frames
@@ -2353,16 +2363,16 @@ def _checklist_block_is_tall_enough(tab):
     # And the height itself, against the rows a column really holds.
     line = tkfont.Font(font=mod.ROW_FONT).metrics("linespace")
     box = tab._checkbox_line()
-    for title, rows in mod.columns_for({}, None, 0, None):
+    for title, rows in view.columns_for({}, None, 0, None):
         if not rows:
             continue
         want, above = 0, None
         for key, label, _widest in rows:
-            want += (box if mod._is_shop(key) else line)
-            want += px(mod.ROW_TAG_PITCH[mod._row_tags(key, above)[0]])
+            want += (box if view._is_shop(key) else line)
+            want += px(mod.ROW_TAG_PITCH[view._row_tags(key, above)[0]])
             # A heading whose words take two lines: `_label_lines`.
-            want += (len(mod._label_lines(key, label)) - 1) * (
-                line + px(mod.ROW_TAG_PITCH[mod.HEAD_LINE_TAG]))
+            want += (len(view._label_lines(key, label)) - 1) * (
+                line + px(mod.ROW_TAG_PITCH[view.HEAD_LINE_TAG]))
             above = key
         got = tab._block_height(rows)
         if got != want:
@@ -2478,7 +2488,7 @@ def _a_seasonal_tick_outlives_its_season(tab):
 
     Returns a list of complaints.
     """
-    from ui.tabs import checklist_tab as mod
+    from views import checklist as mod
 
     out = []
     live = (tab._definitions or {}).get(mod.SEASONAL_SHOP_CATEGORY) or {}
@@ -2542,7 +2552,7 @@ def _checklist_short_names_keep_their_tip(tab):
 
     Returns a list of complaints.
     """
-    from ui.tabs import checklist_tab as mod
+    from views import checklist as mod
     out = []
     for res_id, short in mod.SHORT_NAMES.items():
         full = mod.item_name(res_id)
@@ -2985,18 +2995,22 @@ def _checklist_blinks_while_due(tab):
     Returns a list of complaints.
     """
     from ui.tabs import checklist_tab as mod
+    from views import checklist as view
     out = []
     ink = [tab.colors.get(name, name) for name in mod.BLINK_COLOURS]
-    orange = [tab.colors.get(name, name) for name in mod.WARN_BLINK_COLOURS]
+    orange = [tab.colors.get(name, name) for name in view.WARN_BLINK_COLOURS]
     texts = [text for text, _rows in tab.column_texts.values()]
 
     def soon_inks():
-        return {str(text.tag_cget(mod.SOON, "foreground")) for text in texts}
+        return {str(text.tag_cget(view.SOON, "foreground")) for text in texts}
 
     def warn_inks():
-        return {str(text.tag_cget(mod.WARN_BLINK, "foreground"))
+        return {str(text.tag_cget(view.WARN_BLINK, "foreground"))
                 for text in texts}
 
+    # Patched on the TAB module: `_fill_period_headings` is the tab's and
+    # calls the two through its own import from views.checklist, which a
+    # patch on the view would not reach.
     period_left, subtext = mod._period_left, mod.disaster_subtext
     # Every heading an hour from its end: the last quarter, last day.
     mod._period_left = lambda title, raw, now: (3600, 86400)
@@ -3006,16 +3020,16 @@ def _checklist_blinks_while_due(tab):
     tab.is_hidden = lambda: False
     try:
         tab._fill_period_headings({})
-        tab._blink_restart({"k": [("x", mod.SOON)]})
+        tab._blink_restart({"k": [("x", view.SOON)]})
         labels = tab._period_labels
-        still = [t for t in mod.STILL_HEADINGS if labels[t] in
+        still = [t for t in view.STILL_HEADINGS if labels[t] in
                  tab._blink_labels]
-        moving = [t for t in labels if t not in mod.STILL_HEADINGS
+        moving = [t for t in labels if t not in view.STILL_HEADINGS
                   and labels[t] not in tab._blink_labels]
         if still or moving:
             out.append(f"in their last day, headings {still} blink and "
                        f"{moving} hold still. Every heading but "
-                       f"{sorted(mod.STILL_HEADINGS)} blinks.")
+                       f"{sorted(view.STILL_HEADINGS)} blinks.")
         if tab._blink_after is None or soon_inks() != {ink[0]}:
             out.append(f"with a SOON segment drawn, the blink is "
                        f"{'not ' if tab._blink_after is None else ''}"
@@ -3035,7 +3049,7 @@ def _checklist_blinks_while_due(tab):
                        "the tab redraws it, and the redraw restarts it.")
         tab.is_hidden = lambda: False
         tab._blink_labels = []
-        tab._blink_restart({"k": [("x", mod.WARN_BLINK)]})
+        tab._blink_restart({"k": [("x", view.WARN_BLINK)]})
         if tab._blink_after is None or warn_inks() != {orange[0]}:
             out.append(f"with only a WARN_BLINK segment drawn, the blink "
                        f"{'does not run' if tab._blink_after is None else 'runs'}"
@@ -3046,7 +3060,7 @@ def _checklist_blinks_while_due(tab):
         if warn_inks() != {orange[1]}:
             out.append(f"one blink step draws WARN_BLINK in {warn_inks()}, "
                        f"not {orange[1]}.")
-        tab._blink_restart({"k": [("x", mod.TODO)]})
+        tab._blink_restart({"k": [("x", view.TODO)]})
         if tab._blink_after is not None or soon_inks() != {ink[0]} \
                 or warn_inks() != {orange[0]}:
             out.append("with nothing due the blink keeps running, or "
@@ -3072,7 +3086,7 @@ def _checklist_recalls_a_finished_streak(tab):
 
     Returns a list of complaints.
     """
-    from ui.tabs import checklist_tab as mod
+    from views import checklist as mod
     manager = getattr(tab.context, "checklist_manager", None)
     if manager is None:
         return ["the Checklist tab was built with no manager, so the "
@@ -3128,7 +3142,7 @@ def _checklist_heading_totals_are_marked(tab):
 
     Returns a list of complaints.
     """
-    from ui.tabs import checklist_tab as mod
+    from views import checklist as mod
     out = []
     seen = 0
     for title, (text, rows) in tab.column_texts.items():
@@ -3409,8 +3423,7 @@ def _expiring_tips_sit_on_the_names(tab):
     Returns a list of complaints.
     """
     import period_items
-    from ui.tabs.checklist_tab import (
-        EXPIRING_TIP_PREFIX, EXPIRING_TIPS, item_name)
+    from views.checklist import EXPIRING_TIP_PREFIX, EXPIRING_TIPS, item_name
 
     text, out = tab._expiring_text, []
     held = {}
@@ -3576,7 +3589,7 @@ def _a_marked_shop_heading_has_something_to_say(tab):
     Returns a list of complaints.
     """
     import tkinter as tk
-    from ui.tabs.checklist_tab import SHOP_HEAD_PREFIX, SHOP_TIP_PREFIX
+    from views.checklist import SHOP_HEAD_PREFIX, SHOP_TIP_PREFIX
 
     out = []
     marked = 0
@@ -3623,7 +3636,7 @@ def _checklist_columns_come_first(tab):
 
     Returns a list of complaints.
     """
-    from ui.tabs.checklist_tab import COLUMNS as CHECKLIST_COLUMNS
+    from views.checklist import COLUMNS as CHECKLIST_COLUMNS
 
     wanted = len(CHECKLIST_COLUMNS)
     children = tab.get_frame().winfo_children()
@@ -5140,7 +5153,7 @@ def _checklist_module_rows_take_the_middle(tab):
     Returns a list of complaints.
     """
     import tkinter as tk
-    from ui.tabs import checklist_tab as mod
+    from views import checklist as mod
     held = tab.column_texts.get("Weekly")
     if held is None:
         return ["the Weekly column built no Text to read."]
@@ -5175,7 +5188,7 @@ def _checklist_prices_apart_take_the_middle(tab):
 
     Returns a list of complaints.
     """
-    from ui.tabs import checklist_tab as mod
+    from views import checklist as mod
     out, seen = [], 0
     for title, (text, rows) in tab.column_texts.items():
         lines = mod._value_lines(tuple(((key, label),) for key, label, _w
@@ -5225,7 +5238,7 @@ def _checklist_reserve_follows_readings(tab):
     Returns a list of complaints.
     """
     import time as _time
-    from ui.tabs import checklist_tab as mod
+    from views import checklist as mod
     now = _time.time()
     name = "event_schedule_probe_reserve_1"
     key = mod.EVENT_KEY_PREFIX + name
@@ -7364,7 +7377,7 @@ FAULTS = [
      "or str(tag).startswith(MIDDLE_STOP_PREFIX) for tag in line)",
      "or False for tag in line)", "each reach their column through a tab"),
     ("a price apart in no colour of its shop's",
-     "ui.tabs.checklist_tab:_shop_rows",
+     "views.checklist:_shop_rows",
      "(apart[key], colour) if key in apart else None",
      "(apart[key], None) if key in apart else None",
      "not its shop heading's"),

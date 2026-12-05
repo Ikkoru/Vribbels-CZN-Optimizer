@@ -8,7 +8,7 @@ source, and it is the same clock for every account.
 **An item carrying its own `end_time` is not read against this.** A
 Command Delegation Module expires fourteen days after it was acquired
 and no reset moves that, so the Checklist counts those in rolling
-windows from now -- see `ui/tabs/checklist_tab.MODULE_WINDOWS`.
+windows from now -- see `views.checklist.MODULE_WINDOWS`.
 
 The DAY turns on the same hour, so the daily boundary and the wire's
 own day numbering live here too -- see `day_index`.

@@ -207,14 +207,14 @@ def season_part(snapshot, now=None):
     import schedules
     import shop_stock
     from chaos_estimate import part_of
-    from ui.tabs import checklist_tab
+    from views import checklist
     raw = json.loads(Path(snapshot).read_text(encoding="utf-8"))
     now = time.time() if now is None else now
     name, window = schedules.live(shop_stock.season_group_of(
-        checklist_tab.SEASONAL_SHOP_CATEGORY), raw, now)
+        checklist.SEASONAL_SHOP_CATEGORY), raw, now)
     if not name:
         return None, None
-    starts = checklist_tab._page_openings(raw, name, window)
+    starts = checklist._page_openings(raw, name, window)
     return name, part_of(now, starts) if starts else None
 
 
