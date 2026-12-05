@@ -1066,18 +1066,18 @@ def _breakdown_text_stays_ascii():
     that reason, but the marks were also unreadable at that size, so
     the text is plain ASCII and this is what keeps it so.
 
-    Reads the string CONSTANTS in `_format_breakdown_text`. The values
-    interpolated into them are numbers and combatant names, which the
-    game supplies.
+    Reads the string CONSTANTS in `views/optimizer.py`'s
+    `breakdown_text`. The values interpolated into them are numbers and
+    combatant names, which the game supplies.
 
     Returns a list of complaints.
     """
-    tree = ast.parse((SOURCE_ROOT / "ui" / "tabs" / "optimizer_tab.py")
+    tree = ast.parse((SOURCE_ROOT / "views" / "optimizer.py")
                      .read_text(encoding="utf-8"))
     out = []
     for node in ast.walk(tree):
         if not (isinstance(node, ast.FunctionDef)
-                and node.name == "_format_breakdown_text"):
+                and node.name == "breakdown_text"):
             continue
         for const in ast.walk(node):
             if (isinstance(const, ast.Constant)
@@ -1085,14 +1085,14 @@ def _breakdown_text_stays_ascii():
                     and not const.value.isascii()):
                 stray = [c for c in const.value if not c.isascii()]
                 out.append(
-                    f"_format_breakdown_text line {const.lineno} holds "
+                    f"views/optimizer.py breakdown_text line {const.lineno} holds "
                     f"{stray!r}, which Consolas may have no glyph for. The "
                     f"popup sizes itself from that face, so a character "
                     f"drawn from another one is a line wider than the field "
                     f"reserved for it."
                 )
         return out
-    return ["optimizer_tab.py has no _format_breakdown_text to check"]
+    return ["views/optimizer.py has no breakdown_text to check"]
 
 
 def _hero_columns_line_up(tab):
@@ -1617,7 +1617,7 @@ def _conditional_rows_swap(tab):
 
     Returns a list of complaints.
     """
-    from ui.tabs import optimizer_tab as mod
+    from views.optimizer import COND_MARK
     plain = {"ATK": 1000, "CRate": 20.0, "CDmg": 150.0}
     cond = dict(plain, CDmg=162.0)
     out = []
@@ -1637,7 +1637,7 @@ def _conditional_rows_swap(tab):
         tab._cond_swap_step()
         crit = tab.stats_tree.item(rows["CDMG%"], "values")
         atk = tab.stats_tree.item(rows["ATK"], "values")
-        if crit[0] != "CDMG%" + mod.COND_MARK or crit[1] != "162.0" \
+        if crit[0] != "CDMG%" + COND_MARK or crit[1] != "162.0" \
                 or atk[0] != "ATK":
             out.append(f"one swap shows CDMG% as {crit} and ATK as {atk}: "
                        f"the moved row takes its with-the-effect values "

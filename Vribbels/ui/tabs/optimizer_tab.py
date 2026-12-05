@@ -74,17 +74,12 @@ from game_data.constants import DISPLAY_NAMES
 from game_data.potential_7 import (
     potential_7_minimums, potential_7_switch_ons, priced_in_full,
 )
-# Pure GS / Potential helpers — used by _populate_detail to compute the
-# Selected Build tree's GS and Potential columns under the character's
-# ASSIGNED scoring preset (which may differ from the globally-active
-# preset on the fragments' cached .gear_score / .potential_low/high).
-from models.memory_fragment import (
-    compute_fragment_gs, compute_fragment_potential, bounds_for_fragment,
-)
 from optimizer.core import parse_set_effect_shares
 from optimizer.run_settings import (exclude_order, resolve_res_id,
                                     run_settings, weights_for)
 from ui.scaling import px, px_after, px_spans
+from views import optimizer as view
+from views.optimizer import OWN_FRAGMENT_TAG
 
 
 # Multi-line explanation shown below the toolbar. The label's wraplength is
@@ -274,22 +269,6 @@ def register_styles():
     style.configure(P7_AUTO_STYLE, font=strike)
 
 
-def _compare_row(label, decimals, key, current, new):
-    """One Stats Comparison row, as (values, tags): the stat's value in
-    `current`, in `new` and the difference, coloured by its sign. With
-    no `new`, its two cells read `-`."""
-    curr = current.get(key, 0)
-    curr_fmt = f"{curr:.{decimals}f}"
-    if new is None:
-        return (label, curr_fmt, "-", "-"), ()
-    value = new.get(key, 0)
-    diff = value - curr
-    sign = "+" if diff > 0 else ""
-    tag = "pos" if diff > 0.1 else "neg" if diff < -0.1 else ""
-    return ((label, curr_fmt, f"{value:.{decimals}f}",
-             f"{sign}{diff:.{decimals}f}"), (tag,))
-
-
 # Element choices for the Unknown-character override dropdown.
 ELEMENT_CHOICES = ["", "Passion", "Order", "Justice", "Void", "Instinct"]
 
@@ -326,10 +305,6 @@ P7_FILL_CAPTION = "Fill in Potential 7 values:"
 P7_AUTO_SUFFIX = " Auto"
 P7_AUTO_STYLE = "P7Auto.TButton"
 
-# The Selected Build row tag for a fragment the selected combatant
-# already wears. See `_populate_detail`.
-OWN_FRAGMENT_TAG = "own"
-
 # A Stats Comparison row a conditional set moves -- Crit% or CDMG%,
 # where a conditional crit set is complete and given a share -- shows
 # its value without the set's effect, then with it, swapping every
@@ -337,7 +312,6 @@ OWN_FRAGMENT_TAG = "own"
 # label carries COND_MARK while the effect is in. Rows nothing
 # conditional touches hold still. See `_cond_swap_restart`.
 COND_SWAP_MS = 1200
-COND_MARK = "*"
 P7_MINIMUM_TOOLTIP = ("Sets the stats this Combatant's Potential 7 checks "
                       "to where it switches on. Other stats stay as they "
                       "are.\n\n"
@@ -3332,17 +3306,8 @@ class OptimizerTab(BaseTab):
                     continue
                 if msg[0] == "progress":
                     _, _rid, checked, total, _found = msg
-                    pct = (checked / total * 100) if total > 0 else 0
-                    # The optimizer trims its in-flight results list
-                    # periodically (keeping top max_results), so a live
-                    # "Found N" count oscillates wildly between max_results and
-                    # ~10x that. We deliberately DON'T surface the running
-                    # count -- only progress through the search space. The
-                    # final, accurate build count is shown in the "done"
-                    # branch below.
                     self.progress_label.config(
-                        text=f"Checked {checked:,} ({pct:.1f}%)"
-                    )
+                        text=view.progress_text(checked, total))
                 elif msg[0] == "done":
                     _, _rid, results, stats = msg
                     self._optimizing = False
@@ -3350,9 +3315,6 @@ class OptimizerTab(BaseTab):
                         self.start_button.config(state=tk.NORMAL)
                     self.optimization_results = results
                     self.display_results(results)
-                    passed_sets = stats.get("passed_set_reqs", 0)
-                    # Show the run's wall time next to the build count.
-                    duration = stats.get("duration_seconds", 0.0)
                     # Record the whole run to settings/perf_log.txt. The
                     # counters dict is splatted wholesale rather than picked
                     # over, so every counter optimize() records lands in the
@@ -3366,84 +3328,15 @@ class OptimizerTab(BaseTab):
                         ignore_offelement=self._current_ignore_offelement(),
                         **dict(stats.items()),
                     )
-                    if duration >= 60:
-                        time_note = f" in {int(duration // 60)}m {duration % 60:.0f}s"
-                    elif duration > 0:
-                        time_note = f" in {duration:.1f}s"
-                    else:
-                        time_note = ""
-                    # Per-slot candidate counts: the compared total is
-                    # their PRODUCT, which the Top filter's 10-fragment
-                    # floor and 20% cut often make very round (six
-                    # floored slots = exactly 1,000,000) and insensitive
-                    # to filter changes. The breakdown is what actually
-                    # moves when a filter starts biting a slot.
-                    slot_counts = stats.get("slot_candidates") or {}
-                    slots_note = ""
-                    if slot_counts:
-                        slots_note = " (slots " + "×".join(
-                            str(slot_counts[s]) for s in sorted(slot_counts)
-                        ) + ")"
-                    if results:
-                        self.progress_label.config(
-                            text=f"Done{time_note}! "
-                                 f"{stats.get('total_combinations', 0):,} "
-                                 f"builds compared{slots_note}"
-                        )
-                    elif passed_sets > 0:
-                        # Candidates passed the set requirements but ALL got
-                        # filtered by Have-at-least. Show actionable hint.
-                        self.progress_label.config(
-                            text=f"Done{time_note}! 0 builds "
-                                 f"(filtered from {passed_sets})"
-                        )
+                    self.progress_label.config(
+                        text=view.done_text(results, stats))
+                    if not results:
                         messagebox.showinfo(
-                            "No builds match",
-                            "0 builds matched the 'Have at least' minimums. "
-                            "Try lowering one or more thresholds in the right panel."
-                        )
-                    else:
-                        # No candidate combinations even satisfied set
-                        # requirements (e.g. no 4-piece set selected has 4
-                        # candidates in slot N, or all selected sets
-                        # together can't fit in 6 slots).
-                        #
-                        # The label stays as short as the branch above it:
-                        # the reasons run long enough to clip it, and a
-                        # zero-build run needs the same announcement
-                        # whichever way it got there.
-                        self.progress_label.config(
-                            text=f"Done{time_note}! 0 builds (no candidates)"
-                        )
-                        active = []
-                        if self._current_min_gear_level() > 0:
-                            active.append("'Ignore MFs below level'")
-                        if self._current_ignore_offelement():
-                            active.append("'Ignore off-Element MFs'")
-                        reasons = [
-                            "No combination of your Memory Fragments "
-                            "satisfied the Set Configuration.",
-                            "",
-                            "Either a set you picked has too few fragments in a "
-                            "slot, or the sets together need more than 6 slots. "
-                            "Raising Maximum Flex Slots is usually the fix.",
-                        ]
-                        if active:
-                            reasons += [
-                                "",
-                                "Also active: " + " and ".join(active) + ".",
-                            ]
-                        if slot_counts:
-                            reasons += [
-                                "",
-                                "Candidates per slot: " + ", ".join(
-                                    f"{slot_counts[s]}"
-                                    for s in sorted(slot_counts)
-                                ),
-                            ]
-                        messagebox.showinfo(
-                            "No builds match", "\n".join(reasons)
-                        )
+                            view.NO_BUILDS_TITLE,
+                            view.no_builds_message(
+                                stats,
+                                self._current_min_gear_level() > 0,
+                                self._current_ignore_offelement()))
         except queue.Empty:
             pass
         self.root.after(100, self.check_queue)
@@ -3467,97 +3360,12 @@ class OptimizerTab(BaseTab):
             getattr(p, "id", None)
             for p in self.optimizer.characters.get(char, [])
         )
-        for i, (gear, score, stats) in enumerate(results[:100]):
-            sets_str = self._format_set_summary(gear, selected_set_ids)
-            # Tag the already-equipped build with "(E)" so the user can
-            # see at a glance that one option is what they already have.
-            score_str = f"{score:.1f}"
-            if equipped_ids and frozenset(
-                getattr(p, "id", None) for p in gear
-            ) == equipped_ids:
-                score_str = f"{score_str} (E)"
-            # Element% isn't part of calculate_build_stats' output, so
-            # augment to compute it for this build/character. Ego is
-            # already in the stats dict. The value tuple order must
-            # match the column order: ...cdmg, element, extra, dot, ego.
-            stats = self._augment_stats(stats, gear, char)
-            self.result_tree.insert("", tk.END, values=(
-                score_str, sets_str,
-                f"{stats.get('ATK', 0):.0f}",
-                f"{stats.get('HP', 0):.0f}",
-                f"{stats.get('DEF', 0):.0f}",
-                f"{stats.get('CRate', 0):.1f}",
-                f"{stats.get('CDmg', 0):.1f}",
-                f"{stats.get('Element%', 0):.1f}",
-                f"{stats.get('Extra DMG%', 0):.1f}",
-                f"{stats.get('DoT%', 0):.1f}",
-                f"{stats.get('Ego', 0):.0f}",
-            ), iid=str(i))
-
-    def _format_set_summary(self, gear, selected_set_ids=None) -> str:
-        """Build the Results 'Sets' column string for one build.
-
-        Ordering: 4-piece active sets first, then 2-piece active sets, then
-        a single "N Flex" token if any wildcard slots remain. Alphabetical
-        (ascending) within each category.
-
-        Only sets whose equipped count actually MEETS their piece
-        requirement are named (an inactive 3-of-a-4pc set contributes its
-        pieces to the flex count, not a name). Overflow pieces of an active
-        set (e.g. a 6th piece of a 4-piece set) also count as flex.
-
-        Name shortening: names <= 15 chars are kept as-is; longer names are
-        collapsed to their first word.
-
-        `selected_set_ids` is the set of set IDs the user
-        marked as desirable in the Optimizer tab's Set Configuration. When
-        a build's gear contains an active set that ISN'T in this list
-        (i.e. the optimizer's flex slots happened to roll a complete set),
-        we tag the name with "(F)" so the user can tell the difference
-        between an intentionally chosen set and an accidental one. The
-        bonus is still active either way -- the tag is purely informational.
-        Pass None / empty to skip the tagging (e.g. for legacy callers).
-        """
-        if selected_set_ids is None:
-            selected_set_ids = set()
-        else:
-            selected_set_ids = set(selected_set_ids)
-
-        set_counts: dict = {}
-        for p in gear:
-            set_counts[p.set_id] = set_counts.get(p.set_id, 0) + 1
-
-        four_active = []
-        two_active = []
-        flex_count = 0
-        for sid, count in set_counts.items():
-            sinfo = SETS.get(sid)
-            if sinfo is None:
-                # Unknown set id -- treat every piece as a wildcard.
-                flex_count += count
-                continue
-            pieces = sinfo.get("pieces", 2)
-            if count >= pieces:
-                name = sinfo["name"]
-                short = name if len(name) <= 15 else name.split()[0]
-                if sid not in selected_set_ids:
-                    short = f"{short} (F)"
-                if pieces == 4:
-                    four_active.append(short)
-                else:
-                    two_active.append(short)
-                # Pieces beyond the bonus threshold are wildcards.
-                flex_count += (count - pieces)
-            else:
-                # Not enough pieces to trigger the bonus -- all wildcards.
-                flex_count += count
-
-        four_active.sort()
-        two_active.sort()
-        parts = four_active + two_active
-        if flex_count > 0:
-            parts.append(f"{flex_count} Flex")
-        return " + ".join(parts)
+        attribute = self._character_attribute(char)
+        for i, (gear, score, stats) in enumerate(
+                results[:view.RESULTS_SHOWN]):
+            self.result_tree.insert("", tk.END, values=view.result_values(
+                gear, score, view.augment_stats(stats, gear, attribute),
+                selected_set_ids, equipped_ids), iid=str(i))
 
     def sort_results(self, col: str):
         if not self.optimization_results:
@@ -3567,57 +3375,10 @@ class OptimizerTab(BaseTab):
         else:
             self.result_sort_col = col
             self.result_sort_reverse = False
-
-        # Sort the underlying list (re-indexed when redisplayed)
-        char = self.selected_character.get()
-
-        def _elem(e):
-            # Element% isn't stored in e[2]; compute it
-            # from the build's gear + the current character's attribute,
-            # matching _augment_stats' logic.
-            attribute = self._character_attribute(char)
-            if not attribute:
-                return 0.0
-            target = f"{attribute} DMG%"
-            return sum(p.main_stat.value for p in e[0]
-                       if p.main_stat and p.main_stat.name == target)
-
-        col_map = {
-            "score": lambda e: e[1],
-            "sets":  lambda e: "",
-            "atk":   lambda e: e[2].get("ATK", 0),
-            "hp":    lambda e: e[2].get("HP", 0),
-            "def":   lambda e: e[2].get("DEF", 0),
-            "crate": lambda e: e[2].get("CRate", 0),
-            "cdmg":  lambda e: e[2].get("CDmg", 0),
-            "element": _elem,
-            "extra": lambda e: e[2].get("Extra DMG%", 0),
-            "dot":   lambda e: e[2].get("DoT%", 0),
-            "ego":   lambda e: e[2].get("Ego", 0),
-        }
-        key_func = col_map.get(col, col_map["score"])
-        # Secondary sort is always by score. Python's sort
-        # is stable, so a two-pass approach (sort by score first, then by
-        # the clicked column) leaves builds with equal primary values
-        # ordered by score-descending. When the primary column IS score,
-        # one pass suffices.
-        if col == "score":
-            sorted_entries = sorted(
-                self.optimization_results,
-                key=col_map["score"],
-                reverse=not self.result_sort_reverse,
-            )
-        else:
-            by_score = sorted(
-                self.optimization_results,
-                key=col_map["score"],
-                reverse=True,  # secondary always score-descending
-            )
-            sorted_entries = sorted(
-                by_score,
-                key=key_func,
-                reverse=not self.result_sort_reverse,
-            )
+        # The underlying list is sorted, and re-indexed when redisplayed.
+        sorted_entries = view.sorted_results(
+            self.optimization_results, col, self.result_sort_reverse,
+            self._character_attribute(self.selected_character.get()))
         self.optimization_results = sorted_entries
         self.display_results(sorted_entries)
 
@@ -3726,24 +3487,10 @@ class OptimizerTab(BaseTab):
         return attribute
 
     def _augment_stats(self, stats: dict, gear: list, char_name: str) -> dict:
-        """Return a copy of `stats` with an 'Element%' key added.
-
-        Element% = sum of slot-5 Element DMG% main stats whose element
-        matches the character's attribute (e.g. 'Passion DMG%' for a Passion
-        character). 0 when no matching main stat is equipped or the
-        character has no resolvable element. Mirrors the optimizer's
-        Element-DMG pickup in _compute_optimizer_score.
-        """
-        attribute = self._character_attribute(char_name)
-        elem = 0.0
-        if attribute:
-            target = f"{attribute} DMG%"
-            for p in gear:
-                if p.main_stat and p.main_stat.name == target:
-                    elem += p.main_stat.value
-        out = dict(stats)
-        out["Element%"] = elem
-        return out
+        """A copy of `stats` with 'Element%' added -- see
+        `views.optimizer.augment_stats`."""
+        return view.augment_stats(stats, gear,
+                                  self._character_attribute(char_name))
 
     # =================================================================
     # "Show all stat contributions" right-click breakdown
@@ -3826,177 +3573,8 @@ class OptimizerTab(BaseTab):
                 f"Could not compute the breakdown:\n\n{e}",
             )
             return
-        text = self._format_breakdown_text(char, is_proposed, bd)
+        text = view.breakdown_text(char, is_proposed, bd)
         self._show_text_popup(f"Stat Contributions ({label}) - {char}", text)
-
-    @staticmethod
-    def _format_breakdown_text(char: str, is_proposed: bool, bd: dict) -> str:
-        """Render the breakdown dict into the fixed-width text block shown in
-        the popup. Column widths:
-
-          ATK/DEF/HP:  Base 3, Partner 3, MF% 4, Pot 3, MF Flat 2,
-                         Affinity 2, Partner% 4, Set Effect Sum 4,
-                         Equip (apx.) 2, Other = `Y` / `-` (width 1)
-          CRate/CDmg:  Base 5, MF Main 4, MF Sub Sum 4, Set Effect Sum 4,
-                         Other 4 (or a bare `-` when zero)
-          Element%, ExtrDMG%, Dot DMG%, Ego:
-                       MF Main / MF Sub Sum 4 each, Set Effect Sum 4,
-                         Other 4 (or a bare `-` when zero)
-          xDMG% / +DMG%:  4 (set-effect contributions only; the user's
-                         Avg Multi Buff% / Avg Add Buff% fields are
-                         deliberately excluded)
-
-        The "0 is a dash" rule for Other: a zero renders as one dash
-        rather than a 4-wide padded zero, so it reads as "nothing here"
-        at a glance rather than as a small contribution.
-
-        **ASCII only, and the popup depends on it.** This block is set
-        in Consolas and sized from it, so a character that face has no
-        glyph for is drawn from another at another width.
-        """
-        def _int(v, w):
-            return f"{v:>{w}.0f}"
-
-        def _dec(v, w):
-            return f"{v:>{w}.1f}"
-
-        def _other(v, w):
-            # 4-wide decimal when non-zero; a bare dash when zero.
-            return f"{v:>{w}.1f}" if abs(v) > 0.05 else "-"
-
-        def _other_int(v, w):
-            # Integer variant of _other (Ego is integer-valued in game
-            # data, so its rows render without decimal points).
-            return f"{v:>{w}.0f}" if abs(v) > 0.05 else "-"
-
-        def _flag(present):
-            return "Y" if present else "-"
-
-        which = "optimizer-proposed" if is_proposed else "currently equipped"
-        lines = [f"{char}  ({which} build)", ""]
-
-        for stat in ("ATK", "DEF", "HP"):
-            d = bd[stat]
-            lines.append(
-                f"{stat:<3}: {d['sum']:>4.0f} <= "
-                f"Base {_int(d['base'], 3)}, "
-                f"Partner {_int(d['partner_flat'], 3)}, "
-                f"MF% {_dec(d['mf_pct'], 4)}, "
-                f"Pot {_int(d['pot_pct'], 3)}, "
-                f"MF Flat {_int(d['mf_flat'], 2)}, "
-                f"Affinity {_int(d['affection'], 2)}, "
-                f"Partner% {_dec(d['partner_pct'], 4)}, "
-                f"Set Effect Sum {_dec(d['set_effect'], 4)}, "
-                f"Equip (apx.) {_int(d['equip_flat'], 2)}, "
-                f"Other {_flag(d['other_present'])}"
-            )
-        lines.append("")
-
-        # The stats below lead with their total followed by " <= "
-        # (matching the ATK/DEF/HP format). Totals are padded to width 5.
-        # The total is the sum of the named components, which reconciles
-        # with calculate_build_stats' value for that stat.
-        cr = bd["CRate"]
-        cr_total = cr["base"] + cr["mf_main"] + cr["mf_sub"] + cr["set_effect"] + cr["other"]
-        lines.append(
-            f"CritRate: {cr_total:>5.1f} <= Base {_dec(cr['base'], 5)}"
-            f" + MF Main {_dec(cr['mf_main'], 4)}"
-            f" + MF Sub Sum {_dec(cr['mf_sub'], 4)}"
-            f" + Set Effect Sum {_dec(cr['set_effect'], 4)}"
-            f" + Other {_other(cr['other'], 4)}"
-        )
-        cd = bd["CDmg"]
-        cd_total = cd["base"] + cd["mf_main"] + cd["mf_sub"] + cd["set_effect"] + cd["other"]
-        lines.append(
-            f"CritDMG%: {cd_total:>5.1f} <= Base {_dec(cd['base'], 5)}"
-            f" + MF Main {_dec(cd['mf_main'], 4)}"
-            f" + MF Sub Sum {_dec(cd['mf_sub'], 4)}"
-            f" + Set Effect Sum {_dec(cd['set_effect'], 4)}"
-            f" + Other {_other(cd['other'], 4)}"
-        )
-        el = bd["Element%"]
-        el_total = el["mf_main"] + el["set_effect"] + el["other"]
-        lines.append(
-            f"Element%: {el_total:>5.1f} <= MF Main {_dec(el['mf_main'], 4)}"
-            f" + Set Effect Sum {_dec(el['set_effect'], 4)}"
-            f" + Other {_other(el['other'], 4)}"
-        )
-        ex = bd["Extra DMG%"]
-        ex_total = ex["mf_sub"] + ex["set_effect"] + ex["other"]
-        lines.append(
-            f"ExtrDMG%: {ex_total:>5.1f} <= MF Sub Sum {_dec(ex['mf_sub'], 4)}"
-            f" + Set Effect Sum {_dec(ex['set_effect'], 4)}"
-            f" + Other {_other(ex['other'], 4)}"
-        )
-        dt = bd["DoT%"]
-        dt_total = dt["mf_sub"] + dt["set_effect"] + dt["other"]
-        lines.append(
-            f"DoT DMG%: {dt_total:>5.1f} <= MF Sub Sum {_dec(dt['mf_sub'], 4)}"
-            f" + Set Effect Sum {_dec(dt['set_effect'], 4)}"
-            f" + Other {_other(dt['other'], 4)}"
-        )
-        lines.append("")  # blank line before Ego
-        eg = bd["Ego"]
-        eg_total = eg["mf_main"] + eg["mf_sub"] + eg["set_effect"] + eg["other"]
-        lines.append(
-            f"Ego: {eg_total:>4.0f} <= MF Main {_int(eg['mf_main'], 3)}"
-            f" + MF Sub Sum {_int(eg['mf_sub'], 3)}"
-            f" + Set Effect Sum {_int(eg['set_effect'], 3)}"
-            f" + Other {_other_int(eg['other'], 3)}"
-        )
-        lines.append("")
-        lines.append(f"xDMG%: {_dec(bd['xDMG%'], 4)}")
-        lines.append(f"+DMG%: {_dec(bd['+DMG%'], 4)}")
-        # Node 7's bonus, already inside Pot / Other above: this says
-        # how much of those it is.
-        p7 = bd.get("Potential 7") or {}
-        if p7:
-            lines.append("")
-            lines.append("Potential 7: " + ", ".join(
-                f"{DISPLAY_NAMES.get(grants, grants)} +{amount:.1f}"
-                for grants, amount in p7.items()))
-        # "Potential 7" ATK/DEF/HP -- the inner values used by the
-        # Have-at-least minimum check: Partner flat class stats count,
-        # Partner passives and Equipment don't. No blank lines between
-        # the three rows, and an
-        # explanatory note directly below. "HP " gets a trailing space so
-        # its colon lines up with ATK:/DEF:.
-        lines.append("")
-        lines.append("")
-        lines.append(
-            "Note: For Potential 7, stats are calculated without "
-            "Partner passives, Equipment, and Conditional Sets "
-            "(Partner flat stats still count)."
-        )
-        lines.append("")
-        lines.append(f"Pot7 ATK: {bd['ATK']['inner']:>4.0f}")
-        lines.append(f"Pot7 DEF: {bd['DEF']['inner']:>4.0f}")
-        lines.append(f"Pot7 HP : {bd['HP']['inner']:>4.0f}")
-        lines.append("")
-        # Potential 7 CRate/CDMG: the final value minus everything the
-        # in-game Potential 7 checks can't see -- conditional set
-        # contributions and ALL partner contributions (unconditional
-        # set bonuses stay in). Mirrors the Have-at-least gate's
-        # _hal_crate/_hal_cdmg. "CDMG " gets a trailing space so its
-        # colon lines up with CRate's.
-        lines.append(
-            f"Pot7 CritRate: {cr_total - cr.get('pot7_excluded', 0.0):>5.1f}"
-        )
-        lines.append(
-            f"Pot7 CritDMG%: {cd_total - cd.get('pot7_excluded', 0.0):>5.1f}"
-        )
-        # Potential 7 Extra DMG% / DoT% / Ego: the final value minus
-        # partner passive contributions (no conditional-set path feeds
-        # these stats). Same Totals ordering and label style as the
-        # rows above; labels padded so the colons align within the trio.
-        ex_p7 = ex_total - ex.get("pot7_excluded", 0.0)
-        dt_p7 = dt_total - dt.get("pot7_excluded", 0.0)
-        eg_p7 = eg_total - eg.get("pot7_excluded", 0.0)
-        lines.append(f"Pot7 ExtrDMG%: {ex_p7:>5.1f}")
-        lines.append(f"Pot7 DoT DMG%: {dt_p7:>5.1f}")
-        lines.append("")
-        lines.append(f"Pot7 Ego: {eg_p7:>4.0f}")
-        return "\n".join(lines)
 
     def _show_text_popup(self, title: str, text: str):
         """Show `text` in a Toplevel sized to fit it.
@@ -4030,7 +3608,7 @@ class OptimizerTab(BaseTab):
         # wide, which holds only while every character comes from
         # Consolas. One that does not is drawn from another face at
         # another width, and the line is clipped by the difference with
-        # nothing to say so -- `_format_breakdown_text` is ASCII for
+        # nothing to say so -- `views.optimizer.breakdown_text` is ASCII for
         # that reason and a check holds it there. Measuring covers the
         # case anyway, and over-reserves by whatever the division up to
         # a whole cell rounded away.
@@ -4134,64 +3712,16 @@ class OptimizerTab(BaseTab):
         on swaps between them -- see `COND_SWAP_MS`."""
         self._cond_swap_stop(paint=False)
         self._cond_rows = {}
-        current_cond = current_cond or current_stats
-        if new_stats is not None and new_cond is None:
-            new_cond = new_stats
         self.stats_tree.delete(*self.stats_tree.get_children())
-        # Single "Totals" section covering base stats, Crit, Element%,
-        # Extra%, DoT%, and Ego. Each row tuple carries (internal_key,
-        # decimals, display_label): internal_key is used for stats.get()
-        # lookup, display_label is what the user sees (None means "use
-        # internal_key as the label"). Rows are never skipped at zero --
-        # every configured stat is shown.
-        stat_order = [
-            ("- Totals -", None, None),  # header
-            ("ATK", 0, None),
-            ("DEF", 0, None),
-            ("HP", 0, None),
-            ("CRate", 1, "Crit%"),
-            ("CDmg", 1, "CDMG%"),
-            ("Element%", 1, None),
-            ("Extra DMG%", 1, "Extra%"),
-            ("DoT%", 1, None),
-            ("Ego", 0, None),
-            # Blank separator then the Potential-7 values: inner
-            # ATK/DEF/HP (Partner flat counts; Partner passives and
-            # Equipment don't), the crit values without conditional
-            # sets or partner passive contributions, and Extra%/DoT%/Ego
-            # without partner passive contributions -- same as the
-            # popup's "Potential 7" rows and the Have-at-least check.
-            ("", None, None),  # blank separator row
-            ("_inner_atk", 0, "Pot7 ATK"),
-            ("_inner_def", 0, "Pot7 DEF"),
-            ("_inner_hp",  0, "Pot7 HP"),
-            ("_hal_crate", 1, "Pot7 Crit%"),
-            ("_hal_cdmg",  1, "Pot7 CDMG"),
-            ("_hal_extra", 1, "Pot7 Extra%"),
-            ("_hal_dot",   1, "Pot7 DoT%"),
-            ("_hal_ego",   0, "Pot7 Ego"),
-        ]
-        # Size the visible height to the actual row count -- the tree's
-        # build-time height predates the Pot7 crit rows, which otherwise
-        # sit hidden behind a scroll. Doing it here keeps the height
-        # self-maintaining if rows are added or removed later.
-        self.stats_tree.configure(height=len(stat_order))
-        for stat_key, decimals, display in stat_order:
-            if decimals is None:
-                # Header row
-                self.stats_tree.insert("", tk.END,
-                                        values=(stat_key, "", "", ""),
-                                        tags=("header",))
-                continue
-            label = display if display is not None else stat_key
-            plain = _compare_row(label, decimals, stat_key, current_stats,
-                                 new_stats)
-            cond = _compare_row(label + COND_MARK, decimals, stat_key,
-                                current_cond, new_cond)
+        rows = view.stats_compare(current_stats, new_stats, current_cond,
+                                  new_cond)
+        # Size the visible height to the row count: the tree's build-time
+        # height would otherwise leave the last rows behind a scroll.
+        self.stats_tree.configure(height=len(rows))
+        for plain, cond in rows:
             iid = self.stats_tree.insert("", tk.END, values=plain[0],
                                          tags=plain[1])
-            # The label always differs by the mark; the numbers decide.
-            if cond[0][1:] != plain[0][1:]:
+            if cond is not None:
                 self._cond_rows[iid] = (plain, cond)
 
         self.stats_tree.tag_configure("pos", foreground=self.colors["green"])
@@ -4245,78 +3775,18 @@ class OptimizerTab(BaseTab):
                 pass                     # the row went with a redraw
 
     def _populate_detail(self, gear):
-        # Resolve the weights to use for this build's GS / Potential columns.
-        # The detail tree shows GS through the lens of the CURRENT
-        # CHARACTER's assigned preset (Combatants tab assignment), not the
-        # globally-active Scoring tab preset. So we don't read
-        # fragment.gear_score / potential_low/high (those are cached
-        # against the active preset) -- we recompute with the character's
-        # weights and a per-fragment bounds cache.
+        # GS through the CURRENT combatant's assigned preset (Combatants
+        # tab), not the Scoring tab's active one -- see
+        # `views.optimizer.detail_rows`.
         char_name = self.selected_character.get()
         weights = self._get_weights_for_character(char_name)
-
-        # Per-main-stat bounds cache: there are at most ~16 distinct main
-        # stat names across 6 fragments, so this caps at 6 entries in
-        # practice. Skips the cubic-loop bounds work on duplicate mains.
-        bounds_cache: dict = {}
-        def _bounds(frag):
-            key = frag.main_stat.name if frag.main_stat else None
-            cached = bounds_cache.get(key)
-            if cached is None:
-                cached = bounds_for_fragment(frag, weights)
-                bounds_cache[key] = cached
-            return cached
-
         self.detail_tree.delete(*self.detail_tree.get_children())
-        # Collect the current snapshot's MF ids so the Owner column can
-        # show "(deleted)" for any cached gear ref that no longer exists
-        # in optimizer.fragments. The kept (stale) MF still renders its
-        # last-known slot/set/main/subs -- only the Owner column changes --
-        # so the user can still see WHAT used to be in that slot.
         current_ids = {getattr(f, "id", None) for f in self.optimizer.fragments}
-        for p in sorted(gear, key=lambda x: x.slot_num):
-            b = _bounds(p)
-            gs = compute_fragment_gs(p, weights, bounds=b)
-            pot_low, pot_high = compute_fragment_potential(p, weights, bounds=b)
-
-            # Stat names are translated through DISPLAY_NAMES so the
-            # user-facing label uses the new terminology (e.g. "ATK Flat"
-            # instead of "Flat ATK", "Crit%" instead of "CRate"). The
-            # internal stat.name is unchanged -- this is purely a display
-            # translation at the point of rendering.
-            subs = []
-            for s in p.substats[:4]:
-                sub_label = DISPLAY_NAMES.get(s.name, s.name)
-                subs.append(f"{sub_label} {s.format_value()}")
-            while len(subs) < 4:
-                subs.append("-")
-            if p.main_stat:
-                main_label = DISPLAY_NAMES.get(p.main_stat.name, p.main_stat.name)
-                main_str = f"{main_label} {p.main_stat.format_value()}"
-            else:
-                main_str = "-"
-            # The GS column shows the current GS when the MF is at max
-            # level (no upgrade headroom -> pot_low == pot_high), or the
-            # Potential range (low-high) when it can still be leveled.
-            if pot_low == pot_high:
-                gs_cell = f"{gs:.0f}"
-            else:
-                gs_cell = f"{pot_low:.0f}-{pot_high:.0f}"
-            # Mark MFs that no longer exist in the snapshot.
-            if getattr(p, "id", None) not in current_ids:
-                owner = "(deleted)"
-            else:
-                owner = p.equipped_to or ""
+        for values, tag in view.detail_rows(gear, weights, current_ids,
+                                            char_name):
             # A fragment the combatant already wears is drawn in the
-            # green the Stats Comparison gains in, in place of its
-            # rarity's colour: ONE foreground tag per row, so no tag
-            # priority decides which colour shows.
-            mine = bool(char_name) and owner == char_name
-            self.detail_tree.insert("", tk.END, values=(
-                p.slot_name,
-                p.set_name, main_str, f"{p.level}", *subs,
-                gs_cell, owner,
-            ), tags=(OWN_FRAGMENT_TAG if mine else f"r{p.rarity_num}",))
+            # green the Stats Comparison gains in.
+            self.detail_tree.insert("", tk.END, values=values, tags=(tag,))
         self.detail_tree.tag_configure("r4", foreground=RARITY_COLORS[4])
         self.detail_tree.tag_configure("r3", foreground=RARITY_COLORS[3])
         self.detail_tree.tag_configure(OWN_FRAGMENT_TAG,
