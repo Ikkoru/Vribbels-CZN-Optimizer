@@ -92,6 +92,7 @@ POTENTIAL_7 = {
     ),
     1060: (_grow("card", 5, "ATK", 600, 10, 1, 10,               # Chizuru
                  card="Bind cards"),),
+    30138: (_grow("Element%", 5, "ATK", 600, 20, 2, 10),),       # Dahlia
     1061: (_grow("Extra DMG%", 4, "CRate", 10, 5, 1, 8),),       # Diana
     30048: (_grow("Element%", 5, "ATK", 600, 20, 2, 10),),       # Fei
     1062: (                                                     # Haru
@@ -206,10 +207,6 @@ POTENTIAL_7_BEFORE = {
 # the client no longer holds does nothing, and the audit names it: a
 # patch has rewritten the text, and maybe corrected it.
 TEXT_FIXES = {
-    # Data: +2% for every 20 ATK past 600, as Fei's, Heidemarie's and
-    # Arabella's are.
-    (1069, 70): (("add an additional +1% (additional +10% max)",
-                  "add an additional +2% (additional +10% max)"),),
     # Data: the second +5% grows from 20% Crit Chance, 1% per 4%, and
     # is whole at 40%; the text adds it at 40% in one step.
     (30075, 70): (("If Critical Chance is 40% or higher, add an "

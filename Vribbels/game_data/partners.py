@@ -354,7 +354,7 @@ PARTNERS = {
         },
         "ego_name": "Activate Defense Module",
         "ego_cost": 3,
-        "ego_desc": "For 1 turn, when a card is Exhausted, apply 1 Weaken to a random enemy.",
+        "ego_desc": "For 1 turn, when a card is Exhausted through the assigned Combatant's ability or when the assigned Combatant's Exhaust card is activated, apply 1 Weaken to a random enemy.",
     },
     20033: {
         "name": "Lillian",
@@ -607,7 +607,7 @@ PARTNERS = {
         },
         "ego_name": "Crackdown Beam Bombardment",
         "ego_cost": 2,
-        "ego_desc": "200% Defense-based Damage to all enemies.\n1 Counterattack.\nIf any enemy's Anticipated Action is attack, 1 Counterattack.",
+        "ego_desc": "200% Defense-Based Damage to all enemies.\n1 Counterattack to the assigned Combatant.\nIf the Anticipated Action of any enemy is an attack, 1 Counterattack to the assigned Combatant.",
     },
     20004: {
         "name": "Janet",
@@ -790,7 +790,7 @@ PARTNERS = {
         },
         "ego_name": "Moonlit Leisure",
         "ego_cost": 3,
-        "ego_desc": "200% Damage to all enemies\n2 Fierce Winds",
+        "ego_desc": "200% Damage to all enemies\n2 Fierce Winds to the assigned Combatant",
     },
     30076: {
         "name": "Peko",
@@ -904,7 +904,7 @@ PARTNERS = {
         },
         "ego_name": "Always Cheer For You",
         "ego_cost": 3,
-        "ego_desc": "3 Die-hard Fan\nDraw 1\nDiscard up to 2 cards\n\nDie-hard Fan\n+40% Damage Amount to Extra Attacks of the assigned Combatant\nAt the end of the turn, decrease Die-hard Fan by 1",
+        "ego_desc": "3 Die-hard Fan to the assigned Combatant\nDraw 1\nDiscard up to 2 card(s) in hand\n\nDie-hard Fan\n+40% Damage Amount to Extra Attacks of the assigned Combatant\nAt the end of the turn, decrease Die-hard Fan by 1",
     },
     30094: {
         "name": "Sylvia",
@@ -1008,7 +1008,7 @@ PARTNERS = {
         },
         "ego_name": "Lay Down Suppressive Fire!",
         "ego_cost": 3,
-        "ego_desc": "80% Damage × 3 to all enemies\n1 Leaving the Rest to You!, and when an enemy is defeated, 1 Ammo Transfer for each defeated\n\nLeaving the Rest to You!:\nWhen attacked, apply 1 Ammo Transfer to the assigned Combatant\nOn effect activation, decrease Leaving the Rest to You! by 1\n\nAmmo Transfer:\nIncrease Damage Amount of the assigned Combatant’s next Extra Attack by 40%\nOn effect activation, remove Ammo Transfer",
+        "ego_desc": "80% Damage × 3 to all enemies\n1 Leaving the Rest to You!, and when an enemy is defeated by allies, 1 Ammo Transfer to the assigned Combatant for each defeated\n\nLeaving the Rest to You!:\nWhen attacked, apply 1 Ammo Transfer to the assigned Combatant\nOn effect activation, decrease Leaving the Rest to You! by 1\n\nAmmo Transfer:\nIncrease Damage Amount of the assigned Combatant’s next Extra Attack by 40%\nOn effect activation, remove Ammo Transfer",
     },
     30116: {
         "name": "Licinia",
@@ -1073,7 +1073,7 @@ PARTNERS = {
         },
         "ego_name": "Frail Dominion of Kyrken",
         "ego_cost": 3,
-        "ego_desc": "2 Dominion Shard\nIncrease Damage Amount of the assigned Combatant's Justice Attack Cards by 50% for 2 turns",
+        "ego_desc": "2 Dominion Shard to the assigned Combatant\nIncrease Damage Amount of the assigned Combatant's Justice Attack Cards by 50% for 2 turns",
     },
     20023: {
         "name": "Blanche",  # client-based block start
@@ -1130,10 +1130,10 @@ PARTNERS = {
         },
         "ego_name": "Freyjaen Fog",
         "ego_cost": 3,
-        "ego_desc": "Draw 2\nFor each Justice Card in hand, increase Damage Amount of Attack Cards by 20% for 1 turn (max 5 stack(s))",
+        "ego_desc": "Draw 2\nFor each Justice Card in hand, increase Damage Amount of ally Attack Cards by 20% for 1 turn (max 5 stack(s))",
     },
     30139: {
-        "name": "Edelyn",  # client-based block start
+        "name": "Edelyn",
         "grade": 5,
         "class": "Hunter",
         "passive_name": "Flawless Assistance",
@@ -1146,10 +1146,13 @@ PARTNERS = {
         "stats": {
             "ATK%": (16, 18, 20, 22, 24),
         },
+        "stats_conditional": {
+            "CRate": (10, 13, 15, 17, 20),  # After a Bind effect is stacked (cannot stack)
+            "CDmg": (15, 21, 24, 27, 30),  # Thorough Protection x3, Justice Attack Cards
+        },
         "ego_name": "Precise Support",
         "ego_cost": 2,
         "ego_desc": "Increase Damage Amount of the assigned Combatant's Justice Attack Cards by 50% for 3 turn(s)",
-        "from_client": True,  # client-based block end
     },
 }
 

@@ -66,7 +66,7 @@ SHOPS = {
     ("shop_gacha_dup", "shop_gacha_dup_legend"):
         "Shop - Memory Archive - Traveler",
     ("shop_contents", "shop_weekly"):
-        "Shop - Integrated Supply Exchange - Mission Records",
+        "Shop - Integrated Supply Exchange - Operation Records",
     ("shop_contents", "shop_hyperspace"):
         "Shop - Integrated Supply Exchange - Zeronium Shop",
     ("shop_contents", "shop_chaos"):

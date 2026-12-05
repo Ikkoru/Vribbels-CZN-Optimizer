@@ -11,10 +11,13 @@ This fork was branched from [Vorbroker/Vribbels-CZN-Optimizer](https://github.co
 ### Added
 
 - Checklist: a Weekly row for Joint Operation: Core Break, the week's Operation Points against the top reward tier.
+- Dahlia: a Gear Score preset, and her Potential 7 in her stats and score. Edelyn's Critical Chance and Thorough Protection's Critical Damage count in the Optimizer.
 
 ### Changed
 
 - Checklist: the season 5 estimate counts part 2's achievements and Great Rift records.
+- Checklist: the Integrated Supply Exchange's weekly shop is named Operation Records, as the game now names it.
+- Partner Ego texts follow the 2026.12.02 patch where it changed what they do: Eloise, Itsuku, Sophia, Erica, Eunie, Sig and Vivian.
 
 ### Fixed
 

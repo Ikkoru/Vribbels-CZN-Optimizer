@@ -126,6 +126,9 @@
   ],
   "30136": [
    "Blazebell"
+  ],
+  "30138": [
+   "Dahlia"
   ]
  },
  "optimizer_generic": [
@@ -3851,6 +3854,77 @@
    "shielding_healing_weight": [
     80
    ]
+  },
+  "30138": {
+   "atk_def_split": [
+    0
+   ],
+   "avg_add_buff_pct": [
+    25
+   ],
+   "avg_card_dmg_pct": [
+    500
+   ],
+   "avg_mult_buff_pct": [
+    124
+   ],
+   "dot_pct": [
+    0
+   ],
+   "element_override": [
+    null
+   ],
+   "extra_pct": [
+    90
+   ],
+   "force_main": [
+    {
+     "slot4_hp": false,
+     "slot5_hp": false,
+     "slot6_ego": false,
+     "slot6_hp": false
+    }
+   ],
+   "fracture_pct": [
+    0
+   ],
+   "have_at_least": [
+    {
+     "ATK": 0,
+     "CDmg": 0,
+     "CRate": 0,
+     "DEF": 0,
+     "DoT%": 0,
+     "Ego": 0,
+     "Extra DMG%": 0,
+     "HP": 0
+    }
+   ],
+   "max_flex_slots": [
+    4
+   ],
+   "optimize_for_level": [
+    null
+   ],
+   "set_effect_pcts": [
+    {
+     "19": 100,
+     "28": 56,
+     "30": 100,
+     "31": 100
+    }
+   ],
+   "sets_selected": [
+    [
+     9,
+     11,
+     30,
+     31
+    ]
+   ],
+   "shielding_healing_weight": [
+    0
+   ]
   }
  },
  "presets": {
@@ -4276,6 +4350,21 @@
     "Flat ATK": 1.04,
     "Flat DEF": 0.11,
     "Flat HP": 0.021,
+    "HP%": 0.01
+   }
+  ],
+  "Dahlia": [
+   {
+    "ATK%": 1.0,
+    "CDmg": 2.22,
+    "CRate": 1.5,
+    "DEF%": 0.05,
+    "DoT%": 0.05,
+    "Ego": 0.05,
+    "Extra DMG%": 2.71,
+    "Flat ATK": 0.941,
+    "Flat DEF": 0.138,
+    "Flat HP": 0.024,
     "HP%": 0.01
    }
   ],
