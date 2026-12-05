@@ -203,7 +203,12 @@ CLIENT_TABLES = {
     "relic(disaster)@relic": [
         {"id": "eq_a", "link_extra_tag_id": "[ds09]"},
         {"id": "eq_b", "link_extra_tag_id": "[ds08]"}],
+    # The codex names one of Long Road's two variants.
+    "chaos_collection_encounter@chaos_collection_encounter": [
+        {"id": "chaos_14_encounter_02", "link_encounter_id": "uk_b",
+         "info_desc_2": "codex_uk_b"}],
 }
+CLIENT_TEXT["codex_uk_b"] = "Road Two"
 
 
 def _reader_failures():
@@ -275,6 +280,19 @@ def _reader_failures():
                        f"{got.get('options')}, not {events} and {options}: "
                        f"{why}. The row lights on the wrong spot, or names "
                        f"the wrong button")
+    # A button names the Event it is on; a step's button its Event.
+    for rid, on in (("disaster_s09_201", [["uk_a"]]),
+                    ("disaster_s09_203", [["uk_a"]])):
+        got = (by_id.get(rid) or {}).get("option_events")
+        if got != on:
+            out.append(f"{rid}'s buttons read as on {got}, not {on}: the "
+                       f"tab cannot say which variant a button is on")
+    variants = season.get("variants")
+    if variants != {"uk_a": "Long Road 1", "uk_b": "Road Two"}:
+        out.append(f"the season's variants read {variants}, not uk_a and "
+                   f"uk_b, the two Events named Long Road, by the codex's "
+                   f"name where it has one and the name and place where "
+                   f"not")
     if (by_id.get("disaster_s09_203") or {}).get("equipment") != ["Hammer"]:
         out.append(f"the Equipment named by disaster_s09_203 read "
                    f"{(by_id.get('disaster_s09_203') or {}).get('equipment')}: "
@@ -306,6 +324,12 @@ def _shipped_failures():
                        f"`events`? `python docs/client_tables.py --ship`")
         if not any(a.get("options") for a in rows):
             out.append(f"{season} carries no option's words on any row")
+        bare = [a["id"] for a in rows if a.get("options")
+                and len(a.get("option_events") or ()) != len(a["options"])]
+        if bare:
+            out.append(f"{season}'s {bare[:5]} carry no Events for their "
+                       f"buttons: the tab cannot say which variant each is "
+                       f"on. `python docs/client_tables.py --ship`")
         if not any(a.get("equipment") for a in rows):
             out.append(f"{season} carries no Equipment name on any row")
         if not any(a.get("combatants") for a in rows):
@@ -655,11 +679,13 @@ def _model_failures():
             out.append(f"standing on {event!r} lights {lit(event)}, not "
                        f"{want}: {why}")
     shown = {r.id: r for r in investigation.rows}.get("e1")
-    if shown is None or (shown.options, shown.equipment, shown.combatants) \
+    if shown is None or (tuple(o.words for o in shown.options),
+                         shown.equipment, shown.combatants) \
             != (("Take it",), ("Hammer",), ("Nine",)):
         out.append(f"a row reads {shown}: its button's words and its "
                    f"Equipment and combatant names show whether or not the "
                    f"player is on its Event")
+    out += _variant_failures(dc)
     battle = pages.get("disaster_battle")
     tip = battle.rows[0].tip if battle and battle.rows else None
     if tip != ("Owl", "+1 more in a later part"):
@@ -693,6 +719,56 @@ def _model_failures():
     return out
 
 
+# Season 5's pendant achievement: one button on each of two variants of
+# [Unwavering Faith], and a third variant it is not done on.
+VARIANT_SEASON = {SEASON: dict(CHALLENGES[SEASON], achievements=[
+    _achievement("v1", "disaster_ingame", events=("uk_f_a", "uk_f_b"),
+                 options=("Agree with Iona", "Show the pendant"))
+    | {"option_events": [["uk_f_a"], ["uk_f_b"]]},
+    _achievement("v2", "disaster_ingame", events=("uk_f_a", "uk_f_b"),
+                 options=("Pray",))
+    | {"option_events": [["uk_f_a", "uk_f_b"]]}],
+    variants={"uk_f_a": "Faith 1", "uk_f_b": "Faith 2",
+              "uk_f_c": "Faith 3"})}
+
+
+def _variant_failures(dc):
+    out = []
+
+    def options(event, held=VARIANT_SEASON):
+        page = {p.page: p for p in dc.board(
+            _raw({}), NOW, held, CONSTANTS, event=event).pages}
+        return {r.id: r.options for r in page["disaster_ingame"].rows}
+
+    away = options(None)
+    want = (dc.Option("Agree with Iona", "Faith 1", None),
+            dc.Option("Show the pendant", "Faith 2", None))
+    if away.get("v1") != want:
+        out.append(f"a requirement with a button on each of two variants "
+                   f"reads {away.get('v1')}, not {want}: each button names "
+                   f"the variant it is on, or the two read as one misplaced")
+    if away.get("v2") != (dc.Option("Pray", "", None),):
+        out.append(f"a button on every variant its requirement is done on "
+                   f"reads {away.get('v2')}: it names no variant")
+    for event, here in (("uk_f_b", (False, True)), ("uk_f_b-1", (False, True)),
+                        ("uk_f_c", (None, None))):
+        got = tuple(o.here for o in options(event).get("v1") or ())
+        if got != here:
+            out.append(f"standing on {event} the pendant's buttons read "
+                       f"here={got}, not {here}: the other variant's button "
+                       f"is greyed, and a variant the requirement is not "
+                       f"done on greys nothing")
+    bare = {SEASON: dict(VARIANT_SEASON[SEASON], achievements=[
+        {k: v for k, v in a.items() if k != "option_events"}
+        for a in VARIANT_SEASON[SEASON]["achievements"]])}
+    if options("uk_f_b", bare).get("v1") != (
+            dc.Option("Agree with Iona", "", None),
+            dc.Option("Show the pendant", "", None)):
+        out.append("a table from before buttons carried their Events (an "
+                   "older cache) does not read as buttons with no variant")
+    return out
+
+
 def run():
     add_source_to_path()
     return _reader_failures() + _shipped_failures() + _capture_failures() \
@@ -719,17 +795,16 @@ FAULTS = [
     ("a list's tag ignored", "game_client:_challenge_list",
      "if tagged is not None and row.get(\"link_relic_id\") not in tagged:",
      "if False:", "a tagged list read as"),
-    ("a progress report unclaims", "capture.addon:Addon",
-     '            if row.get("complete_time"):\n'
-     '                held["complete_time"] = row["complete_time"]\n'
-     '            held.setdefault("complete_time", 0)\n'
-     '            held.setdefault("season_id", season)',
-     '            held["complete_time"] = row.get("complete_time", 0)\n'
-     '            held.setdefault("season_id", season)',
+    ("a progress report unclaims", "capture.addon:_fold_achievement",
+     '    if row.get("complete_time"):\n'
+     '        held["complete_time"] = row["complete_time"]',
+     '    held["complete_time"] = row.get("complete_time", 0)',
      "unclaimed a claimed row"),
     ("a claim ignored", "capture.addon:Addon",
-     '        claimed = data.get("achievement_entities")',
-     "        claimed = None", "a claim's achievement_entities"),
+     '        claimed = data.get("achievement_entities")\n'
+     '        for row, season_field in (',
+     "        claimed = None\n        for row, season_field in (",
+     "a claim's achievement_entities"),
     ("a run's archives ignored", "capture.addon:Addon",
      "        self._run_finds(data, found, RUN_FINDS_DEPTH)", "",
      "after one finished run and one open"),
@@ -806,8 +881,20 @@ FAULTS = [
      'if row.get("char_use_playable") == "YES"', "", "the combatants named by"),
     ("combatant names dropped from a row", "disaster_challenges:board",
      'tuple(a.get("combatants") or ()))', "())", "a row reads"),
+    ("a button's Events not kept", "game_client:_challenge_event",
+     "[sorted(on.get(label) or ()) for label in options]",
+     "[[] for label in options]", "the tab cannot say which variant"),
+    ("a variant not named by the codex", "game_client:_challenge_events",
+     'variants[event] = codex.get(event) or f"{name} {number}"',
+     'variants[event] = f"{name} {number}"', "the season's variants read"),
+    ("every button named a variant", "disaster_challenges:_options",
+     "if events != every and len(named) == len(events) else \"\")",
+     "if len(named) == len(events) else \"\")", "names no variant"),
+    ("the other variant's button not greyed", "disaster_challenges:_options",
+     "(here in events) if lit and events else None))",
+     "None))", "the other variant's button"),
     ("no row given its Events", "game_client:_challenge_event",
-     'return sorted(set(where)), options', 'return [], options',
+     'return (sorted(set(where)), options,', 'return ([], options,',
      "disaster_s09_201 read"),
     ("the shipped table without Events", _strip_shipped_events, None, None,
      "carry no Event"),

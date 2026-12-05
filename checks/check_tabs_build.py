@@ -2597,8 +2597,9 @@ def _disaster_rows_light(tab):
         tab._draw(dc.Board("disaster_s09", (dc.Page(
             "disaster_ingame", "Page", 0, 3, False,
             (dc.Row("r1", "Clear it", None),
-             dc.Row("r2", words, None, ("Take it", "Leave it"), ("Hammer",),
-                    lit, ("Nine",)),
+             dc.Row("r2", words, None, (dc.Option("Take it", "", None),
+                                        dc.Option("Leave it", "", None)),
+                    ("Hammer",), lit, ("Nine",)),
              dc.Row("r3", "Then this", None)) + extra, ()),), None))
 
     text = tab._columns["disaster_ingame"][4]
@@ -2665,6 +2666,7 @@ def _disaster_rows_light(tab):
         draw(False)
         if mod.LIT_TAG in text.tag_names("2.0"):
             out.append("a requirement stayed lit off its Event")
+        out.extend(_disaster_variants_drawn(tab, text, dc, mod))
     finally:
         del text.see
         try:
@@ -2676,6 +2678,40 @@ def _disaster_rows_light(tab):
                 tab.frame.after_cancel(tab._tick_after)
             except tk.TclError:
                 pass
+    return out
+
+
+def _disaster_variants_drawn(tab, text, dc, mod):
+    """Where a requirement's buttons are on different variants of one
+    Unidentified Area, each names its own in grey after its words, and
+    while the player stands on one variant a button on another is grey.
+    Returns a list of complaints."""
+    out = []
+    tab._draw(dc.Board("disaster_s09", (dc.Page(
+        "disaster_ingame", "Page", 0, 1, False,
+        (dc.Row("r1", "Obtain the pendant", None,
+                (dc.Option("Agree", "Faith 1", True),
+                 dc.Option("Show", "Faith 2", False)), (), True, ()),),
+        ()),), None))
+    lines = text.get("1.0", "end-1c").split("\n")
+    if lines != ["Obtain the pendant", "> Agree (Faith 1)",
+                 "> Show (Faith 2)"]:
+        out.append(f"a requirement whose buttons are on two variants reads "
+                   f"{lines}: each button names its variant after its "
+                   f"words")
+        return out
+    if mod.OPTION_TAG not in text.tag_names("2.0"):
+        out.append("the button on the variant stood on is not green")
+    shown = text.tag_names("3.0")
+    if mod.AWAY_TAG not in shown or mod.OPTION_TAG in shown:
+        out.append(f"the button on another variant than the one stood on "
+                   f"reads tagged {shown}, not grey")
+    where = "2.%d" % lines[1].index("(")
+    if mod.VARIANT_TAG not in text.tag_names(where):
+        out.append("a button's variant is not marked grey")
+    for tag in (mod.AWAY_TAG, mod.VARIANT_TAG):
+        if str(text.tag_cget(tag, "foreground")) != tab.colors["fg_dim"]:
+            out.append(f"{tag} is not drawn fg_dim")
     return out
 
 
@@ -7495,9 +7531,17 @@ FAULTS = [
      "covers its combatant's name"),
     ("a button's line taking a requirement's pitch",
      "ui.tabs.disaster_tab:DisasterTab._fill_page",
-     '"\\n" + OPTION_LINE % option, (OPTION_TAG,))',
-     '"\\n" + OPTION_LINE % option, (OPTION_TAG, ROW_TAG))',
+     "                             else OPTION_TAG,))",
+     "                             else OPTION_TAG, ROW_TAG))",
      "takes a requirement's pitch"),
+    ("a button on another variant left green",
+     "ui.tabs.disaster_tab:DisasterTab._fill_page",
+     "(AWAY_TAG if option.here is False", "(AWAY_TAG if False",
+     "not grey"),
+    ("a button's variant not named",
+     "ui.tabs.disaster_tab:DisasterTab._fill_page",
+     "                if option.variant:", "                if False:",
+     "names its variant"),
     ("a lit row not lit", "ui.tabs.disaster_tab:DisasterTab._fill_page",
      "                tags.append(LIT_TAG)", "                pass",
      "on its Event is not lit"),

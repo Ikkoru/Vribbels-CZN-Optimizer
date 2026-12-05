@@ -333,7 +333,7 @@ SEASON_ESTIMATE = {
             13300,                                  # Battle Report
             11550,                                  # Annihilation Reward
             11000,                                  # Seasonal Chaos first clear
-            21600,                                  # Story: 2 of 3 parts on build 196, the rest as theirs
+            14400,                                  # Story
             # client-season block end disaster_s05
         ),
     },
@@ -2961,7 +2961,7 @@ EVENT_FINALS_FIELD = "_checklist_event_finals"
 EVENT_STORY_FIELD = "_checklist_event_story"
 
 # The story-map episodes the account has cleared, a list the capture
-# keeps (`capture/manager.py`, `EPISODES_FIELD`). A story-chapter event
+# keeps (`capture/addon.py`, `EPISODES_FIELD`). A story-chapter event
 # has no rewards to claim -- each episode pays as it is cleared -- so
 # its progress is its episodes cleared, which the game shows as a
 # percentage. Absent from a snapshot taken before the capture kept it,
@@ -3000,7 +3000,7 @@ ATTENDANCE_FIELD = "attendance_entities"
 # for today are written identically -- shown-up equal to claimed in
 # both -- and the game says which only on the claim that ends it, in
 # the reply's own `completed`. The capture keeps that on the row; see
-# `ChecklistManager`'s neighbour in `capture/manager.py`.
+# the login-streak events in `capture/addon.py`.
 ATTENDANCE_SHOWN = "current_days"
 ATTENDANCE_TAKEN = "received_days"
 ATTENDANCE_OVER = "completed"
@@ -3192,6 +3192,7 @@ COLUMNS = (
         ("modules_week", "Delegation Module", "99"),
         ("sortie_currency", "Sortie Currency",
          EXPECTED_VALUE + "99/9"),
+        ("core_break", "Joint Operation: Core Break", "5000/5000"),
         ("chaos_progress", "Galactic Disaster - Chaos", "8000/8000"),
         ("seasonal_score", "Seasonal Accumulated Score", "600000/600000"),
     ), (("shop_town", "none"),
@@ -3679,6 +3680,23 @@ GREAT_RIFT_TARGET = 600000
 # weekly record uses `WEEK_STAMP`.
 GREAT_RIFT_WEEK_STAMP = "score_week_id"
 
+# A Joint Operation's weekly Operation Points: `{operation: {res_id:
+# row}}`, the operation the `MULTIPLAY_SEASON` window running. Each of
+# the week's reward tiers is a row whose `score` is the week's points,
+# all of them alike, and whose `issued_time` says which week they are:
+# a row from before the weekly reset is last week's, and the week has
+# none yet. The tiers are the client's `MULTI_WEEKLY_POINT` rows
+# (`multiplay_weekly`), else these, and the top one is the week's full.
+# A tier belongs to the operation its id begins with, less `multiplay_`.
+# `issued_time` is when a row was first issued, never moved by progress
+# (as a Galactic Disaster achievement's), so the reading takes a weekly
+# row as issued anew each week.
+MULTIPLAY_FIELD = "multiplay_achievement_entities"
+MULTIPLAY_GROUP = "MULTIPLAY_SEASON"
+MULTIPLAY_PREFIX = "multiplay_"
+CORE_BREAK = "multiplay_core_break_s001"
+CORE_BREAK_TIERS = {"core_break_s001_%d" % n: 1000 * n for n in range(1, 6)}
+
 # **The maximums above are the game client's where it states them**
 # (`game_client.known_limits`), and these figures stand where it does
 # not -- a client the program cannot read, an id it does not hold.
@@ -3773,6 +3791,8 @@ def limit_mismatches(raw=None, now=None):
         compare(f"CHAOS_PROGRESS_FULL ({season})", CHAOS_PROGRESS_FULL,
                 _limit("disaster_weekly", season))
     compare("GREAT_RIFT_TARGET", GREAT_RIFT_TARGET, _limit("rift_target"))
+    compare("CORE_BREAK_TIERS", CORE_BREAK_TIERS,
+            _operation_tiers(CORE_BREAK) or None)
     compare("excursions.VISIT_TICKETS", excursions.VISIT_TICKETS,
             _limit("visit_tickets"))
     research = game_client.known_limits().get("visit_research")
@@ -5914,6 +5934,18 @@ def _readings(raw, now=None, tracked=None):
         "%s%d/%d" % ("" if exact else EXPECTED_VALUE, reason, cap),
         _spend_state(reason, cap, grant))
 
+    # A Joint Operation's weekly Operation Points, capped at the week's
+    # full in the display as the Chaos progress row is.
+    operation = _operation_points(raw, now)
+    if operation is None:
+        out["core_break"] = _one(DISASTER_NOT_OPEN, MUTED)
+    else:
+        points, full = operation
+        out["core_break"] = _one(
+            "%s/%d" % (NO_DATA if points is None else min(points, full),
+                       full),
+            UNKNOWN if points is None else _done(points >= full))
+
     # The Great Rift's weekly score against the threshold that pays.
     # **Capped in the DISPLAY**, because the figure runs to seven digits
     # and the row is about whether the threshold is cleared. No sign
@@ -6546,6 +6578,43 @@ def _chaos_progress(raw, now):
         return None
     row = live[1]
     return row["week_clear_score"] if _this_week(row, now) else 0
+
+
+def _operation_tiers(operation):
+    """{tier res_id: the Operation Points it pays at} for `operation`:
+    the client's, else `CORE_BREAK_TIERS`."""
+    held = game_client.known_limits().get("multiplay_weekly")
+    tiers = held if isinstance(held, dict) and held else CORE_BREAK_TIERS
+    key = operation.removeprefix(MULTIPLAY_PREFIX) + "_"
+    return {res_id: points for res_id, points in tiers.items()
+            if str(res_id).startswith(key)}
+
+
+def _operation_points(raw, now):
+    """(the week's Operation Points, the week's full) for the Joint
+    Operation running, the points None where no capture holds its
+    table; None while none runs. See `MULTIPLAY_FIELD`."""
+    live, _window = schedules.live(MULTIPLAY_GROUP, raw, now)
+    if live is None:
+        return None
+    tiers = _operation_tiers(live)
+    full = max(tiers.values(), default=0) or max(CORE_BREAK_TIERS.values())
+    table = raw.get(MULTIPLAY_FIELD)
+    if not isinstance(table, dict):
+        return None, full
+    rows = table.get(live)
+    rows = rows if isinstance(rows, dict) else {}
+    started = shop_stock.period_start("weekly", raw, now)
+    points = 0
+    for res_id, row in rows.items():
+        if res_id not in tiers or not isinstance(row, dict) \
+                or not _is_count(row.get("score")):
+            continue
+        issued = row.get("issued_time")
+        if _is_count(issued) and issued < started:
+            continue
+        points = max(points, row["score"])
+    return points, full
 
 
 def _live_season(raw):

@@ -77,7 +77,7 @@ GAMERES = Path("bin") / "appdata" / "cznlive" / "gameres"
 # reader that changes what it reads raises this: every install then
 # reads its client again once, rather than at the next patch.
 CACHE_FILE = "game_client.json"
-CACHE_FORMAT = 30
+CACHE_FORMAT = 31
 
 # The manifest layout this reads. A different version is a different
 # layout until shown otherwise.
@@ -285,6 +285,12 @@ MATRIX_LISTS = "zero_reward@zero_reward_list"
 MATRIX_LEVELS = "zero_reward@zero_reward"
 DISASTER_SEASONS = "disaster_season@disaster_season"
 RIFT_TIERS = "disaster_rank_score_reward@disaster_rank_score_reward"
+# A Joint Operation's achievements: its weekly Operation Points' reward
+# tiers are the `MULTI_WEEKLY_POINT` rows, each `count` the points it
+# pays at, the top one the week's full (`multiplay_constant_meta`'s
+# `weekly_point_max` beside it).
+MULTIPLAY_ACHIEVEMENTS = "multiplay_achievement@multiplay_achievement"
+MULTIPLAY_WEEKLY_POINT = "MULTI_WEEKLY_POINT"
 OVERCLOCK_TABLE = "event_overclock@event_overclock"
 DISASTER_CONSTANTS = "disaster_constant_meta@disaster_constant_meta"
 # The passes Excursions and Counseling share: the town's base allowance,
@@ -1124,6 +1130,8 @@ def limits(client):
     * `offensives`: {define id: [bosses, stars]};
     * `matrix`: {reward list id: top level};
     * `disaster_weekly`: {season: the week's top score};
+    * `multiplay_weekly`: {achievement id: the Operation Points it pays
+      at}, every Joint Operation's weekly reward tiers;
     * `rift_target`: the Great Rift's top weekly tier;
     * `overclocks`: {event id: daily runs};
     * `disaster_constants`: {constant id: figure}, the Galactic
@@ -1156,6 +1164,10 @@ def limits(client):
         "disaster_weekly": lambda: {
             row["id"]: _figure(row["max_clear_score"])
             for row in client.rows(DISASTER_SEASONS)},
+        "multiplay_weekly": lambda: {
+            row["id"]: _figure(row["count"])
+            for row in client.rows(MULTIPLAY_ACHIEVEMENTS)
+            if row.get("condition_type") == MULTIPLAY_WEEKLY_POINT},
         "rift_target": lambda: max(_figure(row.get("total_reward")) or 0
                                    for row in client.rows(RIFT_TIERS)),
         "overclocks": lambda: {
@@ -2273,12 +2285,14 @@ def disaster_challenges(client):
       the schedule that unlocks it, or None; `list` the info id of the
       list it collects, or None; `events` the Events it is done on, a
       step's as its Event's; `options` the words on the button to pick
-      there; `equipment` and `combatants` the Equipment and combatant
-      names its `text` holds;
+      there, and `option_events` the Events each is on; `equipment` and
+      `combatants` the Equipment and combatant names its `text` holds;
     * `gates`: {schedule: days into the season's schedule it opens};
     * `lists`: {info id: {'kind', 'collection', 'items'}}, `kind`
       `chaos` or `disaster`, `collection` the wire's id for the page,
-      `items` [[item id, name, the most it counts, gate], ...].
+      `items` [[item id, name, the most it counts, gate], ...];
+    * `variants`: {Event: the codex's name for it}, for the season's
+      Events that share their name with another (`_challenge_events`).
     """
     texts = client.text()
     tables = sorted((match.group(1) for match in (
@@ -2324,7 +2338,7 @@ def disaster_challenges(client):
             # hundred and twenty of them a season.
             words = "" if kind == "generic" \
                 else clean(texts.get(row.get("desc")))
-            where, options = _challenge_event(row, words, events)
+            where, options, on = _challenge_event(row, words, events)
             achievements.append({
                 "id": row["id"], "page": page,
                 "sort": _figure(row.get("sort")) or 0, "kind": kind,
@@ -2333,7 +2347,7 @@ def disaster_challenges(client):
                 "gate": None if gate in NO_LINK else gate,
                 "children": children,
                 "list": info if info in infos else None,
-                "events": where, "options": options,
+                "events": where, "options": options, "option_events": on,
                 "equipment": _equipment_named(row, words, relics, texts),
                 "combatants": [name for name in people if re.search(
                     r"\b%s\b" % re.escape(name), words)]})
@@ -2352,6 +2366,7 @@ def disaster_challenges(client):
         gates = {a["gate"] for a in achievements if a["gate"]} | {
             item[3] for held in lists.values() for item in held["items"]
             if item[3]}
+        stood = {event for a in achievements for event in a["events"]}
         out["disaster_" + short] = {
             "pages": {page: clean(texts.get(CHALLENGE_PAGE_NAME % page))
                       for page in CHALLENGE_PAGES
@@ -2359,7 +2374,10 @@ def disaster_challenges(client):
             "achievements": achievements,
             "gates": {gate: opens[gate] for gate in sorted(gates)
                       if gate in opens},
-            "lists": lists}
+            "lists": lists,
+            "variants": {event: events["variants"][event]
+                         for event in sorted(stood)
+                         if event in events["variants"]}}
     return out
 
 
@@ -2381,7 +2399,12 @@ def _challenge_events(client, texts):
     * `options`: {option id: (its Event or None, its button's words)};
     * `awards`: {what is paid: [ids of the options paying it]};
     * `steps`: {Event: [ids of the options moving it on, in order]};
-    * `named`: {an Event's name: [the Events of that name]}.
+    * `named`: {an Event's name: [the Events of that name]};
+    * `variants`: {Event: the codex's name for it} for every Event
+      sharing its name with another: an Unidentified Area comes in
+      variants, `uk_404_s01_05a` and `_05b` both [Unwavering Faith],
+      the codex's `Unwavering Faith 1` and `2`. One the codex lacks is
+      its name and its place among them by id.
     """
     effects = {row["id"]: row for row in _rows_of(client, ENCOUNTER_EFFECTS)}
     pays = {row["id"]: _ids(row.get("reward_multiple_link"))
@@ -2390,6 +2413,10 @@ def _challenge_events(client, texts):
                 if path.startswith("db/") and path.endswith(".db")
                 and ENCOUNTER_REWARDS.fullmatch(path[3:-3])))}
     options, awards, steps = {}, {}, {}
+    codex = {row.get("link_encounter_id"):
+             clean(texts.get(row.get("info_desc_2")))
+             for row in _rows_of(client, (CHAOS_COLLECTION_ITEMS % (
+                 "encounter", "encounter"),))}
     for row in sorted(_rows_of(client, ENCOUNTER_OPTIONS), key=lambda r: (
             r.get("link_encounter_id") or "", _figure(r.get("order")) or 0)):
         event = row.get("link_encounter_id")
@@ -2407,20 +2434,26 @@ def _challenge_events(client, texts):
         if clean(texts.get(effect.get("overview_eff_desc"))).startswith(
                 ENCOUNTER_MOVES_ON):
             steps.setdefault(event, []).append(row["id"])
-    named = {}
+    named, variants = {}, {}
     for row in _rows_of(client, (ENCOUNTER_TABLE,)):
         events = named.setdefault(clean(texts.get(row.get("name"))), [])
         event = row["id"].partition("-")[0]
         if event not in events:
             events.append(event)
+    for name, events in named.items():
+        if len(events) > 1:
+            for number, event in enumerate(sorted(events), 1):
+                variants[event] = codex.get(event) or f"{name} {number}"
     return {"options": options, "awards": awards, "steps": steps,
-            "named": named}
+            "named": named, "variants": variants}
 
 
 def _challenge_event(row, words, events):
     """(the Events an achievement `row` is done on, the words on the
-    buttons to pick there), off `_challenge_events`'s `events`. Both
-    empty for a row no Event serves."""
+    buttons to pick there, the Events each button is on), off
+    `_challenge_events`'s `events`. All three empty for a row no Event
+    serves. One button's words can stand on several Events, a variant
+    each."""
     kind = row.get("condition_type")
     links = _ids(row.get("opt_1_multiple_link"))
     picks, where = [], []
@@ -2436,17 +2469,20 @@ def _challenge_event(row, words, events):
             ways = events["steps"].get(event) or ()
             if step.isdigit() and 0 < int(step) <= len(ways):
                 picks.append(ways[int(step) - 1])
-    options = []
+    options, on = [], {}
     for option in picks:
         event, label = events["options"].get(option, (None, ""))
         if event:
             where.append(event)
         if label and label not in options:
             options.append(label)
+        if label and event and event not in on.setdefault(label, []):
+            on[label].append(event)
     named = ENCOUNTER_NAMED.search(words)
     if not where and named:
         where = events["named"].get(named.group(1)) or []
-    return sorted(set(where)), options
+    return (sorted(set(where)), options,
+            [sorted(on.get(label) or ()) for label in options])
 
 
 def _combatant_names(client, texts):
@@ -2534,8 +2570,11 @@ COUNSELING_CONTENTS = ("counseling_archive_contents"
 COUNSELING_COMPONENTS = ("story_content_counseling"
                          "@story_component_counseling")
 COUNSELING_RESULTS = "counseling_result@counseling_result"
-# The stories' table carries the date of the patch that last wrote it.
-COUNSELING_STORIES = re.compile(r"story_counseling_(\d+)@story")
+# The stories' table: `story_counseling@story` from build 196, before it
+# `story_counseling_<date>@story`, dated by the patch that last wrote it.
+# Every one present is read, the dated oldest first and the undated
+# last, a story's newest row standing.
+COUNSELING_STORIES = re.compile(r"story_counseling(?:_(\d+))?@story")
 COUNSELING_SIDES = {"SCORE_CHOICE_L": "L", "SCORE_CHOICE_R": "R"}
 COUNSELING_END = re.compile(r"story_compo_(\d+)_end_\d+")
 
@@ -2559,12 +2598,15 @@ def counseling(client):
     texts = client.text()
     names = [path[3:-3] for path in client.archive.files
              if path.startswith("db/") and path.endswith(".db")]
-    dated = sorted((match.group(1), name) for match, name in (
+    dated = sorted((match.group(1) or "~", name) for match, name in (
         (COUNSELING_STORIES.fullmatch(name), name) for name in names)
         if match)
     if not dated:
         return {}
-    stories = {row["id"]: row.get("info") for row in client.rows(dated[-1][1])}
+    stories = {}
+    for _, name in dated:
+        stories.update((row["id"], row.get("info"))
+                       for row in client.rows(name))
     stability = {row["id"]: _figure(row.get("counseling_stability"))
                  for row in client.rows(COUNSELING_CHOICES)}
     contents = {row["id"]: row for row in client.rows(COUNSELING_CONTENTS)}

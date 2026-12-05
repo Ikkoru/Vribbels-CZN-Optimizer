@@ -16,7 +16,7 @@ A combatant broken down by a Chaos run is counseled at the Epione Centre before 
 ### The client's tables
 
 - `counseling_archive@counseling_archive`: a row per scenario (`<combatant>_<n>`), naming its story (`counseling_<combatant>_0<n>`), its title's text and its record's reward. `counseling_archive_set@counseling_archive_set`: a row per combatant, its three scenarios and the reward for all three.
-- `story_counseling_<date>@story`: the stories, the table named for the patch that last wrote it; the newest is read. A scenario's story holds its caption (the first `CAPTION` line, English in `text_en`) and its twelve options:
+- `story_counseling@story`: the stories. Before build 196 the table was `story_counseling_<date>@story`, named for the patch that last wrote it; every one present is read, the undated last, and a story's newest row stands. A scenario's story holds its caption (the first `CAPTION` line, English in `text_en`) and its twelve options:
   - `choice` 1-4 the openers, two filed `SCORE_CHOICE_L` and two `SCORE_CHOICE_R`;
   - 5-12 the follow-ups, each naming its opener in `use_choice`, one L and one R an opener: 5 and 6 opener 1's, 7 and 8 opener 2's, 9 and 10 opener 3's, 11 and 12 opener 4's.
 

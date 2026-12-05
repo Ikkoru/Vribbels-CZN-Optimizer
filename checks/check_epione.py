@@ -160,6 +160,18 @@ def _reader_failures():
                    f"best first")
     if held["set"] != [2000004, 150]:
         out.append(f"the set reward reads {held['set']}")
+    # Build 196 names the stories' table without a date.
+    undated = {name: rows for name, rows in CLIENT_TABLES.items()
+               if not name.startswith("story_counseling_")}
+    undated["story_counseling@story"] = CLIENT_TABLES[
+        "story_counseling_261021@story"]
+    read = game_client.counseling(_FakeClient(undated, CLIENT_TEXT))
+    if [s["id"] for s in (read.get(int(ID)) or {}).get("scenarios", ())] \
+            != ["1003_1"]:
+        out.append(f"with the stories in story_counseling@story the reader "
+                   f"gave {read}: the undated table, the one build 196 "
+                   f"ships, is not read, and every combatant's counseling "
+                   f"is empty")
     return out
 
 
@@ -450,7 +462,12 @@ FAULTS = [
      "held if isinstance(held, int) else _figure(row.get(\"opt\")) or 0",
      "_figure(row.get(\"opt\")) or 0", "opener 1's stability"),
     ("the oldest story table read", "game_client:counseling",
-     "dated[-1][1]", "dated[0][1]", "no scenario of the right shape"),
+     "    for _, name in dated:", "    for _, name in dated[::-1]:",
+     "no scenario of the right shape"),
+    ("the undated story table missed", "game_client:COUNSELING_STORIES",
+     'COUNSELING_STORIES = re.compile(r"story_counseling(?:_(\\d+))?@story")',
+     'COUNSELING_STORIES = re.compile(r"story_counseling_(\\d+)@story")',
+     "the undated table"),
     ("a short scenario kept", "game_client:_counseling_scenario",
      "or len(choices) != 12", "or False", "the reader kept scenarios"),
     ("the last caption read", "game_client:_counseling_scenario",

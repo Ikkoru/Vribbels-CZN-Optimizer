@@ -15,9 +15,11 @@ to be claimed has its count in orange, blinking once the page has moved.
 
 **A requirement says what to pick.** Equipment names in its words are
 red, combatant names purple, and the words on the game's button for it
-follow in green, a line each. While the capture says the player stands
-on an Event it is done on, the rest of its words are orange, and its
-page scrolls to it.
+follow in green, a line each, the codex's name for the variant of the
+Unidentified Area it is on after it where the buttons are on different
+ones. While the capture says the player stands on an Event it is done
+on, the rest of its words are orange, a button on another variant is
+grey, and its page scrolls to it.
 
 `disaster_challenges.board` reads the snapshot; this only draws it.
 `docs/disaster_challenges.md` has both.
@@ -75,8 +77,14 @@ LIT_TAG = "lit"
 EQUIPMENT_TAG = "equipment"
 COMBATANT_TAG = "combatant"
 OPTION_TAG = "option"
-# What opens an option's line, setting it off from the words above it.
+# A button on another variant of the Unidentified Area than the one the
+# player stands on, and the variant's name after a button's words.
+AWAY_TAG = "away"
+VARIANT_TAG = "variant"
+# What opens an option's line, setting it off from the words above it,
+# and what names the variant it is on after them.
 OPTION_LINE = "> %s"
+VARIANT_WORDS = " (%s)"
 
 # The colours: a finished page's heading; a count with a reward waiting,
 # steady on an open page and blinking on a finished one; a requirement
@@ -190,7 +198,9 @@ class DisasterTab(BaseTab):
         for tag, colour in ((LIT_TAG, LIT_COLOUR),
                             (EQUIPMENT_TAG, EQUIPMENT_COLOUR),
                             (COMBATANT_TAG, COMBATANT_COLOUR),
-                            (OPTION_TAG, OPTION_COLOUR)):
+                            (OPTION_TAG, OPTION_COLOUR),
+                            (VARIANT_TAG, "fg_dim"),
+                            (AWAY_TAG, "fg_dim")):
             text.tag_configure(tag, foreground=self.colors[colour])
         text.config(state=tk.DISABLED)
         return column, head, heading, count, text
@@ -300,7 +310,12 @@ class DisasterTab(BaseTab):
             for name in row.combatants:
                 self._tag_words(text, COMBATANT_TAG, name, start)
             for option in row.options:
-                text.insert(tk.END, "\n" + OPTION_LINE % option, (OPTION_TAG,))
+                text.insert(tk.END, "\n" + OPTION_LINE % option.words,
+                            (AWAY_TAG if option.here is False
+                             else OPTION_TAG,))
+                if option.variant:
+                    text.insert(tk.END, VARIANT_WORDS % option.variant,
+                                (VARIANT_TAG,))
             if row.lit and row.id not in was_lit and newly_lit is None:
                 newly_lit = start
         for index, words in enumerate(page.locked):

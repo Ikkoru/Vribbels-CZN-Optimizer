@@ -89,11 +89,20 @@ NO_CAPTURE = ("No capture holds this season's challenge pages yet: log in "
 # included.
 Page = namedtuple("Page", "page title done total unclaimed rows locked")
 # `tip`: a list achievement's items still to find, one line each, or
-# None. `options`: the words on the buttons to pick for it. `equipment`
+# None. `options`: an `Option` per button to pick for it. `equipment`
 # and `combatants`: the Equipment and combatant names in `text`. `lit`:
 # the player stands on an Event it is done on.
 Row = namedtuple("Row", "id text tip options equipment lit combatants",
                  defaults=((), (), False, ()))
+# A button to pick: its `words`; `variant`, the codex's names for the
+# variants of an Unidentified Area it is on, where the row's buttons are
+# not all on the same ones, else ""; `here`, True on a lit row where the
+# player stands on one of them, False where they stand on another
+# variant the row is done on, None on a row not lit or one whose
+# buttons' Events are not known.
+Option = namedtuple("Option", "words variant here")
+# How a button's several variants are named together.
+VARIANT_JOIN = ", "
 Board = namedtuple("Board", "season pages note")
 
 
@@ -134,6 +143,7 @@ def board(raw, now, challenges=None, constants=None, event=None):
     reading = _Reading(held, wire, start, now)
     lists = _held_lists(raw)
     here = (event or "").partition("-")[0]
+    variants = held.get("variants") or {}
     pages = []
     for page in PAGES:
         listed = [a for a in held.get("achievements") or ()
@@ -144,7 +154,7 @@ def board(raw, now, challenges=None, constants=None, event=None):
         rows = tuple(
             Row(a["id"], a.get("text") or a["id"],
                 _tip(held, a, lists, reading),
-                tuple(a.get("options") or ()),
+                _options(a, here, variants),
                 tuple(a.get("equipment") or ()),
                 here in (a.get("events") or ()),
                 tuple(a.get("combatants") or ()))
@@ -161,6 +171,31 @@ def board(raw, now, challenges=None, constants=None, event=None):
                            and not reading.open(a)],
                           held.get("gates") or {}, constants, start, now)))
     return Board(season, tuple(pages), None)
+
+
+def _options(achievement, here, variants):
+    """An achievement's `Option`s, with the player on Event `here` (a
+    step already taken back to its Event), or "" for none.
+
+    [Unwavering Faith] on season 5 is why: its pendant achievement is
+    done by `Agree with Iona` on one variant or `Show the pendant` on
+    the other, and the two buttons under one requirement read as one
+    of them misplaced until each says which variant it is on."""
+    words = list(achievement.get("options") or ())
+    on = achievement.get("option_events")
+    if not isinstance(on, list) or len(on) != len(words):
+        return tuple(Option(w, "", None) for w in words)
+    on = [set(events or ()) for events in on]
+    every = set().union(*on) if on else set()
+    lit = bool(here) and here in (achievement.get("events") or ())
+    out = []
+    for text, events in zip(words, on, strict=True):
+        named = [variants[e] for e in sorted(events) if e in variants]
+        variant = (VARIANT_JOIN.join(named)
+                   if events != every and len(named) == len(events) else "")
+        out.append(Option(text, variant,
+                          (here in events) if lit and events else None))
+    return tuple(out)
 
 
 class _Reading:

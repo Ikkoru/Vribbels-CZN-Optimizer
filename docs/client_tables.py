@@ -403,7 +403,7 @@ def shipped_source(client, partners=None):
               f"{tuple(game_client.grown_season_nodes(kept.get(season), trees.get(season)))!a},"
               for season in sorted(set(kept) | set(trees))]
     lines += ["}", "",
-              "# {season: {'pages', 'gates', 'achievements', 'lists'}}: "
+              "# {season: {'pages', 'gates', 'achievements', 'lists', 'variants'}}: "
               "each Galactic",
               "# Disaster season's challenge pages, an achievement and a "
               "list item a line.",
@@ -424,6 +424,9 @@ def shipped_source(client, partners=None):
             lines += [f"                {item!a},"
                       for item in listed["items"]]
             lines.append("            ]},")
+        lines += ["        },", "        'variants': {"]
+        lines += [f"            {event!a}: {name!a},"
+                  for event, name in sorted(held["variants"].items())]
         lines += ["        },", "    },"]
     lines += ["}", "",
               "# {combatant res_id: {'scenarios', 'tiers', 'set'}}: each "
@@ -642,20 +645,25 @@ def season_lines(terms, parts_held, build):
     return lines
 
 
+def season_parts(read, known):
+    """{season: its node counts by part}: the program's table `known`
+    grown by the client's `read`, as `SEASON_NODES` is written. Season
+    5's later layouts list no number its first did not, so the client
+    alone reads it as one part, and `known` alone is a part short at the
+    first `--ship` after a patch opens one: the story then scales by
+    a part too few."""
+    return {s: game_client.grown_season_nodes(known.get(s), read.get(s))
+            for s in set(read) | set(known)}
+
+
 def ship_seasons(client, text):
     """(`checklist_tab.py`'s `text` with every marked season's terms
     written off `client`, what to say). A season the client holds
     and `SEASON_ESTIMATE` does not name is said, for a hand entry."""
     import marked_block
     said = []
-    # The parts a season's tree has: the client's own reading, or the
-    # program's table grown by captures where that holds more -- season
-    # 5's later layouts list no number its first did not, so the client
-    # alone reads it as one part.
-    read = game_client.season_nodes(client)
-    known = game_client.known_season_nodes()
-    nodes = {s: max(read.get(s) or (), known.get(s) or (), key=len)
-             for s in set(read) | set(known)}
+    nodes = season_parts(game_client.season_nodes(client),
+                         game_client.known_season_nodes())
     seasons = sorted(row["id"] for row in
                      client.rows("disaster_season@disaster_season"))
     for season in seasons:

@@ -8,9 +8,18 @@ This fork was branched from [Vorbroker/Vribbels-CZN-Optimizer](https://github.co
 
 ## [2.7.1] - unreleased
 
+### Added
+
+- Checklist: a Weekly row for Joint Operation: Core Break, the week's Operation Points against the top reward tier.
+
 ### Changed
 
 - Checklist: the season 5 estimate counts part 2's achievements and Great Rift records.
+
+### Fixed
+
+- Galactic Disaster tab: where an achievement's options are on different Unidentified Areas of the same name, each option names its own after its words (`Unwavering Faith 1`, `Unwavering Faith 2`), and while you stand on one, the other's option is grey.
+- Epione tab: counseling options read from the 2026.12.02 patch's client.
 
 ## [2.7.0] - Galactic Disaster, Two Beta Tabs
 

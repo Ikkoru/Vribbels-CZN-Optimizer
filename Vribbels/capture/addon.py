@@ -102,6 +102,12 @@ EPISODES_FIELD = "completed_episode_ids"
 RUN_ARCHIVES = ("chaos_complete_archive", "disaster_complete_archive")
 RUN_FINDS_DEPTH = 3
 RUN_FIND_PREFIXES = ("chaos_", "disaster_")
+
+# The Joint Operations' achievements, {operation: {res_id: row}}, for
+# the Checklist's weekly Operation Points row; an operation's id opens
+# with the prefix. See `_note_multiplay`.
+MULTIPLAY_FIELD = "multiplay_achievement_entities"
+MULTIPLAY_PREFIX = "multiplay_"
 RUN_FINDS_FIELD = "chaos_run_finds"
 RUN_OPEN_FIELD = "chaos_run_open"
 
@@ -390,6 +396,27 @@ def _remnants_row(row):
             and str(row.get("define_id") or "").startswith("remnants_"))
 
 
+def _fold_achievement(rows, row, group_field, group):
+    """Fold one reported achievement row into `rows`, {res_id: row}.
+
+    A progress report carries `complete_time` 0 whether the row is
+    claimed or not, so a report never unclaims a row; a row issued anew
+    (another `issued_time`, as a weekly one is) starts unclaimed."""
+    key = str(row["res_id"])
+    held = dict(rows.get(key) or {})
+    if "issued_time" in row and held.get("issued_time") not in (
+            None, row["issued_time"]):
+        held.pop("complete_time", None)
+    for field in ("res_id", "score", "issued_time", "version"):
+        if field in row:
+            held[field] = row[field]
+    if row.get("complete_time"):
+        held["complete_time"] = row["complete_time"]
+    held.setdefault("complete_time", 0)
+    held.setdefault(group_field, group)
+    rows[key] = held
+
+
 class Addon:
     """mitmproxy addon that intercepts WebSocket messages and extracts game data."""
 
@@ -543,6 +570,9 @@ class Addon:
         self.disaster_collections = None
         self.chaos_run_finds = {}
         self.chaos_run_open = {}
+        # The Joint Operations' achievements, None until seen. See
+        # `_note_multiplay`.
+        self.multiplay_achievements = None
         # {table: {res_id: row}} -- the lifetime counters, the
         # Achievements screen and the daily tasks; and {table: {res_id:
         # condition_type}}, what each row COUNTS, learned as rows move
@@ -835,6 +865,9 @@ class Addon:
         held = previous.get("disaster_achievement_entities")
         if isinstance(held, dict):
             self.disaster_achievements = held
+        held = previous.get(MULTIPLAY_FIELD)
+        if isinstance(held, dict):
+            self.multiplay_achievements = held
         held = previous.get("chaos_archive_entities")
         if isinstance(held, dict):
             self.chaos_codex = held
@@ -2407,6 +2440,10 @@ class Addon:
         # Disaster tab.
         self._note_challenges(data)
 
+        # The Joint Operations' achievements, for the Checklist's weekly
+        # Operation Points.
+        self._note_multiplay(data)
+
         # The counseling records and who awaits counseling, for the
         # Epione tab.
         self._note_counseling(qid, data)
@@ -3855,16 +3892,9 @@ class Addon:
                 continue
             if self.disaster_achievements is None:
                 self.disaster_achievements = {}
-            rows = self.disaster_achievements.setdefault(season, {})
-            held = dict(rows.get(str(row["res_id"])) or {})
-            for field in ("res_id", "score", "issued_time", "version"):
-                if field in row:
-                    held[field] = row[field]
-            if row.get("complete_time"):
-                held["complete_time"] = row["complete_time"]
-            held.setdefault("complete_time", 0)
-            held.setdefault("season_id", season)
-            rows[str(row["res_id"])] = held
+            _fold_achievement(
+                self.disaster_achievements.setdefault(season, {}), row,
+                "season_id", season)
             self._save_pending = True
         codex = data.get("chaos_archive_entities")
         if isinstance(codex, dict):
@@ -3882,6 +3912,47 @@ class Addon:
                 self._save_pending = True
         if asked == CHAOS_CLOSES:
             self._bank_run()
+
+    def _note_multiplay(self, data):
+        """Keep the Joint Operations' achievements, for the Checklist's
+        weekly Operation Points row: `MULTIPLAY_FIELD`, {operation:
+        {res_id: row}}, kept as `_note_challenges` keeps a season's.
+
+        The login's `event/get_list` sends the table whole, and it
+        replaces. A claim (`achievement/acquire_multiplay_achievement_
+        reward`) answers `achievement_entities`, the rows it claimed
+        with their `multiplay_id`; progress made answers the reply's
+        `mission_condition.condition.multiplay_achievement`, the
+        operation as `group_id`. Each is folded into its operation.
+        """
+        table = data.get(MULTIPLAY_FIELD)
+        if isinstance(table, dict):
+            self.multiplay_achievements = {
+                str(operation): dict(rows)
+                for operation, rows in table.items()
+                if isinstance(rows, dict)}
+            self._save_pending = True
+        moving = data.get("mission_condition")
+        moving = moving.get("condition") if isinstance(moving, dict) \
+            else None
+        claimed = data.get("achievement_entities")
+        for row, group_field in (
+                [(row, "multiplay_id") for row in (
+                    claimed if isinstance(claimed, list) else ())]
+                + [(row, "group_id") for row in (
+                    moving.get("multiplay_achievement") or ()
+                    if isinstance(moving, dict) else ())]):
+            operation = row.get(group_field) if isinstance(row, dict) \
+                else None
+            if not (isinstance(operation, str) and operation.startswith(
+                    MULTIPLAY_PREFIX) and row.get("res_id") is not None):
+                continue
+            if self.multiplay_achievements is None:
+                self.multiplay_achievements = {}
+            _fold_achievement(
+                self.multiplay_achievements.setdefault(operation, {}), row,
+                "multiplay_id", operation)
+            self._save_pending = True
 
     def _note_counseling(self, qid, data):
         """Keep what the Epione tab reads current through a session: the
@@ -4135,6 +4206,9 @@ class Addon:
             "disaster_collection_entities": self.disaster_collections,
             RUN_FINDS_FIELD: self.chaos_run_finds or None,
             RUN_OPEN_FIELD: self.chaos_run_open or None,
+            # The Joint Operations' achievements, for the Checklist's
+            # weekly Operation Points.
+            MULTIPLAY_FIELD: self.multiplay_achievements,
             # What the recurring tasks stand at. The Checklist tab
             # reads `point_entity` and `mission_entities`; the rest are
             # written so a capture taken before anything needs them

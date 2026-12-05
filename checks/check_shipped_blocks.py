@@ -16,7 +16,9 @@ a build unreviewed:
    `SHIPPED` without markers is left alone; a season `SHIPPED` lacks
    gets its entry, with markers, inside the table.
 4. **The season's terms are the client's**, the story scaled from the
-   parts the client holds to `SEASON_PARTS`.
+   parts the client holds to `SEASON_PARTS`, counted off the kept
+   `SEASON_NODES` grown by the client's read, as at the first `--ship`
+   after a patch opens a part.
 """
 
 import sys
@@ -118,6 +120,16 @@ def run():
                        f"on the client the season's terms read {values}, "
                        f"not the client's with the story at {story}: the "
                        f"story is scaled from the parts it holds.")
+    # The patch opening season 5's third part: two parts kept, and the
+    # client's single layout holding the whole season's 25 nodes.
+    parts = client_tables.season_parts({"disaster_s05": [25]},
+                                       {"disaster_s05": (13, 19)})
+    if len(parts.get("disaster_s05") or ()) != 3:
+        out.append(f"the first --ship after a patch opens season 5's third "
+                   f"part counts its parts as {parts}: the kept table is "
+                   f"not grown by the client's read, and the story is "
+                   f"scaled by a part too few (21,600 for 14,400 on build "
+                   f"196).")
     return out
 
 
@@ -137,6 +149,10 @@ FAULTS = [
      "    whole = round(story * SEASON_PARTS / held)",
      "    whole = story",
      "the story is scaled"),
+    ("the kept parts not grown", "client_tables:season_parts",
+     "    return {s: game_client.grown_season_nodes(known.get(s), read.get(s))",
+     "    return {s: max(read.get(s) or (), known.get(s) or (), key=len)",
+     "scaled by a part too few"),
     ("an unpaired marker written through", "marked_block:replace",
      "    if len(found) != 1 or len(ended) != 1 or ended[0] < found[0]:",
      "    if len(found) > 1:",
