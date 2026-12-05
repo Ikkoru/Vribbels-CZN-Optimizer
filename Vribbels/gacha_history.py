@@ -22,7 +22,7 @@ One writer per file is what makes an import safe mid-capture: neither
 process can write over what the other just wrote. Both write through
 `write_verified`'s checked copy and keep the previous file as
 `<name>.bak`; the addon's copy of that procedure is in
-`capture/manager.py` and `checks/check_gacha_history.py` drives both.
+`capture/addon.py` and `checks/check_gacha_history.py` drives both.
 
 A subfolder rather than the snapshots folder itself, because that
 folder is the one a user empties -- and `capture/archive.py` only ever

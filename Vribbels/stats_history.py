@@ -3,7 +3,7 @@ part of it only old debug captures hold.
 
 The capture keeps the Great Rift's, the Sortie's and the Full-Scale
 Offensive's ranking readings and the lifetime counters in every
-snapshot, each carried forward into the next (`capture/manager.py`,
+snapshot, each carried forward into the next (`capture/addon.py`,
 `_seed_from_previous`). Captures taken before
 it did have them only in their debug logs. **Those are read out ONCE**,
 into `settings/stats_history.json`, by the capture addon's own code --

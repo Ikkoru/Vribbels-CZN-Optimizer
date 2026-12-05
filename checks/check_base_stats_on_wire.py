@@ -130,7 +130,7 @@ def _the_capture_files_battles():
             out.append(f"four battle entries of two battles and one reply "
                        f"without readings filed {len(battles)} battles "
                        f"({note_}), not 2. See `_note_base_stats` in "
-                       f"capture/manager.py.")
+                       f"capture/addon.py.")
             return out
         first = next(b for b in battles if not b["zero_system"])
         if (first["first"], first["last"]) != (1789999000, 1790000500):

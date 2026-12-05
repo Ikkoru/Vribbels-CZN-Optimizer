@@ -144,6 +144,7 @@ from checks import (                                    # noqa: E402
     check_dpi_hold,
     check_character_card_scales,
     check_scale_runs,
+    check_wire_catalogue_reads,
 )
 
 # Cheapest and most locally-caused first, so a broken edit reports
@@ -153,6 +154,7 @@ CHECKS = [
     check_instruction_files,
     check_faults_fit,
     check_lint,
+    check_wire_catalogue_reads,
     check_sortie_progress,
     check_spacing_markers,
     check_spacing_registry,

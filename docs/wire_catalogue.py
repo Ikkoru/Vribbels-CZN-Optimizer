@@ -20,7 +20,7 @@ are named outright.
 
 **What the addon reads is derived from its source**, not listed here:
 every `data.get("x")`, `carrier.get("x")` and `raw.get("x")` in
-`capture/manager.py`. So the two halves cannot drift -- a key the addon
+`capture/addon.py`. So the two halves cannot drift -- a key the addon
 stops reading turns up in this report on the next run.
 
 `docs/wire_catalogue_backfill.py` folds the captures taken before the
@@ -40,7 +40,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE.parent / "Vribbels"
 CATALOGUE = SOURCE / "settings" / "wire_catalogue.json"
-ADDON = SOURCE / "capture" / "manager.py"
+ADDON = SOURCE / "capture" / "addon.py"
 
 # How the addon spells "read this key off a payload". Four shapes,
 # because it uses all four:

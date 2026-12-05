@@ -19,7 +19,7 @@ spreadsheet.
 every Chaos run into a file of its own (`Vribbels/chaos_store.py`);
 snapshots from before that file carry theirs as `chaos_runs`; and a
 debug log replays through the same capture code to the same records --
-see `Addon._note_chaos` in `Vribbels/capture/manager.py`. A run is
+see `Addon._note_chaos` in `Vribbels/capture/addon.py`. A run is
 keyed by the second it cleared, which all three give alike, so a run
 several hold is one row, whose `log` names the debug log.
 

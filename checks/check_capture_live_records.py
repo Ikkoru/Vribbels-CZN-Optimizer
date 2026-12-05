@@ -161,5 +161,5 @@ def _chaos_progress_moves(Addon):
             failures.append(
                 f"after {min(fields)} states the season's score, "
                 f"Galactic Disaster - Chaos reads {got!r}, not {[want]!r}."
-                f" See the season rows in capture/manager.py.")
+                f" See the season rows in capture/addon.py.")
     return failures

@@ -58,7 +58,7 @@ from ui.tabs import checklist_tab as ct                       # noqa: E402
 MISSION_FIELDS = ("event_mission_reward_entities", "attendance_entities",
                   "combat_trial_entities")
 # The story episodes cleared: the login's list, and each clear after it,
-# read as the capture reads them (`capture/manager.py`).
+# read as the capture reads them (`capture/addon.py`).
 EPISODES_LISTED = "story_system/get_completed_episode_ids"
 EPISODE_CLEARED = "story_system/complete_episode"
 
