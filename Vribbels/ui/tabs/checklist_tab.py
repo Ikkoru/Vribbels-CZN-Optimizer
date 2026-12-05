@@ -328,12 +328,12 @@ SEASON_ESTIMATE = {
             (4 + 4) * 4000,                         # Great Rift weekly
             # client-season block start disaster_s05
             9400,                                   # Great Rift records
-            10200,                                  # Mission Records
-            18300,                                  # Chaos Investigation
-            11300,                                  # Battle Report
+            10400,                                  # Mission Records
+            18700,                                  # Chaos Investigation
+            13300,                                  # Battle Report
             11550,                                  # Annihilation Reward
             11000,                                  # Seasonal Chaos first clear
-            14400,                                  # Story: 2 of 3 parts on build 166, the rest as theirs
+            21600,                                  # Story: 2 of 3 parts on build 196, the rest as theirs
             # client-season block end disaster_s05
         ),
     },

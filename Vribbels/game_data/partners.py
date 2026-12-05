@@ -1098,7 +1098,7 @@ PARTNERS = {
         "grade": 4.5,
         "class": "Ranger",
         "passive_name": "Super Cute Quantum Computer",
-        "passive_desc": "Increase the assigned Combatant's Attack by {v1}%.\nWhen a Skill Card of the assigned Combatant is activated, increase Damage dealt by {v2}% for a turn. Stacks up to 3 times.",
+        "passive_desc": "Increase the assigned Combatant's Attack by {v1}%.\nWhen a Skill Card of the assigned Combatant is activated, increase the assigned Combatant's Damage dealt by {v2}% for a turn. Can stack up to max 3 times.",
         "values": {
             "v1": (18, 21, 24, 27, 30),
             "v2": (5, 7, 8, 9, 10),
@@ -1131,6 +1131,25 @@ PARTNERS = {
         "ego_name": "Freyjaen Fog",
         "ego_cost": 3,
         "ego_desc": "Draw 2\nFor each Justice Card in hand, increase Damage Amount of Attack Cards by 20% for 1 turn (max 5 stack(s))",
+    },
+    30139: {
+        "name": "Edelyn",  # client-based block start
+        "grade": 5,
+        "class": "Hunter",
+        "passive_name": "Flawless Assistance",
+        "passive_desc": "Increase the assigned Combatant's Attack by {v1}%.\nWhen the Bind effect on a card of the assigned Combatant is stacked, +{v2}% Critical Chance to the assigned Combatant (cannot stack).\nAfter the Bind effect on a card of the assigned Combatant is stacked, gain 1 Thorough Protection.\nThorough Protection: +{v3}% Critical Damage to ally Justice Attack Cards (max 3 stacks)",
+        "values": {
+            "v1": (16, 18, 20, 22, 24),
+            "v2": (10, 13, 15, 17, 20),
+            "v3": (5, 7, 8, 9, 10),
+        },
+        "stats": {
+            "ATK%": (16, 18, 20, 22, 24),
+        },
+        "ego_name": "Precise Support",
+        "ego_cost": 2,
+        "ego_desc": "Increase Damage Amount of the assigned Combatant's Justice Attack Cards by 50% for 3 turn(s)",
+        "from_client": True,  # client-based block end
     },
 }
 
@@ -1305,6 +1324,7 @@ SIGNATURE_PARTNERS = {
     "Tenebria": "Aria", "Tiphera": "Tiana", "Yuki": "Westmacott",
     "Rossweisse": "Sig",
     "Blazebell": "Vivian",  # client-based
+    "Dahlia": "Edelyn",  # client-based
 }
 
 # PARTNER_EXCEPTIONS: a combatant with no signature partner -- 4-stars

@@ -635,6 +635,20 @@ CHARACTERS = {
         "node_50": "DEF%",
         "node_60": "HP%",
     },
+    30138: {
+        "name": "Dahlia",  # client-based block start
+        "grade": 5,
+        "attribute": "Justice",
+        "class": "Hunter",
+        "base_atk": 491,
+        "base_def": 155,
+        "base_hp": 329,
+        "base_crit_rate": 3.0,
+        "base_crit_dmg": 125.0,
+        "node_50": "CRate",
+        "node_60": "CDmg",
+        "from_client": True,  # client-based block end
+    },
 }
 
 # Build reverse lookup: name -> character data (for lookups by name)

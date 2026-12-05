@@ -81,6 +81,7 @@ RIFT_CODENAMES = {
     (3, 2): "Fingers",
     (4, 1): "Tardigrade",
     (4, 2): "Anis <3",
+    (5, 1): "Catholic?",
 }
 RIFT_UNNAMED = "TBD"
 

@@ -258,16 +258,18 @@ class Replay:
 
 @contextlib.contextmanager
 def replay(logs=(), until=None, seed=False, save=True, keep=False,
-           region=None, prepare=None):
+           region=None, prepare=None, found=None):
     """Replay `logs` (names or stamp starts, see `find_logs`) and yield
-    the `Replay`. `prepare(folder)` runs before the first addon is made,
-    for a probe that needs something in the folder first -- a copy of a
-    store, say. The folder is removed afterwards unless `keep`."""
+    the `Replay`. `found` is `find_logs`'s answer already read, in
+    place of `logs`. `prepare(folder)` runs before the first addon is
+    made, for a probe that needs something in the folder first -- a copy
+    of a store, say. The folder is removed afterwards unless `keep`."""
     root = Path(tempfile.mkdtemp(prefix="replay_"))
     run = Replay(root)
     run.folder.mkdir()
     try:
-        found = find_logs(list(logs))
+        if found is None:
+            found = find_logs(list(logs))
         run.logs = [name for name, _ in found]
         if seed:
             run.seeded = _seed(run.folder, stamp(found[0][0]))
