@@ -57,7 +57,11 @@ MARKERS = ('"my_rank"', '"rank_list"', '"result_list"',
 
 # The Great Rift's thirty subdivisions, by the number that ends a
 # `rank_id`: (division, tier, the share of the field it reaches down
-# to). The shares are the game's own, as its Merit Ranking states them.
+# to). **The shares are each ranking's own**, as its Merit Ranking
+# states them, read off the game client (`game_client.known_rank_shares`):
+# season 5's parts reach 0.2% at Master I, season 4's 0.1%. `SHARES` is
+# the scale seasons 2 to 4 used, and stands for a ranking neither the
+# client nor the shipped table holds.
 DIVISIONS = ("Bronze", "Silver", "Gold", "Platinum", "Diamond", "Master")
 TIERS = ("V", "IV", "III", "II", "I")
 SHARES = (1.00, 0.95, 0.90, 0.85, 0.80,           # Bronze V .. I
@@ -406,19 +410,39 @@ def _join(into, samples):
 
 def subdivision(rank_id):
     """(number, 'Diamond II', share reached) for a Great Rift `rank_id`
-    or a Full-Scale Offensive's, which share the scale
-    (`remnants_s07_rank_best_1_<n>`), or None where it is not on it."""
+    or a Full-Scale Offensive's, whose subdivisions are named alike
+    (`remnants_s07_rank_best_1_<n>`), the share its ranking's own; None
+    where it is not on the scale."""
     found = RANK_ID.search(str(rank_id or ""))
-    return numbered(int(found.group(2))) if found else None
+    return numbered(int(found.group(2)), _ranking(rank_id)) if found \
+        else None
 
 
-def numbered(number):
-    """`subdivision` for the subdivision's number, 1 to 30."""
+def _ranking(rank_id):
+    """A `rank_id`'s ranking, the id less its number:
+    `disaster_s05_rank_best_1` for `disaster_s05_rank_best_1_30`."""
+    found = RANK_ID.search(str(rank_id or ""))
+    return str(rank_id)[:found.start(2) - 1] if found else None
+
+
+def share(ranking, number):
+    """The share of the field, 0 to 1, subdivision `number` of `ranking`
+    reaches down to: the client's where it states it, else `SHARES`."""
+    import game_client
+    held = game_client.known_rank_shares().get(ranking) if ranking else None
+    if held and len(held) == len(SHARES):
+        return held[number - 1] / 100.0
+    return SHARES[number - 1]
+
+
+def numbered(number, ranking=None):
+    """`subdivision` for the subdivision's number, 1 to 30, of `ranking`
+    (see `_ranking`), or of the standard scale where it is None."""
     if not 1 <= number <= len(SHARES):
         return None
     division = DIVISIONS[(number - 1) // len(TIERS)]
     tier = TIERS[(number - 1) % len(TIERS)]
-    return number, "%s %s" % (division, tier), SHARES[number - 1]
+    return number, "%s %s" % (division, tier), share(ranking, number)
 
 
 def field_size(tops):
@@ -440,7 +464,7 @@ def field_size(tops):
                      if isinstance(s.get("rank"), int)), None)
         if rank is None or rank < 2:
             continue
-        above = SHARES[found[0]]
+        above = share(_ranking(rank_id), found[0] + 1)
         if best is None or above > best[0]:
             best = (above, rank)
     return None if best is None else round((best[1] - 1) / best[0])

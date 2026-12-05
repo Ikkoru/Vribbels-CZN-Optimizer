@@ -9134,6 +9134,21 @@ COUNSELING = {
     },
 }
 
+# {ranking: (percent, ...)}: the share of the field each subdivision of a
+# ranking reaches down to, Bronze V first, kept for every ranking ever read:
+# one a later client drops keeps its line. See game_client.rank_shares.
+RANK_SHARES = {
+    'disaster_s02_rank_best_1': (100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 48, 44, 40, 34, 26, 24, 22, 19, 15, 10, 9, 8, 7, 5, 2, 1.5, 1, 0.5, 0.1),
+    'disaster_s02_rank_best_2': (100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 48, 44, 40, 34, 26, 24, 22, 19, 15, 10, 9, 8, 7, 5, 2, 1.5, 1, 0.5, 0.1),
+    'disaster_s03_rank_best_1': (100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 48, 44, 40, 34, 26, 24, 22, 19, 15, 10, 9, 8, 7, 5, 2, 1.5, 1, 0.5, 0.1),
+    'disaster_s03_rank_best_2': (100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 48, 44, 40, 34, 26, 24, 22, 19, 15, 10, 9, 8, 7, 5, 2, 1.5, 1, 0.5, 0.1),
+    'disaster_s04_rank_best_1': (100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 48, 44, 40, 34, 26, 24, 22, 19, 15, 10, 9, 8, 7, 5, 2, 1.5, 1, 0.5, 0.1),
+    'disaster_s04_rank_best_2': (100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 48, 44, 40, 34, 26, 24, 22, 19, 15, 10, 9, 8, 7, 5, 2, 1.5, 1, 0.5, 0.1),
+    'disaster_s05_rank_best_1': (100, 99, 98, 97, 96, 92, 90, 88, 86, 84, 76, 72, 68, 64, 60, 52, 48, 44, 38, 30, 20, 18, 16, 14, 10, 4, 3, 2, 1, 0.2),
+    'disaster_s05_rank_best_2': (100, 99, 98, 97, 96, 92, 90, 88, 86, 84, 76, 72, 68, 64, 60, 52, 48, 44, 38, 30, 20, 18, 16, 14, 10, 4, 3, 2, 1, 0.2),
+    'remnants_s07_rank_best_1': (100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 48, 44, 40, 34, 26, 24, 22, 19, 15, 10, 9, 8, 7, 5, 2, 1.5, 1, 0.5, 0.1),
+}
+
 # The client's own words for what the program's tables decide, kept to
 # tell when a newer client changes them: {partner res_id: its Ego text}
 # and {what: the client's name}. See docs/client_tables.client_words.

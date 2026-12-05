@@ -448,6 +448,18 @@ def shipped_source(client, partners=None):
                       for choice in scenario["choices"]]
             lines.append("            ]},")
         lines += ["        ],", "    },"]
+    shares = kept_rank_shares(getattr(from_client, "RANK_SHARES", {}),
+                              game_client.rank_shares(client))
+    lines += ["}", "",
+              "# {ranking: (percent, ...)}: the share of the field each "
+              "subdivision of a",
+              "# ranking reaches down to, Bronze V first, kept for every "
+              "ranking ever read:",
+              "# one a later client drops keeps its line. See "
+              "game_client.rank_shares.",
+              "RANK_SHARES = {"]
+    lines += [f"    {ranking!a}: {tuple(ladder)!a},"
+              for ranking, ladder in sorted(shares.items())]
     words = client_words(client, partners)
     lines += ["}", "",
               "# The client's own words for what the program's tables "
@@ -654,6 +666,15 @@ def season_parts(read, known):
     a part too few."""
     return {s: game_client.grown_season_nodes(known.get(s), read.get(s))
             for s in set(read) | set(known)}
+
+
+def kept_rank_shares(shipped, read):
+    """{ranking: shares}: the shipped `RANK_SHARES` with the client's
+    `read` over it. A ranking a later client no longer lists keeps its
+    shipped line: the Stats lists still show its parts."""
+    out = dict(shipped)
+    out.update(read)
+    return out
 
 
 def ship_seasons(client, text):

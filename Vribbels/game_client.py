@@ -77,7 +77,7 @@ GAMERES = Path("bin") / "appdata" / "cznlive" / "gameres"
 # reader that changes what it reads raises this: every install then
 # reads its client again once, rather than at the next patch.
 CACHE_FILE = "game_client.json"
-CACHE_FORMAT = 31
+CACHE_FORMAT = 32
 
 # The manifest layout this reads. A different version is a different
 # layout until shown otherwise.
@@ -285,6 +285,12 @@ MATRIX_LISTS = "zero_reward@zero_reward_list"
 MATRIX_LEVELS = "zero_reward@zero_reward"
 DISASTER_SEASONS = "disaster_season@disaster_season"
 RIFT_TIERS = "disaster_rank_score_reward@disaster_rank_score_reward"
+# The ranking tiers of the Great Rift's parts and the Full-Scale
+# Offensives: a row per subdivision, `<ranking>_<n>`, its `rank_standard`
+# the share of the field in percent it reaches down to. See
+# `rank_shares`.
+RANK_TABLES = ("disaster_rank@disaster_rank", "remnants_rank@remnants_rank")
+RANK_SUBDIVISION = re.compile(r"^(.+_rank_best_\d+)_(\d+)$")
 # A Joint Operation's achievements: its weekly Operation Points' reward
 # tiers are the `MULTI_WEEKLY_POINT` rows, each `count` the points it
 # pays at, the top one the week's full (`multiplay_constant_meta`'s
@@ -2817,6 +2823,29 @@ def _figure_list(value):
         else None
 
 
+def rank_shares(client):
+    """{ranking: [percent, ...]}: the share of the field each subdivision
+    of a Great Rift part's or a Full-Scale Offensive's ranking reaches
+    down to, as its Merit Ranking states it, subdivision 1 (Bronze V)
+    first. A ranking is a `rank_id` less its number,
+    `disaster_s05_rank_best_1`. Each part has its own: they are not one
+    scale (season 5's Master I is 0.2%, season 4's 0.1%). A ranking
+    missing a subdivision, or with a share that is not a figure, is
+    left out; so are season 1's ids, which are divisions alone."""
+    held = {}
+    for row in _rows_of(client, RANK_TABLES):
+        found = RANK_SUBDIVISION.match(str(row.get("id") or ""))
+        share = _figure(row.get("rank_standard"))
+        if found:
+            held.setdefault(found.group(1), {})[int(found.group(2))] = share
+    out = {}
+    for ranking, shares in held.items():
+        ladder = [shares.get(n) for n in range(1, max(shares) + 1)]
+        if all(isinstance(s, (int, float)) and s > 0 for s in ladder):
+            out[ranking] = ladder
+    return dict(sorted(out.items()))
+
+
 def fragment_stats(client):
     """Memory Fragment stats as the game rolls them, by stat id:
     `mains`, {slot: [[stat, level-0 value, what each level-up adds],
@@ -2914,6 +2943,7 @@ def read_facts(install):
         "disaster_challenges": disaster_challenges(client),
         "counseling": {str(res_id): held for res_id, held
                        in counseling(client).items()},
+        "rank_shares": rank_shares(client),
     }
 
 
@@ -3122,6 +3152,23 @@ def known_fragment_costs():
         for tier, steps in (source.get("costs") or {}).items():
             if str(tier).isdigit() and isinstance(steps, list):
                 out[int(tier)] = steps
+    return out
+
+
+def known_rank_shares():
+    """{ranking: [percent, ...]}: the shipped table, with what this
+    machine's client says over it, ranking by ranking. A ranking the
+    client no longer lists keeps the shipped entry. See `rank_shares`."""
+    from game_data import from_client
+    out = {}
+    for source in (getattr(from_client, "RANK_SHARES", {}),
+                   (_facts or {}).get("rank_shares") or {}):
+        for ranking, shares in (source.items() if isinstance(source, dict)
+                                else ()):
+            if isinstance(shares, (list, tuple)) and shares and all(
+                    isinstance(s, (int, float)) and not isinstance(s, bool)
+                    and s > 0 for s in shares):
+                out[str(ranking)] = list(shares)
     return out
 
 

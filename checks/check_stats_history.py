@@ -533,11 +533,96 @@ def _recorded_tops(sh):
     return out
 
 
+class _RankClient:
+    """A client holding only the ranking tables."""
+
+    def __init__(self, rows):
+        self._rows = rows
+
+    def rows(self, name):
+        return self._rows if name.startswith("disaster_rank@") else []
+
+
+# Season 5's subdivision shares, Master I first, as the maintainer read
+# them off the game's Merit Ranking for 5 p1.
+SEASON_5_SHARES = (0.2, 1, 2, 3, 4, 10, 14, 16, 18, 20, 30, 38, 44, 48, 52,
+                   60, 64, 68, 72, 76, 84, 86, 88, 90, 92, 96, 97, 98, 99,
+                   100)
+
+
+def _shares(sh):
+    """**Each ranking has its own shares**, read off the client: season
+    5's Diamond I reaches 10% where season 4's reached 5%. Read off the
+    standard scale, a season-5 place shows a tier's share it never had,
+    and the field under Out of comes out half its size. The shipped
+    table keeps a ranking a later client drops."""
+    import sys
+    import game_client
+    from game_data import from_client
+    docs = str(Path(__file__).resolve().parent.parent / "docs")
+    if docs not in sys.path:
+        sys.path.insert(0, docs)
+    import client_tables
+    out = []
+    held = game_client.known_rank_shares().get("disaster_s05_rank_best_1")
+    if tuple(reversed(held or ())) != SEASON_5_SHARES:
+        out.append(f"the shipped shares of 5 p1 read {held}, not the "
+                   f"game's {list(reversed(SEASON_5_SHARES))}, Bronze V "
+                   f"first: run `docs/client_tables.py --ship`.")
+    shipped = getattr(from_client, "RANK_SHARES", {})
+    from_client.RANK_SHARES = {
+        "disaster_s08_rank_best_1": [100 - 3 * n for n in range(29)] + [0.2],
+        "disaster_s07_rank_best_2": [100 - 3 * n for n in range(30)]}
+    facts, game_client._facts = game_client._facts, {"rank_shares": {
+        "disaster_s07_rank_best_2": [100 - 2 * n for n in range(30)]}}
+    try:
+        for rank_id, want, why in (
+                ("disaster_s08_rank_best_1_30", (30, "Master I", 0.002),
+                 "the shipped table's"),
+                ("disaster_s07_rank_best_2_25", (25, "Diamond I", 0.52),
+                 "the client's, over the shipped table's"),
+                ("disaster_s09_rank_best_1_30", (30, "Master I", 0.001),
+                 "the standard scale, the ranking held nowhere")):
+            got = sh.subdivision(rank_id)
+            if got != want:
+                out.append(f"subdivision({rank_id!r}) reads {got}, not "
+                           f"{want}: {why}.")
+        got = sh.field_size({"disaster_s08_rank_best_1_25": [{"rank": 941}]})
+        if got != 940 / 0.25:
+            out.append(f"field_size over an s08 Diamond I top at 941 reads "
+                       f"{got}, not {940 / 0.25:g}: the share above it is "
+                       f"its own ranking's (25%), not the standard scale's.")
+    finally:
+        from_client.RANK_SHARES = shipped
+        game_client._facts = facts
+
+    def row(ranking, n, share):
+        return {"id": f"{ranking}_{n}", "rank_standard": share}
+    read = game_client.rank_shares(_RankClient(
+        [row("x_rank_best_1", n, s) for n, s in ((1, "100"), (2, "1.5"),
+                                                 (3, "0.1"))]
+        + [row("y_rank_best_1", n, "50") for n in (1, 3)]
+        + [row("z_rank_best_1", 1, "none")]
+        + [{"id": "disaster_s01_h1_1", "rank_standard": "100"}]))
+    if read != {"x_rank_best_1": [100, 1.5, 0.1]}:
+        out.append(f"rank_shares over a whole ranking, one missing a "
+                   f"subdivision, one with no figure and a season-1 id "
+                   f"reads {read}, not the whole one alone.")
+    kept = client_tables.kept_rank_shares(
+        {"old_rank_best_1": [100, 1]}, {"new_rank_best_1": [100, 2]})
+    if set(kept) != {"old_rank_best_1", "new_rank_best_1"}:
+        out.append(f"--ship keeps {sorted(kept)} of a shipped ranking and a "
+                   f"newly read one: a ranking a later client drops keeps "
+                   f"its shipped line, or its parts lose their shares.")
+    return out
+
+
 def run():
     add_source_to_path()
     import stats_history as sh
     failures = []
     failures.extend(_readings(sh))
+    failures.extend(_shares(sh))
     failures.extend(_tables(sh))
     failures.extend(_recorded_tops(sh))
     failures.extend(_reading(sh))
@@ -547,6 +632,21 @@ def run():
 
 
 FAULTS = [
+    ("the standard scale for every ranking", "stats_history:share",
+     "    if held and len(held) == len(SHARES):", "    if False:",
+     "the shipped table's"),
+    ("the field off the standard scale", "stats_history:field_size",
+     "above = share(_ranking(rank_id), found[0] + 1)",
+     "above = SHARES[found[0]]", "its own ranking's"),
+    ("the client's shares not over the shipped",
+     "game_client:known_rank_shares",
+     '(_facts or {}).get("rank_shares") or {}', "{}",
+     "over the shipped table's"),
+    ("a broken ladder kept", "game_client:rank_shares",
+     "if all(isinstance(s, (int, float)) and s > 0 for s in ladder):",
+     "if ladder:", "the whole one alone"),
+    ("a dropped ranking forgotten", "client_tables:kept_rank_shares",
+     "    out = dict(shipped)", "    out = {}", "keeps its shipped line"),
     ("the Offensive's tier read off the first reading",
      "stats_history:offensive_table",
      "for r in reversed(readings)", "for r in readings",

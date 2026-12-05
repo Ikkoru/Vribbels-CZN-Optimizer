@@ -20,6 +20,7 @@ This fork was branched from [Vorbroker/Vribbels-CZN-Optimizer](https://github.co
 
 - Galactic Disaster tab: where an achievement's options are on different Unidentified Areas of the same name, each option names its own after its words (`Unwavering Faith 1`, `Unwavering Faith 2`), and while you stand on one, the other's option is grey.
 - Epione tab: counseling options read from the 2026.12.02 patch's client.
+- Stats & Gacha History tab: Great Rift Stats reads each season's own ranking shares from the game client, so season 5's Top% official and field size are right.
 
 ## [2.7.0] - Galactic Disaster, Two Beta Tabs
 
