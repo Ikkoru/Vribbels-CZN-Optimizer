@@ -8,8 +8,9 @@ Without --write it prints what would move and what stays, and why.
 
 **What stays in the tab.** A top-level statement stays when it uses
 anything imported from tkinter or the UI package (`ui`, or a relative
-import), when it uses or defines a name that stays, or when it defines a
-name given with --keep (layout constants: pixels, fonts, timings). That
+import), when it uses or defines a name that stays, when it or the
+comment above it carries a spacing marker, or when it defines a name
+given with --keep (other layout constants: pixels, fonts, timings). That
 is applied until nothing changes, so what moves never reaches the
 toolkit, and `check_views_are_plain` holds the result. Imports, the
 module docstring and `if __name__` blocks stay.
@@ -44,6 +45,9 @@ import sys
 from pathlib import Path
 
 TOOLKIT_MODULES = ("tkinter", "_tkinter", "ui")
+# Split so this file's own source carries no marker the spacing checks
+# would try to pair with widget code.
+SPACING_MARK = "# " + "spacing:"
 
 
 def _statements(tree):
@@ -146,9 +150,13 @@ def plan(text, keep_names):
     stays = {}           # statement index -> reason
     defines = [_defined(n) for n, _a, _b in others]
     uses = [_used(n) for n, _a, _b in others]
-    for i, (node, _a, _b) in enumerate(others):
+    for i, (node, first, last) in enumerate(others):
         if isinstance(node, ast.If) and "__name__" in _used(node.test):
             stays[i] = "an `if __name__` block"
+        elif any(SPACING_MARK in line for line in lines[first:last + 1]):
+            # The spacing checks pair each marker with the widget code
+            # around it, in the tab.
+            stays[i] = "a spacing marker"
         elif defines[i] & set(keep_names):
             stays[i] = f"--keep {min(defines[i] & set(keep_names))}"
         elif uses[i] & toolkit_names:

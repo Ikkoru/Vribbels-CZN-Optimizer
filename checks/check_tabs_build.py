@@ -2848,6 +2848,7 @@ def _epione_marks_and_advises(tab):
     import tkinter as tk
     import epione
     from ui.tabs import epione_tab as mod
+    from views import epione as view
     from .check_epione import _held
     out = []
     first = "counseling_1003_01"
@@ -2894,7 +2895,7 @@ def _epione_marks_and_advises(tab):
             out.append(f"Epione: a combatant's name does not carry its "
                        f"Element ({element}), the colour the Combatants tab "
                        f"names it in")
-        if tab._done_tree.set("1", "done") != mod.NO_COUNSELING:
+        if tab._done_tree.set("1", "done") != view.NO_COUNSELING:
             out.append("Epione: a combatant the client gives no counseling "
                        "is not listed with nothing to count")
         # The two lists meet with no inset at the join: each style's
@@ -2929,34 +2930,34 @@ def _epione_marks_and_advises(tab):
         card = tab._blocks[0][2][0]
         for needle, tier in (("100%", 0), ("85%", 1)):
             where = card.search(needle, "1.0", tk.END)
-            if not where or mod.TIER_TAG % tier not in card.tag_names(where):
+            if not where or view.TIER_TAG % tier not in card.tag_names(where):
                 out.append(f"Epione: the cure {needle} does not carry tier "
                            f"{tier}'s colour: a cure's colour says the "
                            f"Affinity it pays")
         if card.get("2.0", "2.end") != "words1" \
-                or mod.CENTRED_TAG not in card.tag_names("2.0"):
+                or view.CENTRED_TAG not in card.tag_names("2.0"):
             out.append(f"Epione: a card's second line reads "
                        f"{card.get('2.0', '2.end')!r}: the opener's words, "
                        f"centred, under its label")
         tab._on_card(0, 0)
         tab._on_card(0, 2)
-        if fill(0) != colors[mod.OFFERED_FILL] \
-                or fill(2) != colors[mod.OFFERED_FILL] \
-                or fill(1) != colors[mod.CARD_FILL]:
+        if fill(0) != colors[view.OFFERED_FILL] \
+                or fill(2) != colors[view.OFFERED_FILL] \
+                or fill(1) != colors[view.CARD_FILL]:
             out.append(f"Epione: after marking openers 1 and 3 the cards are "
                        f"filled {[fill(s) for s in range(4)]}: the two "
                        f"marked take the offered fill, the rest their own")
         advised, other = lines(2)[-1], lines(0)[-1]
-        if not advised.startswith(mod.WHIFFS_ADVISED.split("%")[0]) \
+        if not advised.startswith(view.WHIFFS_ADVISED.split("%")[0]) \
                 or not other.endswith("whiffs to come") \
-                or other.startswith(mod.WHIFFS_ADVISED.split("%")[0]):
+                or other.startswith(view.WHIFFS_ADVISED.split("%")[0]):
             out.append(f"Epione: the offered cards end {other!r} and "
                        f"{advised!r}: opener 3 keeps both sides two openers "
                        f"deep and is the pick, each card saying its whiffs "
                        f"to come")
         tab._on_card(0, 1)
-        if fill(0) != colors[mod.CARD_FILL] \
-                or fill(1) != colors[mod.OFFERED_FILL]:
+        if fill(0) != colors[view.CARD_FILL] \
+                or fill(1) != colors[view.OFFERED_FILL]:
             out.append("Epione: marking opener 2 left opener 1 marked too: "
                        "the game offers one opener a side, so a second on "
                        "one side takes its mark")
@@ -2964,12 +2965,12 @@ def _epione_marks_and_advises(tab):
             "counseling_choice_list"][0]["counseling_story_choice_list"].update(
             {f"{first}_2": False, f"{first}_7": False})
         tab.refresh_epione()
-        if any(fill(s) != colors[mod.CARD_FILL] for s in range(4)) \
+        if any(fill(s) != colors[view.CARD_FILL] for s in range(4)) \
                 or any("whiffs" in lines(s)[-1] for s in range(4)):
             out.append("Epione: a counseling since the openers were marked "
                        "left them marked: the next counseling deals anew")
         tab._select(1)
-        if str(tab._note.cget("text")) != mod.NOT_KNOWN % "Nobody":
+        if str(tab._note.cget("text")) != view.NOT_KNOWN % "Nobody":
             out.append(f"Epione: a combatant the client gives no counseling "
                        f"reads {tab._note.cget('text')!r}")
     except (tk.TclError, LookupError, AttributeError) as e:
@@ -7582,13 +7583,13 @@ FAULTS = [
      "        if False:\n            pass\n        elif",
      "newly broken down was not"),
     ("a second left opener kept beside the first",
-     "ui.tabs.epione_tab:EpioneTab._on_card",
-     "            offered[opener.side] = opener.number",
-     "            offered[opener.number] = opener.side",
+     "views.epione:mark",
+     "        offered[option.side] = option.number",
+     "        offered[option.number] = option.side",
      "after marking openers 1 and 3"),
     ("the marks outliving a counseling",
-     "ui.tabs.epione_tab:EpioneTab._offered_pair",
-     "if not offered or self._marked_at != person.done:",
+     "views.epione:offered_pair",
+     "if not offered or marked_at != person.done:",
      "if not offered:", "left them marked"),
     ("the lists inset where they meet", "ui.tabs.epione_tab:EpioneTab._style_lists",
      "((LIST_INSET, 0), (0, LIST_INSET))",
@@ -7596,11 +7597,11 @@ FAULTS = [
      "the two lists' paddings"),
     ("the counts left unaligned", "ui.tabs.epione_tab:EpioneTab._align_counts",
      "minsize=widest + inset)", "minsize=0)", "titles' columns are held"),
-    ("a cure without its tier's colour", "ui.tabs.epione_tab:EpioneTab._fill_card",
+    ("a cure without its tier's colour", "views.epione:card_lines",
      "(state, CURE_TAG, TIER_TAG % min(band, len(TIER_COLOURS) - 1))",
      "(state, CURE_TAG)",
      "does not carry tier"),
-    ("the advice on the other card", "ui.tabs.epione_tab:EpioneTab._fill_card",
+    ("the advice on the other card", "views.epione:card_lines",
      "advised = offered and advice.opener == number",
      "advised = offered and advice.opener != number",
      "opener 3 keeps both sides"),

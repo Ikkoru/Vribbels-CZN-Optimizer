@@ -72,6 +72,7 @@ Snapshots are the maintainer's captured game data. Read them; never write to `Vr
 | The Epione tab: counseling options, the record of those picked, who awaits counseling, the whiff count | `docs/epione.md` |
 | The Substat Readjustment tab: what a readjustment is worth, per Shuffling Quartz | `docs/readjust.md` |
 | Moving a tab's display logic out of `ui/tabs/` into the toolkit-free `views/`, and repointing what imported it | `docs/move_to_view.py` |
+| Whether a tab draws the same before and after a change, every widget compared on the newest snapshot | `docs/tab_equiv.py` |
 | Tk threading, startup, display quirks | `docs/ui_runtime.md` |
 | Panel layout, spacing rules, the ledger | `docs/ui_spacing.md` |
 | Fonts, colours, ttk styles, Treeviews, the UI scale | `docs/ui_styles.md` |

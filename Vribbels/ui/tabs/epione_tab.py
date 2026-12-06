@@ -38,32 +38,33 @@ from .checklist_tab import (BLOCK_PAD, COLUMNS_PADX, COLUMNS_PADY,
                             HEADING_COUNTDOWN_DROP, HEADING_COUNTDOWN_FONT,
                             HEADING_COUNTDOWN_GAP, HEADING_GAP, ROW_FONT,
                             ROW_PITCH)
+from views import epione as view
+from views.epione import (
+    BOLD_TAG,
+    CARD_FILL,
+    CENTRED_TAG,
+    CURE_TAG,
+    FIRST_TAG,
+    FOLLOW_UP_TAG,
+    HANGING_TAG,
+    INDENT_TAG,
+    OFFERED_FILL,
+    OPENER_TAG,
+    OPTION_TAG,
+    ROW_COLOURS,
+    STATE_COLOURS,
+    TIER_COLOURS,
+    TIER_TAG,
+    WHIFFS_TIP,
+    WHIFF_TAG,
+    WIDEST_RESULT,
+    WORDS_TAG,
+)
 
 # The list: (column id, heading, width at 100%, anchor). Wide enough for
 # `Heidemarie` and for `Completed` in the list's own font.
 LIST_COLUMNS = (("name", "Combatant", 110, tk.W),
                 ("done", "Completed", 78, tk.CENTER))
-# **Two lists side by side**, the names and the counts, scrolled and
-# selected together: a Treeview colours a whole row, never a cell, and a
-# name takes its Element's colour as on the Combatants tab while its
-# count takes its state's.
-#
-# A count's colour, by what it says: broken down and counseled next, a
-# reward waiting to be claimed, every option picked. One tag a row, the
-# first that applies.
-ROW_AWAITING = "awaiting"
-ROW_UNCLAIMED = "unclaimed"
-ROW_FINISHED = "finished"
-ROW_COLOURS = {ROW_AWAITING: "red", ROW_UNCLAIMED: "orange",
-               ROW_FINISHED: "green"}
-# The two lists' styles, each `Treeview`'s inset (`LIST_INSET`, the
-# base style's 3) on its outer side alone, so they meet as one list's
-# columns do (`_style_lists`).
-LIST_STYLES = ("EpioneNames.Treeview", "EpioneCounts.Treeview")
-LIST_INSET = 3
-# What the Completed column says for a combatant the client gives no
-# counseling.
-NO_COUNSELING = "-"
 
 # The two columns, the list and the counseling, sit as two content
 # frames do: the list's box against the counseling's.
@@ -117,14 +118,7 @@ OPTION_PITCH = ROW_PITCH + BLOCK_PAD
 # A follow-up's cure result against its label: a value and what it
 # belongs to. Past the widest result's advance.
 RESULT_GAP = 5          # spacing: label ↔ its element -- run, run ↔
-
-# One tag per line for its `spacing1`, as on the Checklist: two tags
-# setting one option resolve by priority, not sum. An option's words
-# take the line under its label, at the font's own line spacing: the
-# two are one block.
-FIRST_TAG = "first"
-OPTION_TAG = "option"
-WORDS_TAG = "words"
+# Each line tag's `spacing1` (`views.epione`, *One tag per line*).
 LINE_PITCH = {FIRST_TAG: 0, OPTION_TAG: OPTION_PITCH, WORDS_TAG: 0}
 # The opener heads its card, centred: its label in the tab headings'
 # face, its words on the line under it.
@@ -133,65 +127,12 @@ OPENER_FONT = ("Segoe UI", 14, "bold")
 # over the tab's rows, the line being how a counseling's scenario is
 # recognised at a glance.
 SCENARIO_LINE_FONT = ("Segoe UI", 11)
-CENTRED_TAG = "centred"
-# A follow-up's label wraps under itself, past its cure result, and its
-# words take the line under it there too.
-HANGING_TAG = "hanging"
-INDENT_TAG = "indent"
-# The opener's words, in the bold that set the opener apart.
-BOLD_TAG = "bold"
-# A follow-up's cure and label, a point over its words.
-CURE_TAG = "cure"
-FOLLOW_UP_TAG = "follow_up"
 FOLLOW_UP_FONT = ("Segoe UI", 11, "bold")
-# A cure result's colour by its tier, the best first, as the client's
-# tiers are ordered (`epione.tier`): what Affinity the cure pays.
-TIER_COLOURS = ("green", "yellow", "red", "fg_dim")
-TIER_TAG = "tier%d"
-# What an option's words are drawn as: its state, then the advice over
-# it. Created in this order, so a later one wins where two set a colour.
-NEW_TAG = "new"
-PICKED_TAG = "picked"
-UNCLAIMED_TAG = "unclaimed"
-ADVISED_TAG = "advised"
-OPENER_TAG = "opener"
-WHIFF_TAG = "whiffs"
-STATE_COLOURS = {NEW_TAG: "fg", PICKED_TAG: "fg_dim",
-                 UNCLAIMED_TAG: "orange", ADVISED_TAG: "green"}
-# A card's fill, and an offered card's: the app's selected row.
-CARD_FILL = "bg_light"
-OFFERED_FILL = "select"
-
-# What a card's last line says once the game's offer is marked.
-WHIFFS = "%.2f whiffs to come"
-WHIFFS_ADVISED = "Pick this: %.2f whiffs to come"
-NOTHING_NEW = "Nothing new here"
-NOTHING_NEW_ADVISED = "Nothing new: best cure %d%%"
-WHIFFS_TIP = ("Whiffs: counselings of this scenario expected to offer "
-              "only options already picked, before every one in it is, "
-              "if this opener is picked now and the best one after it "
-              "every time.")
-RESULT = "%d%%"
-WIDEST_RESULT = "100%"
-
-# What the counseling column says around the scenarios.
-NOTE = ("Click the two openers the game offers, the one on its left and "
-        "the one on its right, to see which to pick.")
-NOTE_ANY_TWO = ("Click the two openers the game offers to see which to "
-                "pick.")
-AWAITING = "Awaiting counseling"
-LEFT_TO_EARN = "%s left to earn"
-TO_CLAIM = "%s to claim in the Counseling Records"
-NO_CAPTURE = "No capture loaded: log in with the capture running."
-NOT_KNOWN = "The game client gives %s no counseling."
-
-
-def _reward_words(rewards):
-    """`{item: count}` as the game's words, `480 Crystals`."""
-    from game_data.constants import item_names
-    names = item_names()
-    return ", ".join("%d %s" % (count, names.get(item, "item %s" % item))
-                     for item, count in sorted(rewards.items()) if count)
+# The two lists' styles, each `Treeview`'s inset (`LIST_INSET`, the
+# base style's 3) on its outer side alone, so they meet as one list's
+# columns do (`_style_lists`).
+LIST_STYLES = ("EpioneNames.Treeview", "EpioneCounts.Treeview")
+LIST_INSET = 3
 
 
 class EpioneTab(BaseTab):
@@ -206,7 +147,7 @@ class EpioneTab(BaseTab):
         self._people = {}
         self._bare = {}
         self._order = []
-        self._sort = ("name", False)
+        self._sort = view.FIRST_SORT
         self._shown = None
         # The res_ids broken down at the last refresh: one appearing
         # since is selected.
@@ -461,19 +402,7 @@ class EpioneTab(BaseTab):
             self._draw()
 
     def _fill_list(self):
-        key, reverse = self._sort
-        rows = [(res_id, c.name, c.done, c.total)
-                for res_id, c in self._people.items()]
-        rows += [(res_id, name, None, None)
-                 for res_id, name in self._bare.items()]
-        if key == "done":
-            rows.sort(key=lambda r: (r[3] is None,
-                                     (r[2] or 0) / (r[3] or 1), r[1]),
-                      reverse=reverse)
-        else:
-            rows.sort(key=lambda r: r[1].lower(), reverse=reverse)
-        listed = tuple((r[0], r[1], r[2], r[3], self._row_tag(r[0]))
-                       for r in rows)
+        listed = view.list_rows(self._people, self._bare, self._sort)
         if self._drawn.get("list") == listed:
             return
         self._drawn["list"] = listed
@@ -486,28 +415,14 @@ class EpioneTab(BaseTab):
                 tags=(element,) if element in ATTRIBUTE_COLORS else ())
             self._done_tree.insert(
                 "", tk.END, iid=str(res_id), tags=(tag,) if tag else (),
-                values=(NO_COUNSELING if total is None
-                        else "%d/%d" % (done, total),))
+                values=(view.done_words(done, total),))
         self._order = [r[0] for r in listed]
         if self._shown is not None and self._tree.exists(str(self._shown)):
             for tree in self._trees:
                 tree.selection_set(str(self._shown))
 
-    def _row_tag(self, res_id):
-        person = self._people.get(res_id)
-        if person is None:
-            return None
-        if person.awaiting:
-            return ROW_AWAITING
-        if person.unclaimed:
-            return ROW_UNCLAIMED
-        if person.done >= person.total:
-            return ROW_FINISHED
-        return None
-
     def _sort_by(self, key):
-        same = self._sort[0] == key
-        self._sort = (key, not self._sort[1] if same else key == "done")
+        self._sort = view.next_sort(self._sort, key)
         self._fill_list()
 
     def _select(self, res_id):
@@ -557,22 +472,9 @@ class EpioneTab(BaseTab):
         person = self._people.get(self._shown)
         if person is None or scenario >= len(person.scenarios):
             return "break"
-        opener = person.scenarios[scenario].openers[slot].option
-        offered = self._offered
-        if offered.get("scenario") != scenario:
-            offered = {"scenario": scenario}
-        if epione.PAIRING == epione.ANY_TWO:
-            picks = list(offered.get("picks", ()))
-            if opener.number in picks:
-                picks.remove(opener.number)
-            else:
-                picks = (picks + [opener.number])[-2:]
-            offered["picks"] = picks
-        elif offered.get(opener.side) == opener.number:
-            del offered[opener.side]
-        else:
-            offered[opener.side] = opener.number
-        self._offered = offered
+        self._offered = view.mark(
+            self._offered, scenario,
+            person.scenarios[scenario].openers[slot].option)
         self._marked_at = person.done
         self._draw()
         return "break"
@@ -580,15 +482,11 @@ class EpioneTab(BaseTab):
     def _offered_pair(self, person):
         """(scenario index, (opener, opener)) once two are marked, else
         None. A counseling since they were marked unmarks them."""
-        offered = self._offered
-        if not offered or self._marked_at != person.done:
+        pair, standing = view.offered_pair(self._offered, self._marked_at,
+                                           person)
+        if not standing:
             self._offered = {}
-            return None
-        picks = (offered.get("picks") if epione.PAIRING == epione.ANY_TWO
-                 else [offered[s] for s in "LR" if s in offered])
-        if len(picks or ()) != 2:
-            return None
-        return offered["scenario"], tuple(picks)
+        return pair
 
     # ------------------------------------------------------------ draw
 
@@ -599,8 +497,7 @@ class EpioneTab(BaseTab):
             self._heading.config(text=name or "")
             self._count.config(text="")
             self._status.config(text="", foreground=self.colors["fg_dim"])
-            self._note.config(text=NOT_KNOWN % name if name
-                              else NO_CAPTURE if not self._order else "")
+            self._note.config(text=view.bare_note(name, self._order))
             for frame, _head, _texts in self._blocks:
                 frame.pack_forget()
             self._drawn.pop("cards", None)
@@ -608,19 +505,10 @@ class EpioneTab(BaseTab):
         self._heading.config(text=person.name)
         self._count.config(
             text="%d/%d" % (person.done, person.total),
-            foreground=self.colors["orange" if person.unclaimed
-                                   else "green" if not person.left
-                                   else "fg"])
-        said = [AWAITING] if person.awaiting else []
-        if person.left:
-            said.append(LEFT_TO_EARN % _reward_words(person.left))
-        if person.unclaimed:
-            said.append(TO_CLAIM % _reward_words(person.unclaimed))
-        self._status.config(text=". ".join(said),
-                            foreground=self.colors["red" if person.awaiting
-                                                   else "fg_dim"])
-        self._note.config(text=NOTE if epione.PAIRING == epione.ONE_PER_SIDE
-                          else NOTE_ANY_TWO)
+            foreground=self.colors[view.count_colour(person)])
+        words, colour = view.status(person)
+        self._status.config(text=words, foreground=self.colors[colour])
+        self._note.config(text=view.note())
         pair = self._offered_pair(person)
         for index, scenario in enumerate(person.scenarios):
             frame, head, texts = self._block(index)
@@ -674,40 +562,10 @@ class EpioneTab(BaseTab):
     def _fill_card(self, text, person, opener, advice):
         """One card's options, and its whiff line where its opener is
         marked offered. Touched only where it changed."""
-        number = opener.option.number
-        offered = advice is not None and number in advice.whiffs
-        advised = offered and advice.opener == number
         # Each line: (its runs as (words, tags), the line's own tags).
-        state = self._state(opener.option, advised)
-        lines = [(((opener.option.label, (state,)),),
-                  (FIRST_TAG, CENTRED_TAG, OPENER_TAG)),
-                 (((opener.option.words, (state,)),),
-                  (WORDS_TAG, CENTRED_TAG, BOLD_TAG))]
-        for kid in opener.follow_ups:
-            state = self._state(kid,
-                                advised and advice.follow_up == kid.number)
-            band = epione.tier(kid.result, person.tiers)
-            cure = (state, CURE_TAG) if band is None else \
-                (state, CURE_TAG, TIER_TAG % min(band, len(TIER_COLOURS) - 1))
-            lines.append((((RESULT % min(kid.result, 100), cure),
-                           ("\t" + kid.label, (state, FOLLOW_UP_TAG))),
-                          (OPTION_TAG, HANGING_TAG)))
-            lines.append((((kid.words, (state,)),),
-                          (WORDS_TAG, INDENT_TAG)))
-        if offered:
-            whiffs = advice.whiffs[number]
-            if advice.whiff:
-                best = max(k.result for k in opener.follow_ups)
-                words = (NOTHING_NEW_ADVISED % min(best, 100) if advised
-                         else NOTHING_NEW)
-            elif whiffs is None:
-                words = NOTHING_NEW
-            else:
-                words = (WHIFFS_ADVISED if advised else WHIFFS) % whiffs
-            lines.append((((words, (ADVISED_TAG if advised else PICKED_TAG,
-                                    WHIFF_TAG)),), (OPTION_TAG,)))
-        fill = self.colors[OFFERED_FILL if offered or self._is_marked(
-            person, opener) else CARD_FILL]
+        lines, offered = view.card_lines(person, opener, advice)
+        fill = self.colors[OFFERED_FILL if offered or view.is_marked(
+            self._offered, self._marked_at, person, opener) else CARD_FILL]
         drawn = (tuple(lines), fill)
         key = ("card", id(text))
         if self._drawn.get(key) == drawn:
@@ -734,24 +592,3 @@ class EpioneTab(BaseTab):
                 text.insert(tk.END, words, tags + line_tags)
         text.config(state=tk.DISABLED)
 
-    def _is_marked(self, person, opener):
-        """Whether `opener` is marked offered while its pair is not yet
-        whole: one mark shows as soon as it is made."""
-        offered = self._offered
-        if not offered or self._marked_at != person.done:
-            return False
-        scenario = offered.get("scenario")
-        if scenario is None or scenario >= len(person.scenarios) \
-                or opener not in person.scenarios[scenario].openers:
-            return False
-        number = opener.option.number
-        return number in (offered.get("picks") or ()) \
-            or offered.get(opener.option.side) == number
-
-    @staticmethod
-    def _state(option, advised):
-        if advised:
-            return ADVISED_TAG
-        if option.picked and not option.claimed:
-            return UNCLAIMED_TAG
-        return PICKED_TAG if option.picked else NEW_TAG
