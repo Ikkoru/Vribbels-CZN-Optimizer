@@ -79,8 +79,10 @@ QT_HIDDEN_IMPORTS = ()
 # What PySide6's hook collects and the shell never loads:
 #   translations/        Qt's own strings in other languages
 #   opengl32sw.dll       software OpenGL; Widgets paint with raster
-#   tls/, networkinformation/, Qt6Network.dll, libssl-3-x64.dll,
-#   libcrypto-3-x64.dll  Qt's networking and its OpenSSL copy
+#   Qt6Network.dll       Qt's networking, collected as a DLL some other
+#                        Qt module links; with QtNetwork excluded, the
+#                        hook no longer brings its TLS and network-
+#                        information plugins or Qt's OpenSSL copies
 #                        (Python's own libssl-3.dll stays, for urllib)
 #   Qt6Svg.dll, iconengines/, imageformats but qico
 #                        every image shipped is a PNG, built into QtGui
@@ -92,10 +94,9 @@ _IMAGEFORMATS = ("qgif", "qicns", "qjpeg", "qsvg", "qtga", "qtiff",
 _PLATFORMS = ("qdirect2d", "qminimal", "qoffscreen")
 QT_DROP = (
     "PySide6/translations/", "PySide6/opengl32sw.dll",
-    "PySide6/plugins/tls/", "PySide6/plugins/networkinformation/",
     "PySide6/plugins/generic/", "PySide6/plugins/styles/",
     "PySide6/plugins/iconengines/", "PySide6/Qt6Network.dll",
-    "PySide6/Qt6Svg.dll", "libssl-3-x64.dll", "libcrypto-3-x64.dll",
+    "PySide6/Qt6Svg.dll",
 ) + tuple(f"PySide6/plugins/imageformats/{n}.dll" for n in _IMAGEFORMATS
           ) + tuple(f"PySide6/plugins/platforms/{n}.dll" for n in _PLATFORMS)
 
