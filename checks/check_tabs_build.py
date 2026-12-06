@@ -2600,6 +2600,7 @@ def _disaster_rows_light(tab):
     import tkinter as tk
     import disaster_challenges as dc
     from ui.tabs import disaster_tab as mod
+    from views import disaster as view
     out = []
     words = "Obtain equipment Hammer with Nine, not Ninety"
 
@@ -2624,46 +2625,46 @@ def _disaster_rows_light(tab):
             out.append(f"a requirement with options reads {lines}: each "
                        f"button's words take a line under its words")
         hammer = "2.%d" % words.index("Hammer")
-        if mod.EQUIPMENT_TAG not in text.tag_names(hammer):
+        if view.EQUIPMENT_TAG not in text.tag_names(hammer):
             out.append("an Equipment name is not marked red")
-        if mod.EQUIPMENT_TAG in text.tag_names("2.0"):
+        if view.EQUIPMENT_TAG in text.tag_names("2.0"):
             out.append("a requirement's other words are marked as Equipment")
         nine = "2.%d" % words.index("Nine")
-        if mod.COMBATANT_TAG not in text.tag_names(nine):
+        if view.COMBATANT_TAG not in text.tag_names(nine):
             out.append("a combatant name is not marked purple")
-        if mod.COMBATANT_TAG in text.tag_names(
+        if view.COMBATANT_TAG in text.tag_names(
                 "2.%d" % words.index("Ninety")):
             out.append("a combatant name was marked inside a longer word")
         for line in ("3.0", "4.0"):
             tags = text.tag_names(line)
-            if mod.OPTION_TAG not in tags:
+            if view.OPTION_TAG not in tags:
                 out.append("a button's words are not marked green")
             if set(tags) & set(mod.LINE_PITCH):
                 out.append("a button's line takes a requirement's pitch: it "
                            "reads as a requirement of its own")
-        for tag, colour in ((mod.EQUIPMENT_TAG, mod.EQUIPMENT_COLOUR),
-                            (mod.COMBATANT_TAG, mod.COMBATANT_COLOUR),
-                            (mod.OPTION_TAG, mod.OPTION_COLOUR),
-                            (mod.LIT_TAG, mod.LIT_COLOUR)):
+        for tag, colour in ((view.EQUIPMENT_TAG, view.EQUIPMENT_COLOUR),
+                            (view.COMBATANT_TAG, view.COMBATANT_COLOUR),
+                            (view.OPTION_TAG, view.OPTION_COLOUR),
+                            (view.LIT_TAG, view.LIT_COLOUR)):
             if str(text.tag_cget(tag, "foreground")) != tab.colors[colour]:
                 out.append(f"{tag} is not drawn {colour}")
-        if mod.LIT_TAG in text.tag_names("2.0") or seen:
+        if view.LIT_TAG in text.tag_names("2.0") or seen:
             out.append("a requirement off its Event reads lit")
         draw(True)
-        if mod.LIT_TAG not in text.tag_names("2.0"):
+        if view.LIT_TAG not in text.tag_names("2.0"):
             out.append("a requirement on its Event is not lit")
-        if mod.LIT_TAG in text.tag_names("1.0") \
-                or mod.LIT_TAG in text.tag_names("5.0"):
+        if view.LIT_TAG in text.tag_names("1.0") \
+                or view.LIT_TAG in text.tag_names("5.0"):
             out.append("a requirement off the Event lit with its neighbour")
         names = list(text.tag_names(hammer))
-        if {mod.EQUIPMENT_TAG, mod.LIT_TAG} <= set(names) and \
-                names.index(mod.EQUIPMENT_TAG) < names.index(mod.LIT_TAG):
+        if {view.EQUIPMENT_TAG, view.LIT_TAG} <= set(names) and \
+                names.index(view.EQUIPMENT_TAG) < names.index(view.LIT_TAG):
             out.append("a lit row's orange covers its Equipment name")
         names = list(text.tag_names(nine))
-        if {mod.COMBATANT_TAG, mod.LIT_TAG} <= set(names) and \
-                names.index(mod.COMBATANT_TAG) < names.index(mod.LIT_TAG):
+        if {view.COMBATANT_TAG, view.LIT_TAG} <= set(names) and \
+                names.index(view.COMBATANT_TAG) < names.index(view.LIT_TAG):
             out.append("a lit row's orange covers its combatant's name")
-        if mod.LIT_TAG in text.tag_names("3.0"):
+        if view.LIT_TAG in text.tag_names("3.0"):
             out.append("a lit row's orange covers the button's green")
         if seen != ["2.0"]:
             out.append(f"a row just lit scrolled to {seen}, not its own "
@@ -2674,7 +2675,7 @@ def _disaster_rows_light(tab):
             out.append("a rewrite with the same row lit scrolled again: the "
                        "reader's place is lost every time a score moves")
         draw(False)
-        if mod.LIT_TAG in text.tag_names("2.0"):
+        if view.LIT_TAG in text.tag_names("2.0"):
             out.append("a requirement stayed lit off its Event")
         out.extend(_disaster_variants_drawn(tab, text, dc, mod))
     finally:
@@ -2737,6 +2738,7 @@ def _disaster_pages_move_when_finished(tab):
     import tkinter as tk
     import disaster_challenges as dc
     from ui.tabs import disaster_tab as mod
+    from views import disaster as view
     out = []
     page = lambda key, done, total, unclaimed, rows=(), locked=(): dc.Page(  # noqa: E731
         key, key.title(), done, total, unclaimed, rows, locked)
@@ -2771,7 +2773,7 @@ def _disaster_pages_move_when_finished(tab):
                            "blink its count orange")
         for half in tab._finished["penalty"][1:]:
             if half in tab._blinking or str(half.cget("foreground")) \
-                    != tab.colors[mod.FINISHED_COLOUR]:
+                    != tab.colors[view.FINISHED_COLOUR]:
                 out.append("a finished page with nothing waiting is not "
                            "green")
         halves = [w.cget("text") for w in tab._finished["disaster_battle"][1:]]
@@ -2798,7 +2800,7 @@ def _disaster_pages_move_when_finished(tab):
             if tab._columns[key][0].winfo_manager() != "grid":
                 out.append(f"the open page {key!r} lost its column")
         count = tab._columns["disaster_collection"][3]
-        if str(count.cget("foreground")) != tab.colors[mod.UNCLAIMED_COLOUR]:
+        if str(count.cget("foreground")) != tab.colors[view.UNCLAIMED_COLOUR]:
             out.append("an open page with a reward waiting does not show "
                        "its count in orange")
         text = tab._columns["disaster_collection"][4]
@@ -2806,12 +2808,12 @@ def _disaster_pages_move_when_finished(tab):
         if lines != ["Do the first thing", "Collect them all",
                      "1 Part 2 achievement"]:
             out.append(f"the open page's Text reads {lines}")
-        if mod.TIP_PREFIX + "a2" not in text.tag_names("2.0"):
+        if view.TIP_PREFIX + "a2" not in text.tag_names("2.0"):
             out.append("a list achievement's words carry no tip")
-        if mod.LOCKED_TAG not in text.tag_names("3.0"):
+        if view.LOCKED_TAG not in text.tag_names("3.0"):
             out.append("a locked line is not drawn dim")
-        if text.tag_names("1.0")[:1] != (mod.FIRST_TAG,) or \
-                text.tag_names("2.0")[:1] != (mod.ROW_TAG,):
+        if text.tag_names("1.0")[:1] != (view.FIRST_TAG,) or \
+                text.tag_names("2.0")[:1] != (view.ROW_TAG,):
             out.append("a page's first line does not take the heading's "
                        "pitch, or the next a requirement's")
         tab._draw(dc.Board("disaster_s09", (
@@ -7495,12 +7497,12 @@ FAULTS = [
      'widget.grid(row=0, column=2 * at, sticky="nsew",\n'
      '                            padx=px((COLUMN_GAP if at else 0, 0)))',
      "padded inside its cell"),
-    ("the count in one label", "ui.tabs.disaster_tab:DisasterTab._draw",
-     'total.config(text="/%d" % pages[page].total)',
-     'done.config(text="%d/%d" % (pages[page].done, pages[page].total))',
+    ("the count in one label", "views.disaster:finished_count",
+     'return "%d" % page.done, "/%d" % page.total',
+     'return "%d/%d" % (page.done, page.total), ""',
      "a finished page's count reads"),
-    ("a list's tip not bound", "ui.tabs.disaster_tab:DisasterTab._fill_page",
-     "                tags.append(tag)", "                pass",
+    ("a list's tip not bound", "views.disaster:row_tags",
+     "        tags.append(tip_tag(row))", "        pass",
      "carry no tip"),
     ("the Units rows not read on a refresh",
      "ui.tabs.inventory_tab:InventoryTab.refresh_inventory",
@@ -7544,20 +7546,20 @@ FAULTS = [
      "                            (EQUIPMENT_TAG, EQUIPMENT_COLOUR),",
      "covers its combatant's name"),
     ("a button's line taking a requirement's pitch",
-     "ui.tabs.disaster_tab:DisasterTab._fill_page",
-     "                             else OPTION_TAG,))",
-     "                             else OPTION_TAG, ROW_TAG))",
+     "views.disaster:option_runs",
+     "else OPTION_TAG,))]",
+     "else OPTION_TAG, ROW_TAG))]",
      "takes a requirement's pitch"),
     ("a button on another variant left green",
-     "ui.tabs.disaster_tab:DisasterTab._fill_page",
+     "views.disaster:option_runs",
      "(AWAY_TAG if option.here is False", "(AWAY_TAG if False",
      "not grey"),
     ("a button's variant not named",
-     "ui.tabs.disaster_tab:DisasterTab._fill_page",
-     "                if option.variant:", "                if False:",
+     "views.disaster:option_runs",
+     "    if option.variant:", "    if False:",
      "names its variant"),
-    ("a lit row not lit", "ui.tabs.disaster_tab:DisasterTab._fill_page",
-     "                tags.append(LIT_TAG)", "                pass",
+    ("a lit row not lit", "views.disaster:row_tags",
+     "        tags.append(LIT_TAG)", "        pass",
      "on its Event is not lit"),
     ("orange over a lit row's Equipment name",
      "ui.tabs.disaster_tab:DisasterTab._build_page",

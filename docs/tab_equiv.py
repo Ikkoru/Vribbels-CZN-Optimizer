@@ -240,7 +240,67 @@ def drive_epione(tab):
         epione.PAIRING = pairing
 
 
-DRIVERS = {"epione_tab": ("EpioneTab", "epione", drive_epione)}
+def _events(node):
+    """Every Event named under an `events` key anywhere in `node`."""
+    found = set()
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "events" and isinstance(value, (list, tuple)):
+                found |= {str(e) for e in value}
+            else:
+                found |= _events(value)
+    elif isinstance(node, (list, tuple)):
+        for value in node:
+            found |= _events(value)
+    return found
+
+
+def drive_disaster(tab):
+    import game_client
+    tab.is_hidden = lambda: False
+    kept = tab.context.capture_manager
+    try:
+        for event in [None] + sorted(
+                _events(game_client.known_disaster_challenges())):
+            for step in (event, event and event + "-2"):
+                tab.context.capture_manager = SimpleNamespace(
+                    chaos_event=step)
+                tab.refresh_disaster()
+                yield f"standing on {step}"
+    finally:
+        tab.context.capture_manager = kept
+    # Hand-made boards for what a live season may not hold: buttons to
+    # pick, here, away and on no variant; locked batches, after rows and
+    # alone; tips; Equipment and combatant names; rows lit and not; a
+    # reward waiting on an open page and on a finished one.
+    import disaster_challenges as dc
+    option = dc.Option
+    rows = (
+        dc.Row("r1", "Clear with Nine and the Sword", ("a", "b"),
+               (option("Fight", "Rift (East)", True),
+                option("Flee", "", False), option("Wait", "", None)),
+               ("Sword",), True, ("Nine",)),
+        dc.Row("r2", "Collect the lot", None, (), (), False, ()),
+        dc.Row("r3", "Ninety clears", ("c",), (option("Go", "", None),),
+               (), True, ("Nine",)))
+    pages = dc.PAGES
+    for shape in range(4):
+        built = []
+        for at, page in enumerate(pages):
+            done = at + shape
+            total = 6 if (at + shape) % 3 else done
+            built.append(dc.Page(
+                page, f"Page {at}", done, total, bool((at + shape) % 2),
+                rows[:(at + shape) % 4] if total != done else (),
+                ("Unlocks in 2d", "Unlocks in 9d")[:(at + shape) % 3]))
+        tab._draw(dc.Board("disaster_s99", tuple(built), None))
+        yield f"hand-made board {shape}"
+    tab._draw(dc.Board(None, (), dc.NO_SEASON))
+    yield "no season"
+
+
+DRIVERS = {"epione_tab": ("EpioneTab", "epione", drive_epione),
+           "disaster_tab": ("DisasterTab", "disaster", drive_disaster)}
 
 
 def _break(view_name, name):
@@ -308,9 +368,17 @@ def main(argv=None):
                       f"the driver walked a different tab")
                 differing += 1
                 break
+            except Exception as exc:                   # noqa: BLE001
+                print(f"step {steps + 1} ({label}): the new tab raised "
+                      f"{type(exc).__name__}: {exc}")
+                differing += 1
+                break
             root.update_idletasks()
             steps += 1
             a, b = dump(old_tab.frame), dump(new_tab.frame)
+            # What a tooltip will say lives in the tab, not a widget.
+            a.append(("tips", getattr(old_tab, "_tip_words", None)))
+            b.append(("tips", getattr(new_tab, "_tip_words", None)))
             if a != b:
                 differing += 1
                 if differing <= 5:

@@ -40,6 +40,23 @@ from .checklist_tab import (BLINK_MS, BLOCK_PAD, COLUMNS_PADX, COLUMNS_PADY,
                             HEADING_COUNTDOWN_DROP, HEADING_COUNTDOWN_FONT,
                             HEADING_COUNTDOWN_GAP, HEADING_GAP, ROW_FONT,
                             ROW_PITCH, WARN_BLINK_COLOURS)
+from views import disaster as view
+from views.disaster import (
+    AWAY_TAG,
+    COMBATANT_COLOUR,
+    COMBATANT_TAG,
+    EQUIPMENT_COLOUR,
+    EQUIPMENT_TAG,
+    FINISHED_COLOUR,
+    FIRST_TAG,
+    LIT_COLOUR,
+    LIT_TAG,
+    LOCKED_TAG,
+    OPTION_COLOUR,
+    OPTION_TAG,
+    ROW_TAG,
+    VARIANT_TAG,
+)
 
 # Two columns side by side: the end of one column's words against the
 # next column's. Each is a block of text, so the two read as separate
@@ -56,46 +73,10 @@ REQUIREMENT_PITCH = ROW_PITCH + BLOCK_PAD
 # the right: the Checklist's row pitch, 12 from one heading's baseline
 # to the next one's capitals, a heading being one row there.
 FINISHED_PITCH = 1
-
-# What each line's `spacing1` comes from: a column's first line sits
-# under the heading at the Checklist's heading gap, every line after it
-# a requirement's pitch below the last. One tag per line, as on the
-# Checklist: two tags setting one option resolve by priority, not sum.
-FIRST_TAG = "first"
-ROW_TAG = "requirement"
+# Each line tag's `spacing1`: a column's first line under the heading
+# at the Checklist's heading gap, every line after it a requirement's
+# pitch below the last (`views.disaster`, *What each line's*).
 LINE_PITCH = {FIRST_TAG: ROW_PITCH, ROW_TAG: REQUIREMENT_PITCH}
-# A locked batch's line, and a tip's range, plus the row's id.
-LOCKED_TAG = "locked"
-TIP_PREFIX = "tip:"
-# A requirement lit by the Event the player stands on, an Equipment name
-# and a combatant name in its words, and a line of the button to pick
-# for it. **Configured in this order**: a later tag's colour wins, so a
-# lit row keeps its red, purple and green. An option line takes no
-# pitch: it is the requirement's own next line, as its words' wrapped
-# ones are.
-LIT_TAG = "lit"
-EQUIPMENT_TAG = "equipment"
-COMBATANT_TAG = "combatant"
-OPTION_TAG = "option"
-# A button on another variant of the Unidentified Area than the one the
-# player stands on, and the variant's name after a button's words.
-AWAY_TAG = "away"
-VARIANT_TAG = "variant"
-# What opens an option's line, setting it off from the words above it,
-# and what names the variant it is on after them.
-OPTION_LINE = "> %s"
-VARIANT_WORDS = " (%s)"
-
-# The colours: a finished page's heading; a count with a reward waiting,
-# steady on an open page and blinking on a finished one; a requirement
-# the player's Event serves, an Equipment name, a combatant name, the
-# button to pick.
-FINISHED_COLOUR = "green"
-UNCLAIMED_COLOUR = "orange"
-LIT_COLOUR = "orange"
-EQUIPMENT_COLOUR = "red"
-COMBATANT_COLOUR = "purple"
-OPTION_COLOUR = "green"
 
 # How often the tab rereads the clock while it is showing: a locked
 # batch's countdown, and a gate opening, move with nothing else.
@@ -245,13 +226,7 @@ class DisasterTab(BaseTab):
             # spacing: tab list -> first element -- tab, frame ↕
             self._holder.pack(fill=tk.BOTH, expand=True,
                               padx=px(COLUMNS_PADX), pady=px(COLUMNS_PADY))
-        pages = {page.page: page for page in board.pages}
-        open_pages = [page for page in disaster_challenges.PAGES
-                      if page in pages
-                      and not disaster_challenges.finished(pages[page])]
-        done_pages = [page for page in disaster_challenges.PAGES
-                      if page in pages
-                      and disaster_challenges.finished(pages[page])]
+        pages, open_pages, done_pages = view.split(board)
         for page in open_pages:
             self._fill_page(pages[page])
         self._blinking = []
@@ -259,8 +234,9 @@ class DisasterTab(BaseTab):
             heading, done, total = self._finished[page]
             heading.config(text=pages[page].title,
                            foreground=self.colors[FINISHED_COLOUR])
-            done.config(text="%d" % pages[page].done)
-            total.config(text="/%d" % pages[page].total)
+            done_words, total_words = view.finished_count(pages[page])
+            done.config(text=done_words)
+            total.config(text=total_words)
             if pages[page].unclaimed:
                 self._blinking.extend((done, total))
             else:
@@ -269,17 +245,13 @@ class DisasterTab(BaseTab):
         self._lay_out(open_pages, done_pages)
         self._blink_restart()
 
-    def _count_words(self, page):
-        return "%d/%d" % (page.done, page.total)
-
     def _fill_page(self, page):
         """One open page's heading, count and requirements, each touched
         only where it changed."""
         _column, _head, heading, count, text = self._columns[page.page]
         heading.config(text=page.title)
-        count.config(text=self._count_words(page),
-                     foreground=self.colors[UNCLAIMED_COLOUR
-                                            if page.unclaimed else "fg"])
+        count.config(text=view.count_words(page),
+                     foreground=self.colors[view.count_colour(page)])
         lines = tuple(page.rows) + tuple(page.locked)
         if self._drawn.get(page.page) == lines:
             return
@@ -291,16 +263,13 @@ class DisasterTab(BaseTab):
         text.delete("1.0", tk.END)
         newly_lit = None
         for index, row in enumerate(page.rows):
-            tags = [FIRST_TAG if index == 0 else ROW_TAG]
+            tags = view.row_tags(row, index)
             if row.tip:
-                tag = TIP_PREFIX + row.id
-                self._tip_words[tag] = "\n".join(row.tip)
+                tag = view.tip_tag(row)
+                self._tip_words[tag] = view.tip_words(row)
                 if tag not in text.tag_names():
                     self._tips.bind_tag(
                         text, tag, lambda t=tag: self._tip_words.get(t))
-                tags.append(tag)
-            if row.lit:
-                tags.append(LIT_TAG)
             if index:
                 text.insert(tk.END, "\n", tuple(tags))
             start = text.index("end-1c")
@@ -310,18 +279,12 @@ class DisasterTab(BaseTab):
             for name in row.combatants:
                 self._tag_words(text, COMBATANT_TAG, name, start)
             for option in row.options:
-                text.insert(tk.END, "\n" + OPTION_LINE % option.words,
-                            (AWAY_TAG if option.here is False
-                             else OPTION_TAG,))
-                if option.variant:
-                    text.insert(tk.END, VARIANT_WORDS % option.variant,
-                                (VARIANT_TAG,))
+                for words, run_tags in view.option_runs(option):
+                    text.insert(tk.END, words, run_tags)
             if row.lit and row.id not in was_lit and newly_lit is None:
                 newly_lit = start
-        for index, words in enumerate(page.locked):
-            first = not page.rows and index == 0
-            text.insert(tk.END, ("" if first else "\n") + words,
-                        (FIRST_TAG if first else ROW_TAG, LOCKED_TAG))
+        for words, run_tags in view.locked_runs(page):
+            text.insert(tk.END, words, run_tags)
         text.config(state=tk.DISABLED)
         # A rewrite keeps where the reader had scrolled to: a long page
         # runs past the window's foot and is read with the wheel. A row
