@@ -38,6 +38,7 @@ ALLOWED = {
     "zCreate exe.bat",
     "zRUN Chaos Runs Spreadsheet.cmd",
     "zRUN Checks.bat",
+    "zRUN Qt.bat",
     "zRUN Spacing Audit Freeze.bat",
     "zRUN Spacing Audit Scales.bat",
     "zRUN Spacing Audit States.bat",

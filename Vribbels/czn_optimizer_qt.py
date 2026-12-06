@@ -34,7 +34,10 @@ def _arguments(argv):
     parser.add_argument("--shot", metavar="FILE")
     parser.add_argument("--level", action="append", default=[],
                         metavar="NAME=PX")
-    parser.add_argument("--scale", metavar="PERCENT")
+    # Choices, not any word: `scale_choices.parse` reads an unknown one
+    # as 100% without a word.
+    from scale_choices import SCALE_CHOICES
+    parser.add_argument("--scale", choices=SCALE_CHOICES)
     # Relayed across a UAC relaunch (`launch.DEV_FLAG`).
     parser.add_argument("--dev", action="store_true")
     return parser.parse_args(argv)
