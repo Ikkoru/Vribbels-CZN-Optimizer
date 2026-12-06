@@ -1197,17 +1197,101 @@ class Addon:
         if not self._account_is_consistent(data):
             return
 
-        # Confirm any pending disassemble (delete) request whose qid
-        # this response matches. The server reply carries only proceeds
-        # in item_result -- no piece info -- so we identify which
-        # pieces were destroyed by matching the response qid to the
-        # request we tracked earlier.
         qid = data.get("qid")
         self._note_event(self.qid_commands.get(qid), data)
         self._note_readjust(self.qid_commands.get(qid), data)
         self._note_chaos(self.qid_commands.get(qid), data)
         self._note_savedata(data)
         self._note_base_stats(self.qid_commands.get(qid), data)
+
+        # One reader per table, in the order a reply has always been
+        # read in. **The order is load-bearing** where a reader uses
+        # what an earlier one set: _read_trial_claim before
+        # _read_trials, _read_char_visits before _read_town,
+        # _read_tasks before _read_missions, _read_login_tables before
+        # _read_trauma_codes, _read_story_stars and _read_story_episodes,
+        # _read_attendance before _read_check_in, _read_basin before
+        # _read_lifetime; and the values handed on below.
+        pending_unequip_info = self._read_piece_requests(qid)
+        self._read_coffee(qid)
+        self._read_trial_claim(data)
+        self._read_fragments(data, pending_unequip_info)
+        self._read_inventory(data)
+        self._read_roster(data)
+        self._read_event_schedules(data)
+        self._read_char_visits(data)
+        self._read_holdings(data)
+
+        # **A pull pays out on its result list**, never in an envelope:
+        # each unit drawn carries `reward_items`, what it paid beside
+        # the unit -- a duplicate's conversion, and the item a Prism
+        # turns the unit into. Missed, an item first held through a
+        # pull is unknown to the cache, so spending it later restates
+        # the zero the cache already holds and the log says nothing of
+        # either. See `_apply_pull_rewards`.
+        self._apply_pull_rewards(data.get("list"))
+
+        asked = self._read_run_rewards(data, qid)
+        self._read_tasks(data)
+        self._read_offensive_board(data)
+        self._read_trials(data)
+        self._read_season_rewards(data)
+        self._read_event_tables(data)
+        self._read_login_tables(data)
+        self._read_trauma_codes(data)
+        self._read_story_stars(data)
+        self._read_free_rescues(data)
+        self._read_story_episodes(data, asked)
+        self._read_attendance(data)
+        self._read_event_rewards(data)
+        self._read_overclock(data)
+        self._read_check_in(data)
+        self._read_missions(data)
+        self._read_stage_limits(data)
+        self._read_currencies(data)
+        self._read_issued_limits(data)
+        self._read_town(data)
+        self._read_basin(data)
+        self._read_shops(data)
+        self._read_rift_scores(data)
+        self._read_rift_tops(data)
+        self._read_sortie_ranking(data)
+        self._read_offensive_standing(data)
+        self._read_lifetime(data)
+        self._read_sortie_ladders(data)
+        self._read_disaster_seasons(data)
+
+        # The challenge pages and the lists they count, for the Galactic
+        # Disaster tab.
+        self._note_challenges(data)
+
+        # The Joint Operations' achievements, for the Checklist's weekly
+        # Operation Points.
+        self._note_multiplay(data)
+
+        # The counseling records and who awaits counseling, for the
+        # Epione tab.
+        self._note_counseling(qid, data)
+
+        # The Gacha History: pages of the game's Rescue records, a
+        # banner's rates, the pity counters. Its own file, not the
+        # snapshot -- see `_merge_gacha` -- and a failure there must
+        # never cost the rest of the capture.
+        asked = self.gacha_requests.pop(qid, None) if qid is not None \
+            else None
+        try:
+            self._merge_gacha(asked, data)
+        except Exception as e:
+            self.log_callback("[X] Gacha History: " + str(e))
+
+    def _read_piece_requests(self, qid):
+        """Settle the piece requests this reply answers; return the
+        unequip it answers, or None, for `_read_fragments`."""
+        # Confirm any pending disassemble (delete) request whose qid
+        # this response matches. The server reply carries only proceeds
+        # in item_result -- no piece info -- so we identify which
+        # pieces were destroyed by matching the response qid to the
+        # request we tracked earlier.
         if (qid is not None and qid in self.pending_disassembles
                 and self.inventory_data
                 and "piece_items" in self.inventory_data):
@@ -1215,14 +1299,16 @@ class Addon:
             self._apply_piece_disassemble(ids)
 
         # Pop any pending unequip-piece request matching this qid. The
-        # actual state update happens in the "pieces" branch below;
-        # we just remember whether this qid was an unequip so we can
+        # actual state update happens in `_read_fragments`; here we
+        # just remember whether this qid was an unequip so we can
         # route to the right handler (unequip vs. create -- they share
         # the "pieces" key shape).
         pending_unequip_info = None
         if qid is not None and qid in self.pending_unequips:
             pending_unequip_info = self.pending_unequips.pop(qid)
+        return pending_unequip_info
 
+    def _read_coffee(self, qid):
         # The daily coffee was drunk. See `pending_coffees`: the reply
         # confirms it and says nothing else about it, so the cached
         # flag is turned off here rather than read off the wire.
@@ -1231,6 +1317,7 @@ class Addon:
             if self._set_day_field("is_coffee_possible", False):
                 self._save_pending = True
 
+    def _read_trial_claim(self, data):
         # A trial claim answers with the ONE slot row it changed, under
         # the bare key `entity`. Folded into the board rather than
         # replacing it -- everything else about the trials is untouched.
@@ -1249,6 +1336,7 @@ class Addon:
                 self.combat_trials.append(entity)
             self._save_pending = True
 
+    def _read_fragments(self, data, pending_unequip_info):
         # Live monitoring: apply piece deltas
         #   "piece"  (singular): existing swap / upgrade / equip / unequip flows.
         #   "pieces" (plural):   create flow (forge/fuse/craft a new fragment).
@@ -1278,6 +1366,7 @@ class Addon:
             if gained:
                 self._apply_pieces_create({"pieces": gained})
 
+    def _read_inventory(self, data):
         # Check for 'info' structure (new API format)
         if "info" in data:
             info = data.get("info", {})
@@ -1308,6 +1397,7 @@ class Addon:
             self.inventory_data = data
             self._save_pending = True
 
+    def _read_roster(self, data):
         # Capture character data.
         #
         # Two very different messages arrive under the same key. The
@@ -1359,6 +1449,7 @@ class Addon:
                 self.character_data = data
             self._save_pending = True
 
+    def _read_event_schedules(self, data):
         # The lobby reply carries the schedule of every gacha banner,
         # past and upcoming. It arrives batched, alongside no roster and
         # no inventory, so it is kept on its own and written out with
@@ -1375,6 +1466,7 @@ class Addon:
             if isinstance(schedules.get("GACHA"), dict):
                 self._report_unknown_units()
 
+    def _read_char_visits(self, data):
         # The excursion board's reply: one row per combatant that has
         # been taken on one, carrying which of the visits it has
         # experienced. It arrives in its own frame with a reset record
@@ -1387,6 +1479,7 @@ class Addon:
             self.char_visits = data["char_visits"]
             self._save_pending = True
 
+    def _read_holdings(self, data):
         # What the server says your holdings now are. Every key below
         # carries the same envelope -- a gain, a spend, a use, a town
         # calamity and an event mission claim all report the item's
@@ -1433,15 +1526,7 @@ class Addon:
                     continue
             self._apply_totals(payload, spent=key == "dec_result")
 
-        # **A pull pays out on its result list**, never in an envelope:
-        # each unit drawn carries `reward_items`, what it paid beside
-        # the unit -- a duplicate's conversion, and the item a Prism
-        # turns the unit into. Missed, an item first held through a
-        # pull is unknown to the cache, so spending it later restates
-        # the zero the cache already holds and the log says nothing of
-        # either. See `_apply_pull_rewards`.
-        self._apply_pull_rewards(data.get("list"))
-
+    def _read_run_rewards(self, data, qid):
         # **A run's own clear reward is nested**, under the stage
         # reply's `return_info` and never at the top level:
         # `result_reward_drop_item` is what finishing the run paid, and
@@ -1516,7 +1601,9 @@ class Addon:
                 # both would otherwise apply only whichever came first.
                 self._apply_drops(drops, None if qid is None
                                   else "%s/%s" % (qid, key))
+        return asked
 
+    def _read_tasks(self, data):
         # What the recurring tasks stand at. Three keys, kept aside like
         # the board above because each arrives in a frame carrying no
         # roster and no inventory.
@@ -1552,6 +1639,8 @@ class Addon:
         if isinstance(data.get("event_mission_entities"), list):
             self._merge_missions(data["event_mission_entities"])
             self._save_pending = True
+
+    def _read_offensive_board(self, data):
         # The Full-Scale Offensive's stages, one row each with the
         # stars taken and the best score. Replaced whole: the reply IS
         # the board, and a stage's absence from it is a reading -- a
@@ -1571,6 +1660,8 @@ class Addon:
             else:
                 self.remnants.update(board)
             self._save_pending = True
+
+    def _read_trials(self, data):
         # The Chaos Matrix's own record, and the Overclock event's
         # daily counter. **The counter arrives under TWO names**: the
         # login sends `overclock_entities` and a Simulation run sends
@@ -1583,6 +1674,8 @@ class Addon:
         if isinstance(data.get("combat_trial_entities"), list):
             self.combat_trials = data["combat_trial_entities"]
             self._save_pending = True
+
+    def _read_season_rewards(self, data):
         # How many of a season's star rewards have been CLAIMED, one
         # row per season. Absent until the first claim, so no row is a
         # season nobody has taken anything from. A claim answers with
@@ -1601,6 +1694,8 @@ class Addon:
             else:
                 self.season_rewards.append(doc)
             self._save_pending = True
+
+    def _read_event_tables(self, data):
         # An event's own progress record, whatever shape it takes.
         # Each kind of event has its own field and they share nothing
         # but the naming, so they are kept by the field they arrive
@@ -1663,6 +1758,8 @@ class Addon:
             if key.endswith(("_entity", "_entities")):
                 self.event_defines[key] = value
                 self._save_pending = True
+
+    def _read_login_tables(self, data):
         # **Login tables with no reader yet whose names do not say
         # `event_`**, kept whole for the sweep's reason. A story event's
         # episodes, the Disaster Marble's reward ladder and missions,
@@ -1683,6 +1780,8 @@ class Addon:
             if isinstance(data.get(key), (dict, list)) and data[key]:
                 self.login_tables[key] = data[key]
                 self._save_pending = True
+
+    def _read_trauma_codes(self, data):
         # A Trauma Code's event reward claimed in the session answers
         # with its one row, under `mission_entity` with the event's id
         # beside its own (`trauma_code/get_reward_mission`), and the
@@ -1716,6 +1815,8 @@ class Addon:
                     isinstance(row, dict)
                     and row.get("res_id") == code["res_id"])] + [code]
                 self._save_pending = True
+
+    def _read_story_stars(self, data):
         # A story battle's stars earned, on the clear's
         # `mission_condition`; the login's own table holds them by
         # season from then on. Kept beside it by condition id, the
@@ -1729,6 +1830,8 @@ class Addon:
                 self.login_tables.setdefault(STAR_MOVES_FIELD, {})[
                     str(row["res_id"])] = row
                 self._save_pending = True
+
+    def _read_free_rescues(self, data):
         # The free Rescues for logging in: pulls issued, pulls taken.
         # **On nearly every reply, under `reset_resp`**, beside the
         # login's own copy -- which comes back EMPTY on a login that
@@ -1744,6 +1847,8 @@ class Addon:
                         and self.free_gacha.get(str(row["res_id"])) != row:
                     self.free_gacha[str(row["res_id"])] = row
                     self._save_pending = True
+
+    def _read_story_episodes(self, data, asked):
         # Watching an episode answers with its ONE row, keyed by the
         # event and the story rather than by a `res_id` -- folded in
         # for the same reason a summer set is.
@@ -1771,6 +1876,8 @@ class Addon:
                 and cleared.get("res_id") is not None):
             self.episodes.add(str(cleared["res_id"]))
             self._save_pending = True
+
+    def _read_attendance(self, data):
         # The login-streak events: days shown up, days claimed.
         #
         # **Merged by event, never replaced.** The login burst sends
@@ -1805,6 +1912,8 @@ class Addon:
                     row["completed"] = was["completed"]
                 self.attendance[str(row["event_id"])] = row
                 self._save_pending = True
+
+    def _read_event_rewards(self, data):
         # Whether an event is FINISHED, which is the one thing a count
         # of claimed missions cannot say -- the account holds only the
         # rows the game has issued so far, so a full tally is a floor.
@@ -1836,6 +1945,8 @@ class Addon:
                     continue
                 self.event_rewards[str(row["res_id"])] = row
                 self._save_pending = True
+
+    def _read_overclock(self, data):
         if isinstance(data.get("zero_orb_entity"), dict):
             self.zero_orb = data["zero_orb_entity"]
             self._save_pending = True
@@ -1858,6 +1969,8 @@ class Addon:
                 if isinstance(row, dict) and row.get("res_id"):
                     self.overclock[str(row["res_id"])] = row
             self._save_pending = True
+
+    def _read_check_in(self, data):
         # A Daily Check-in claim answers with NO record at all -- the
         # event, the streak before, the streak after and whether that
         # finished it. So the cached row is patched from those rather
@@ -1880,6 +1993,8 @@ class Addon:
             if data.get("completed") is True:
                 row["completed"] = True
             self._save_pending = True
+
+    def _read_missions(self, data):
         # **At LOGIN the pass missions arrive somewhere else entirely**,
         # nested as `season_pass_missions[<pass id>][<mission id>]`
         # rather than in the flat `mission_entities` list -- which is
@@ -1947,6 +2062,7 @@ class Addon:
             self.missions[str(row["res_id"])] = held
             self._save_pending = True
 
+    def _read_stage_limits(self, data):
         # What limits a stage to N runs a period: `content_boss` is the
         # Simulation Challenges. Same shape as a shop row and the same
         # lazy reset -- `count` is the runs TAKEN this period and
@@ -1969,6 +2085,7 @@ class Addon:
                 self.stage_limits[str(row["res_id"])] = row
                 self._save_pending = True
 
+    def _read_currencies(self, data):
         # A lobby refresh states the account's currencies too, as a
         # LIST of the records the login keys by id. The login's copy of
         # a weekly currency goes stale when the week's top-up lands, and
@@ -1991,6 +2108,7 @@ class Addon:
                     held[key] = doc
                     self._save_pending = True
 
+    def _read_issued_limits(self, data):
         # The same shape, for what the ACCOUNT has bought rather than
         # what a stage allows: `subscription_1` is the monthly pass,
         # and its `expire_time` is the one thing on the wire that says
@@ -2014,6 +2132,7 @@ class Addon:
                 self.issued_limits[str(row["res_id"])] = row
                 self._save_pending = True
 
+    def _read_town(self, data):
         # **The town's own daily block arrives on its own**, at the top
         # level of a reply -- ordering a coffee, running an excursion,
         # or asking `check_day_changeable_data` -- where the cache
@@ -2043,11 +2162,7 @@ class Addon:
                 self.char_visits.append(visit)
             self._save_pending = True
 
-        # The month the shops' monthly products reset on. Sent once, at
-        # login, and the only thing that says when a monthly period
-        # began -- a shop row's own `count` is stale until the first
-        # purchase of the period, so the boundary is what tells one
-        # from the other.
+    def _read_basin(self, data):
         # The Basin of Hyperspace, whose progress is its OBJECTIVES:
         # `mission_seasson_entities` (the game's own spelling) holds
         # them per Basin season, and `season_entities` the stages. Both
@@ -2060,10 +2175,16 @@ class Addon:
             self.basin_stages = data["season_entities"]
             self._save_pending = True
 
+    def _read_shops(self, data):
         if isinstance(data.get("shop_res_data"), dict):
             self.shop_definitions = data["shop_res_data"]
             self._save_pending = True
 
+        # The month the shops' monthly products reset on. Sent once, at
+        # login, and the only thing that says when a monthly period
+        # began -- a shop row's own `count` is stale until the first
+        # purchase of the period, so the boundary is what tells one
+        # from the other.
         if isinstance(data.get("month_start"), int):
             self.month_start = data["month_start"]
             self._save_pending = True
@@ -2087,6 +2208,7 @@ class Addon:
             self.shop_products[str(shop_entity["res_id"])] = shop_entity
             self._save_pending = True
 
+    def _read_rift_scores(self, data):
         # The Great Rift standings, keyed by season and then by rank
         # slot. The weekly score lives here up to season 4 (from season
         # 5, the boss table below), and the frame it arrives in holds a
@@ -2137,6 +2259,8 @@ class Addon:
                 rewards[row["season_id"]] = season
                 self.disaster_boss_rewards = rewards
                 self._save_pending = True
+
+    def _read_rift_tops(self, data):
         # **A Great Rift ranking page**: `enter_disaster_rank` answers
         # with the player's own division, `request_rank_list` with the
         # one asked for -- twenty rows of OTHER players each, and one
@@ -2186,6 +2310,8 @@ class Addon:
                         sample["rank"], sample["score_record"]):
                     history.append(sample)
                     self._save_pending = True
+
+    def _read_sortie_ranking(self, data):
         # **A Sortie ranking page**: `get_ranking`, `ongoing` for the
         # season running and `complete` for the one before. The game
         # keeps no season older than that, so these are kept as history
@@ -2230,6 +2356,8 @@ class Addon:
                     sample[f] for f in fields]:
                 readings.append(sample)
                 self._save_pending = True
+
+    def _read_offensive_standing(self, data):
         # **The Full-Scale Offensive's standing**, kept a season per
         # Offensive like the Sortie's: the login table holds only the
         # one running. The login's `remnants_entity` carries the rank,
@@ -2303,6 +2431,8 @@ class Addon:
             if isinstance(when, int) and season.get("nine_stars_at") != when:
                 season["nine_stars_at"] = when
                 self._save_pending = True
+
+    def _read_lifetime(self, data):
         # **The account's lifetime statistics**, for the history a
         # reader would chart: the counters the collection achievements
         # count off, the Achievements screen, the daily tasks, whose
@@ -2385,6 +2515,8 @@ class Addon:
         count = data.get("login_total_count")
         if isinstance(count, int) and not isinstance(count, bool):
             self.login_total_count = count
+
+    def _read_sortie_ladders(self, data):
         # **The two Sortie ladders, per combatant.** Both arrive whole
         # on the login burst and again as they are earned, and both are
         # SPARSE: nothing is sent for a rung the game has not offered
@@ -2411,6 +2543,7 @@ class Addon:
                     held[str(row["res_id"])] = row
             self._save_pending = True
 
+    def _read_disaster_seasons(self, data):
         # And the season's own row, which carries the WEEKLY CHAOS
         # score. A different record from the standings above. The login
         # sends every season's row as `disaster_entities`; a Chaos run
@@ -2435,29 +2568,6 @@ class Addon:
                     if not (isinstance(s, dict)
                             and s.get("res_id") == row["res_id"])] + [row]
                 self._save_pending = True
-
-        # The challenge pages and the lists they count, for the Galactic
-        # Disaster tab.
-        self._note_challenges(data)
-
-        # The Joint Operations' achievements, for the Checklist's weekly
-        # Operation Points.
-        self._note_multiplay(data)
-
-        # The counseling records and who awaits counseling, for the
-        # Epione tab.
-        self._note_counseling(qid, data)
-
-        # The Gacha History: pages of the game's Rescue records, a
-        # banner's rates, the pity counters. Its own file, not the
-        # snapshot -- see `_merge_gacha` -- and a failure there must
-        # never cost the rest of the capture.
-        asked = self.gacha_requests.pop(qid, None) if qid is not None \
-            else None
-        try:
-            self._merge_gacha(asked, data)
-        except Exception as e:
-            self.log_callback("[X] Gacha History: " + str(e))
 
     # ------------------------------------------------ the gacha history
 

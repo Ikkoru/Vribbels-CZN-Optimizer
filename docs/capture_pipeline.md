@@ -41,7 +41,7 @@ The `user` key needs the same care: it arrives with no roster attached, so it is
 
 ## One frame can carry several replies
 
-The wire shape is `{"cmd": <domain>, "qid": n, "params": {"cmd": <action>, ...}}`, and the client sends a JSON ARRAY of those whenever it has more than one command to send. The server answers in kind: an array of reply objects, each shaped exactly like a solo reply. `websocket_message` unwraps both forms and hands each object to `_handle_server_payload`.
+The wire shape is `{"cmd": <domain>, "qid": n, "params": {"cmd": <action>, ...}}`, and the client sends a JSON ARRAY of those whenever it has more than one command to send. The server answers in kind: an array of reply objects, each shaped exactly like a solo reply. `websocket_message` unwraps both forms and hands each object to `_handle_server_payload`, which calls one `_read_<table>` method per table the reply may carry (`_read_missions`, `_read_shops`, ...), always in the same order: some read what an earlier one set, and the comment above the calls names those pairs.
 
 The login burst is the only long stretch of solo commands. Everything after the lobby arrives batched, so a handler reading only the object form sees the login and then apparently nothing: no parsing, no snapshot save, and no debug-log line either. So the capture looks like it went quiet rather than like it dropped anything.
 

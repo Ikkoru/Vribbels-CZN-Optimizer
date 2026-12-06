@@ -15,3 +15,4 @@ An archive: each file is the record of a decision, dated and tagged as it was ta
 | How a patch is captured, and what the 2026-09-30 one settled | `patch_2026_09_30.md` |
 | Why the game client is the source of the game data, and what each difference with the hand tables settled | `game_client_data.md` |
 | What the 2026-11-14 audit found, and how each fix was proven | `audit_2026_11.md` |
+| Why the capture addon is a file rather than a string, and the order its readers must keep | `capture_addon.md` |
