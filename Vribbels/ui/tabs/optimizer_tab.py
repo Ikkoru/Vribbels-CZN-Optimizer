@@ -2116,7 +2116,7 @@ class OptimizerTab(BaseTab):
         # Imported here, not at the top: the Combatants tab's module is
         # large and a startup that builds this tab first need not wait
         # for it.
-        from ui.tabs.heroes_tab import HERO_SHOW_MISSING_KEY
+        from views.heroes import HERO_SHOW_MISSING_KEY
         sm = getattr(self.context, "settings_manager", None)
         if sm is not None and sm.get(HERO_SHOW_MISSING_KEY, False):
             all_heroes |= {c["name"] for c in CHARACTERS.values()

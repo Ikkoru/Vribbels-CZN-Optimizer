@@ -373,9 +373,12 @@ def _character_card_lines_fit():
     """
     from tkinter import font as tkfont
     from game_data.characters import POTENTIAL_NODES
-    from ui.tabs.heroes_tab import (
-        CHAR_NODE_TAB_DESC, CHAR_NODE_TAB_LEVEL,
-        CHAR_NODE_TAKEN, CHAR_NODE_UNTAKEN, CHAR_SUBLIST_INDENT)
+    from ui.tabs.heroes_tab import CHAR_NODE_TAB_DESC, CHAR_NODE_TAB_LEVEL
+    from views.heroes import (
+        CHAR_NODE_TAKEN,
+        CHAR_NODE_UNTAKEN,
+        CHAR_SUBLIST_INDENT,
+    )
 
     measure = tkfont.nametofont("TkDefaultFont").measure
     out = []
@@ -430,7 +433,7 @@ def _show_missing_adds_rather_than_replaces(tab):
     Returns a list of complaints.
     """
     from game_data.characters import ATTRIBUTE_COLORS
-    from ui.tabs.heroes_tab import HERO_TAG_MISSING, HERO_TAG_UNKNOWN
+    from views.heroes import HERO_TAG_MISSING, HERO_TAG_UNKNOWN
 
     out = []
     for element in list(ATTRIBUTE_COLORS) + [HERO_TAG_UNKNOWN]:
@@ -556,7 +559,7 @@ def _node_lines_carry_the_games_words(tab):
     import game_client
     from game_data import POTENTIAL_NODES
     from game_data.potential_7 import TEXT_FIXES, node_words
-    from ui.tabs import heroes_tab as ht
+    from views import heroes as ht
     for (rid, wire), fixes in TEXT_FIXES.items():
         said = node_words(rid, wire) or ""
         if any(right not in said for _wrong, right in fixes):
@@ -610,7 +613,7 @@ def _an_unequipped_combatant_shows_its_stats(tab):
 
     Returns a list of complaints.
     """
-    from ui.tabs import heroes_tab as ht
+    from views import heroes as ht
     tab.refresh_heroes()
     names = [h["name"] for h in tab.hero_data_list]
     bare = [n for n in names if n in tab.optimizer.character_info
@@ -655,21 +658,17 @@ def _a_set_only_the_client_names_shows_by_it(tab):
         return []
     sid, two = lone[0], next(s for s in sorted(SETS)
                              if SETS[s]["pieces"] == 2)
-    probe = "__client_only_set_probe__"
-    tab.optimizer.characters[probe] = (
-        [SimpleNamespace(set_id=sid)] * set_pieces(sid)
-        + [SimpleNamespace(set_id=two)] * 2)
-    try:
-        lines = [line.strip() for line
-                 in tab._format_sets_text(probe).split("\n") if line.strip()]
-    finally:
-        del tab.optimizer.characters[probe]
+    from views.heroes import sets_text
+    gear = ([SimpleNamespace(set_id=sid)] * set_pieces(sid)
+            + [SimpleNamespace(set_id=two)] * 2)
+    lines = [line.strip() for line
+             in sets_text(gear).split("\n") if line.strip()]
     want = sorted([set_name(sid), set_name(two)])
     if lines != want:
         return [f"a combatant wearing {set_pieces(sid)} pieces of set {sid}, "
                 f"which only the client names, and 2 of {set_name(two)} "
                 f"shows the Sets {lines} on the Character card, not {want}. "
-                f"See `HeroesTab._format_sets_text`."]
+                f"See `views.heroes.sets_text`."]
     return []
 
 
@@ -1112,9 +1111,8 @@ def _hero_columns_line_up(tab):
 
     Returns a list of complaints.
     """
-    from ui.tabs.heroes_tab import (
-        HERO_COL_IDS, HERO_COL_PX, HERO_COL_TITLES,
-    )
+    from ui.tabs.heroes_tab import HERO_COL_PX
+    from views.heroes import HERO_COL_IDS, HERO_COL_TITLES
 
     out = []
     lengths = {"ids": len(HERO_COL_IDS), "titles": len(HERO_COL_TITLES),
@@ -1212,7 +1210,7 @@ def _optimizer_lists_missing_when_shown(tab):
     Returns a list of complaints.
     """
     from game_data import CHARACTERS
-    from ui.tabs.heroes_tab import HERO_SHOW_MISSING_KEY
+    from views.heroes import HERO_SHOW_MISSING_KEY
     sm = getattr(tab.context, "settings_manager", None)
     if sm is None:
         return ["the Optimizer tab was built with no settings manager."]
@@ -7382,14 +7380,14 @@ FAULTS = [
      "not flush left"),
     ("an unequipped combatant's stats left out",
      "ui.tabs.heroes_tab:HeroesTab.show_hero_details",
-     "if char_info is not None:\n            stats =",
-     "if gear:\n            stats =", "wearing no Memory Fragments"),
+     "if char_info is not None:\n            stat_values =",
+     "if gear:\n            stat_values =", "wearing no Memory Fragments"),
     ("the gap between gear cells taken off the left column",
      "ui.tabs.heroes_tab:HeroesTab._pin_gear_cells",
      "int(cell_w) + sum(px(_gear_col_padx(column)))", "int(cell_w)",
      "not GEAR_CELL_W's"),
     ("a set only the client names taken for flex",
-     "ui.tabs.heroes_tab:HeroesTab._format_sets_text",
+     "views.heroes:sets_text",
      "pieces = set_pieces(sid)",
      "pieces = (__import__('game_data').SETS.get(sid) or {}).get('pieces')",
      "which only the client names"),
@@ -7630,8 +7628,8 @@ FAULTS = [
      "advised = offered and advice.opener != number",
      "opener 3 keeps both sides"),
     ("the Highest GS preset never recorded",
-     "ui.tabs.inventory_tab:InventoryTab._score_rows",
-     "                    best_gs_name = pname\n", "",
+     "views.inventory:rank_presets",
+     "            best_gs_name = pname\n", "",
      "a fragment's Potential and Highest"),
     ("the Highest GS preset left out where it differs",
      "views.inventory:highest_potential_cell",

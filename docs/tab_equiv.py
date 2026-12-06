@@ -696,6 +696,41 @@ def drive_inventory(tab):
         tab.context.optimizer = real
 
 
+def drive_heroes(tab):
+    def probe():
+        # What decides a live rebuild, beside what the widgets show.
+        tab._probe = repr(tab.display_signature())
+
+    tab.refresh_heroes()
+    probe()
+    yield "refreshed"
+    for column in tab.hero_tree["columns"]:
+        for _ in range(2):
+            tab.sort_heroes(column)
+            yield f"sorted by {column}"
+    tab.sort_heroes("name")
+    tab.show_missing_var.set(True)
+    tab._on_show_missing_toggle()
+    yield "missing shown"
+    for index in range(len(tab.hero_data_list)):
+        tab.select_hero_row(index)
+        yield f"row {index}"
+    tab.show_missing_var.set(False)
+    tab._on_show_missing_toggle()
+    yield "missing hidden"
+    # A preset assigned and taken back, sorted by a column the
+    # assignment moves and by one it does not.
+    names = list(tab.preset_assign_combo["values"])[:4]
+    for column in ("name", "gs"):
+        tab.sort_heroes(column)
+        for index in (0, len(tab.hero_data_list) // 2):
+            tab.select_hero_row(index)
+            for name in names[1:] + names[:1]:
+                tab.preset_assign_combo.set(name)
+                tab._on_preset_combo_change(None)
+                yield f"by {column}, row {index}: {name}"
+
+
 DRIVERS = {"epione_tab": ("EpioneTab", "epione", drive_epione),
            "disaster_tab": ("DisasterTab", "disaster", drive_disaster),
            "scoring_tab": ("ScoringTab", "scoring", drive_scoring),
@@ -704,7 +739,8 @@ DRIVERS = {"epione_tab": ("EpioneTab", "epione", drive_epione),
            "gacha_history_tab": ("GachaHistoryTab", "gacha_history",
                                  drive_gacha_history),
            "capture_tab": ("CaptureTab", "capture", drive_capture),
-           "inventory_tab": ("InventoryTab", "inventory", drive_inventory)}
+           "inventory_tab": ("InventoryTab", "inventory", drive_inventory),
+           "heroes_tab": ("HeroesTab", "heroes", drive_heroes)}
 
 
 def _break(view_name, name, skip=False):

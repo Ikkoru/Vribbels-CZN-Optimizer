@@ -40,10 +40,14 @@ def _measure(scale_name):
     root.attributes("-alpha", 0.0)
     try:
         scaling.apply_font_scaling(root)
-        from ui.tabs.heroes_tab import (
-            CHAR_NODE_TAG, CHAR_NODE_TAKEN, CHAR_SUBLIST_INDENT,
-            char_card_plain_lines, char_content_px, rule_card_text,
-            widest_node_wording)
+        from ui.tabs.heroes_tab import char_content_px, rule_card_text
+        from views.heroes import (
+            CHAR_NODE_TAG,
+            CHAR_NODE_TAKEN,
+            CHAR_SUBLIST_INDENT,
+            char_card_plain_lines,
+            widest_node_wording,
+        )
 
         font = tkfont.nametofont("TkDefaultFont")
         text = tk.Text(root, wrap=tk.NONE, font=font, bd=0, padx=0,

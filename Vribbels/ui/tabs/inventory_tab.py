@@ -55,7 +55,6 @@ from game_data.characters import ATTRIBUTE_COLORS
 from game_data.constants import SLOT_MAIN_STATS
 from models.memory_fragment import (cached_potential_band,
                                     compute_gs_bounds,
-                                    compute_fragment_potential,
                                     compute_fragment_potential_band)
 from ..base_tab import BaseTab
 from ..utils.all_none_row import make_all_none_row
@@ -63,7 +62,6 @@ from ..utils.checkbox import make_checkbox
 from ..utils.combobox_nav import bind_combobox_nav
 from ..utils.label_width import column_px
 from ..utils.tooltip import Tooltip
-from .heroes_tab import compute_fragment_gs
 from upgrade_log_filters import (
     filter_flags, presets_for_fragment, selected_log_presets,
 )
@@ -1226,24 +1224,8 @@ class InventoryTab(BaseTab):
                     applied_bounds[main_name] = compute_gs_bounds(
                         applied, exclude_stat=main_name)
                 shown = band(f, applied, applied_bounds[main_name])
-            best_gs = float("-inf")
-            best_gs_name = None
-            ranked = []
-            for pi, (pname, weights) in enumerate(preset_data):
-                if allowed is not None and pname not in allowed(f):
-                    continue
-                key = (pi, main_name)
-                if key not in bounds_cache:
-                    bounds_cache[key] = compute_gs_bounds(
-                        weights, exclude_stat=main_name
-                    )
-                bounds = bounds_cache[key]
-                gs = compute_fragment_gs(f, weights, bounds)
-                if gs > best_gs:
-                    best_gs = gs
-                    best_gs_name = pname
-                low, high = compute_fragment_potential(f, weights, bounds)
-                ranked.append((high, low, pi, pname, weights, bounds))
+            best_gs, best_gs_name, ranked = view.rank_presets(
+                f, preset_data, allowed, bounds_cache)
             # Highest Potential GS: the preset giving the highest ceiling
             # (or middle-80% top), with BOTH that ceiling AND the matching
             # floor under that same preset -- always one preset's actual

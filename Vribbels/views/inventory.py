@@ -2,7 +2,10 @@
 """
 
 from game_data.constants import DISPLAY_NAMES, MAX_LEVEL
-from models.memory_fragment import compute_fragment_potential_band
+from models.memory_fragment import (compute_fragment_potential,
+                                    compute_fragment_potential_band,
+                                    compute_gs_bounds)
+from views.heroes import compute_fragment_gs
 
 
 # Where the Upgrade Log Settings checkbox's state is kept. Its own
@@ -29,6 +32,37 @@ LEVEL_CHOICES = [LEVEL_ALL] + [str(n) for n in range(MAX_LEVEL + 1)]
 # what the Potential columns show for it meanwhile.
 PENDING = object()
 PENDING_CELL = "…"
+
+
+def rank_presets(fragment, preset_data, allowed, bounds_cache):
+    """(highest GS, its preset's name, ranked) for one fragment over
+    `preset_data`'s (name, weights): the GS -inf and the name None when
+    `allowed` (None, or a fragment -> names test) lets no preset through.
+    `ranked` is `best_potential`'s.
+
+    Bounds are per (preset, the fragment's main stat), so they cannot be
+    worked out once a preset: `bounds_cache`, keyed (preset index, main
+    stat name), keeps them across the fragments of a refresh.
+    """
+    main_name = fragment.main_stat.name if fragment.main_stat else None
+    best_gs = float("-inf")
+    best_gs_name = None
+    ranked = []
+    for pi, (pname, weights) in enumerate(preset_data):
+        if allowed is not None and pname not in allowed(fragment):
+            continue
+        key = (pi, main_name)
+        if key not in bounds_cache:
+            bounds_cache[key] = compute_gs_bounds(
+                weights, exclude_stat=main_name)
+        bounds = bounds_cache[key]
+        gs = compute_fragment_gs(fragment, weights, bounds)
+        if gs > best_gs:
+            best_gs = gs
+            best_gs_name = pname
+        low, high = compute_fragment_potential(fragment, weights, bounds)
+        ranked.append((high, low, pi, pname, weights, bounds))
+    return best_gs, best_gs_name, ranked
 
 
 def best_potential(fragment, ranked, likely,

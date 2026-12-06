@@ -21,7 +21,7 @@ Where to look when changing X
   snapshot, via `_sortie_progress()`. `-` where the capture has not
   carried the ladders; the sort is on the NUMBER, not the `3/16`.
 - **The Excursion column** — `excursions.counts()` over the raw
-  snapshot, via `_excursion_cell()`; sorted the same way.
+  snapshot, via `views.heroes.excursion_cell()`; sorted the same way.
 - **The detail pane** — `show_hero_details()`: character card (ONE Text
   widget holding the build-stat block, the Affinity bonus, the Sets and
   the Potential nodes), partner card, equipped MFs frame.
@@ -36,8 +36,9 @@ Where to look when changing X
   is what keeps moving through the list smooth.
 - **Build stats** — `HERO_STAT_ROWS` / `HERO_STAT_DISPLAY` set the two
   columns, laid out on the Text widget's tab stops.
-  `_format_stats_text` builds the block, `_format_sets_text` the Sets
-  lines.
+  `views.heroes.stats_text` builds the block, `sets_text` the Sets
+  lines; what the card and the list say is `views/heroes.py`, how
+  they are drawn is this tab.
 - **Per-piece GS** — `compute_fragment_gs()` with the PER-CHARACTER
   preset's weights, not the globally applied ones. The list's GS column
   does the same; **the two must agree.**
@@ -66,7 +67,6 @@ from tkinter import ttk, messagebox
 from tkinter import font as tkfont
 
 import excursions
-import game_client
 import perf_log
 import sortie_progress
 
@@ -76,49 +76,33 @@ from ui.utils.checkbox import make_checkbox
 from ui.utils.tooltip import Tooltip
 from ui.utils.combobox_nav import bind_combobox_nav
 from ui.utils.type_ahead import attach, find
-from game_data.characters import CHARACTERS
 from game_data import (
-    EQUIPMENT_SLOTS, set_bonus, STATS, RARITY_COLORS, RARITY_BG_COLORS,
-    RARITY_STARTING_SUBSTATS, ATTRIBUTE_COLORS, PARTNER_EXP_TABLE,
-    get_character_by_name, get_partner, get_partner_stats,
-    get_partner_passive_info, get_potential_stat, get_potential_stat_bonus,
-    get_potential_node_does, POTENTIAL_NODES, POTENTIAL_MAX_TOTAL,
+    RARITY_COLORS, RARITY_BG_COLORS,
+    ATTRIBUTE_COLORS, get_character_by_name,
 )
-from game_data.constants import DISPLAY_NAMES, FRIENDSHIP_BONUSES
 from game_data.potential_7 import node_words
-from game_data.sets import named_sets, set_pieces
-from game_data.sets import set_name as set_name_of
-from models import Stat
-from models.memory_fragment import compute_gs_bounds, normalize_gs
+from models.memory_fragment import compute_gs_bounds
 from ui.scaling import px, px_after, px_spans, text_px
-
-
-# UI label shown when a character has no preset assigned (default 1.0 weights).
-DEFAULT_PRESET_LABEL = "Default Preset (all weights are 1.0)"
-
-
-
-# Build-stat rows under the Character card: (left column key, right
-# column key). None leaves that half of the row empty -- Element has no
-# left-hand partner. Laid out on the Text widget's tab stops rather than
-# by padding the text, so the two value columns align in a proportional
-# font.
-HERO_STAT_ROWS = [
-    ("ATK", "CRate"),
-    ("DEF", "CDmg"),
-    ("HP", "Extra DMG%"),
-    ("Ego", "DoT%"),
-    (None, "Element"),
-]
-
-# Stat key -> the label shown for it. "Element" isn't a calculate_build_stats
-# key; it's the summed matching-element DMG% mains, computed in
-# show_hero_details.
-HERO_STAT_DISPLAY = {
-    "ATK": "ATK", "DEF": "DEF", "HP": "HP", "Ego": "Ego",
-    "CRate": "Crit%", "CDmg": "CDMG", "Extra DMG%": "Extra%",
-    "DoT%": "DoT%", "Element": "Element",
-}
+from views import heroes as view
+from views.heroes import (
+    CHAR_BLOCK_TAG,
+    CHAR_NODE_TAG,
+    CHAR_NODE_WORDS,
+    CHAR_SUBLIST_INDENT,
+    DEFAULT_PRESET_LABEL,
+    GEAR_SUBSTAT_ROWS,
+    HERO_COL_IDS,
+    HERO_COL_TITLES,
+    HERO_MISSING_FADE,
+    HERO_SHOW_MISSING_KEY,
+    HERO_TAG_MISSING,
+    HERO_TAG_UNKNOWN,
+    _fade,
+    _node_words_tag,
+    char_card_plain_lines,
+    compute_fragment_gs,
+    widest_node_wording,
+)
 
 # Width of one Equipped Memory Fragments cell. Stated: the set
 # description wraps to it, so it decides how many rows a description
@@ -141,11 +125,6 @@ GEAR_CELL_PADX = 4
 # on both sides. Tab stops are measured from the left edge of the text's
 # DISPLAY area, which starts after padx.
 GEAR_TEXT_W = GEAR_CELL_W - 2 * GEAR_CELL_BD - 2 * GEAR_CELL_PADX
-
-# Substat rows a gear cell always reserves. Four is the maximum any
-# rarity reaches, so a cell is the same shape at every level and the
-# set line below always lands in the same place.
-GEAR_SUBSTAT_ROWS = 4
 
 # The grid of cells: three rows of two, one per slot.
 GEAR_ROWS = 3
@@ -249,19 +228,6 @@ CHAR_NODE_TAB_LEVEL = 67   # right stop: end of the level column
 # spacing: label ↔ its element -- run, run ↔
 CHAR_NODE_TAB_DESC = 72    # left stop: start of the description column
 
-# The tag those stops live on, and what marks the lines that take it.
-CHAR_NODE_TAG = "nodes"
-
-# The nodes whose effect is the combatant's own (node 7, node 5.1), by
-# wire number: their short description carries the game's own words
-# for the node as a tooltip (`potential_7.node_words`), on a tag of its
-# own per node. Not the level beside it: a `Y` says nothing to explain.
-CHAR_NODE_WORDS = tuple(game_client.OWN_TEXT_NODES.values())
-
-
-def _node_words_tag(wire):
-    return f"node_words_{wire}"
-
 # Tab stops inside a gear cell, in pixels from the text's left edge. The
 # cell is one Text widget, so its columns are tab stops rather than
 # packed frames, and these are the only levers on them.
@@ -288,6 +254,11 @@ GEAR_TAB_SUB = 26        # left stop: where the substat text starts
 # spacing: element and its label ↔ element and its label -- run, run ↔
 GEAR_GS_POT_GAP = "  "
 
+# What separates the slot's name from its level on the top row. Two
+# spaces, and they ARE the lever, for the reason GEAR_GS_POT_GAP gives.
+# spacing: label ↔ its element -- run, run ↔
+GEAR_SLOT_LEVEL_GAP = "  "
+
 # The Character panel's own border and the Text's horizontal inset,
 # repeated here for the same reason the gear cell's are: the panel is
 # sized before it is mapped, when `winfo_width()` still reads 1. Keep
@@ -301,87 +272,6 @@ CHAR_TEXT_PADX = 4
 # left once the gear cells below have theirs, so the space under the
 # last line is slack.
 CHAR_TEXT_PADY = 1
-
-# Lines the Character panel always reserves under each heading, filled
-# with blanks when there is less to say, so its height is the same for
-# every combatant.
-#
-# Six slots hold at most three 2-piece sets, or two sets plus a Flex
-# token -- three lines either way.
-CHAR_SETS_LINES = 3
-# One per node of the potential tree, so the block's height does not
-# move between combatants. `POTENTIAL_NODES` is the list; padding to
-# its length rather than stating a number keeps the two together.
-CHAR_POTENTIAL_LINES = len(POTENTIAL_NODES)
-
-# What a node that only unlocks reads, taken and untaken. Letters, not
-# a tick and a cross: the glyphs are not in every face this app draws
-# in, and a check holds the panels to ASCII for that reason.
-CHAR_NODE_TAKEN = "Y"
-CHAR_NODE_UNTAKEN = "-"
-# Indents every line under a heading, so the card's four blocks read as
-# the same kind of list.
-CHAR_SUBLIST_INDENT = "  "
-
-# The card's headings, in the order the blocks come.
-CHAR_STATS_HEADING = "Stats:"
-CHAR_BONUS_HEADING = "Affinity Bonus:"
-CHAR_SETS_HEADING = "Sets:"
-CHAR_POTENTIAL_HEADING = "Potential:"
-# The tag on every heading after the first, which carries the gap
-# between blocks (`rule_card_text`).
-CHAR_BLOCK_TAG = "block"
-# What the Affinity Bonus and Potential blocks read for a combatant the
-# capture has nothing on -- one the user does not own.
-CHAR_NO_DATA = "No character data available"
-
-
-def _bonus_line(atk, def_, hp):
-    """The Affinity Bonus block's one line."""
-    return f"{CHAR_SUBLIST_INDENT}ATK +{atk}  DEF +{def_}  HP +{hp}"
-
-
-def widest_node_wording(measure):
-    """(text, px) for the widest third column any node line can show:
-    what the node does, from the game data, for every combatant."""
-    wordings = set()
-    for res_id, data in CHARACTERS.items():
-        if not isinstance(data, dict):
-            continue
-        for node in POTENTIAL_NODES:
-            if not node.stat:
-                wordings.add(get_potential_node_does(res_id, node))
-                continue
-            for level in range(node.max_level + 1):
-                stat, bonus = get_potential_stat_bonus(
-                    res_id, node.wire, level)
-                if stat is None:
-                    stat, bonus = get_potential_stat(res_id, node.wire), None
-                if stat is None:
-                    continue
-                what = DISPLAY_NAMES.get(stat, stat)
-                wordings.add(f"{what} +{bonus:g}%" if bonus else what)
-    wordings.discard(None)
-    wordings.discard("")
-    if not wordings:
-        return "", 0
-    best = max(wordings, key=measure)
-    return best, measure(best)
-
-
-def char_card_plain_lines():
-    """Every line the card can render that carries no tab stop: the
-    headings, each Affinity level's bonus, every set name, and the
-    placeholders."""
-    lines = {CHAR_STATS_HEADING, CHAR_BONUS_HEADING, CHAR_SETS_HEADING,
-             CHAR_POTENTIAL_HEADING, CHAR_SUBLIST_INDENT + CHAR_NO_DATA,
-             CHAR_SUBLIST_INDENT + "-", CHAR_SUBLIST_INDENT + "None",
-             f"{CHAR_SUBLIST_INDENT}{len(EQUIPMENT_SLOTS)} Flex"}
-    lines.update(_bonus_line(atk, def_, hp)
-                 for _level, atk, def_, hp in FRIENDSHIP_BONUSES)
-    lines.update(CHAR_SUBLIST_INDENT + set_name_of(set_id)
-                 for set_id in named_sets())
-    return lines
 
 
 def char_content_px(font):
@@ -471,52 +361,6 @@ def _char_panel_w(content_px):
 # the middle.
 HERO_COL_PX = [67, 17, 58, 59, 25, 42, 26, 45, 25, 66, 25, 130, 55, 36]
 
-# Treeview column ids, and the heading each shows. The id IS the sort
-# key, so a heading click needs no lookup table.
-HERO_COL_IDS = ("name", "grade", "attribute", "class", "level", "nodes",
-                "ego", "affinity", "gs", "partner", "partner_level",
-                "preset", "excursion", "sortie")
-HERO_COL_TITLES = ("Combatant", "★", "Attribute", "Class", "LVL",
-                   "Nodes", "Ego", "Affinity", "GS", "Partner", "LVL",
-                   "Preset", "Excursion", "Sortie")
-
-# What the Excursion column reads where the capture has not carried the
-# excursion board. NOT `0/7`, which is what a combatant who has been on
-# no excursion reads.
-HERO_EXCURSION_NO_DATA = "-"
-
-# Tag for a row whose Element the program does not know, so it still gets
-# an explicit foreground rather than inheriting the theme's.
-HERO_TAG_UNKNOWN = "_unknown_element"
-
-# Prefix for the dimmed variant of an Element's row colour, worn by a
-# combatant the user has not obtained. A Treeview tag colours a whole
-# ROW and a row cannot carry two, so a missing row cannot be grey with
-# a coloured Element cell -- it is one colour, and this makes that
-# colour say both things at once.
-HERO_TAG_MISSING = "_missing:"
-
-# How far a missing row's colour is pulled toward the dim foreground.
-# Far enough that a full roster reads as two groups at a glance, near
-# enough that the Element is still the thing the colour says.
-HERO_MISSING_FADE = 0.62
-
-# Where the `Show missing characters` checkbox keeps its state.
-HERO_SHOW_MISSING_KEY = "combatants_show_missing"
-
-
-def _padded_sublist(tokens):
-    """Indented lines, one per token, padded to CHAR_SETS_LINES.
-
-    Every path through the Sets block comes here, the empty one included
-    -- an early `return "None"` skipped both the indent and the padding,
-    so an ungeared combatant's panel was a different shape from everyone
-    else's.
-    """
-    lines = [CHAR_SUBLIST_INDENT + t for t in tokens[:CHAR_SETS_LINES]]
-    lines += [""] * (CHAR_SETS_LINES - len(lines))
-    return "\n".join(lines)
-
 
 def _default_font():
     """TkDefaultFont, or an explicit equivalent when it isn't registered.
@@ -530,66 +374,6 @@ def _default_font():
         return tkfont.nametofont("TkDefaultFont")
     except Exception:
         return tkfont.Font(family="Segoe UI", size=9)
-
-
-
-
-def compute_fragment_gs(
-    fragment, weights: dict, bounds: tuple[float, float] | None = None
-) -> float:
-    """Pure function: gear score for one fragment using the given stat
-    weights, normalized to a 0-100 scale via the preset's theoretical bounds.
-
-    Substats only -- main stats are intentionally excluded (matches the
-    formulas in memory_fragment.py and scoring_tab.py). However, the
-    fragment's main stat type DOES affect normalization: bounds passed in
-    (or computed lazily here) exclude that stat from the substat pool, so
-    100 is reachable for any fragment given perfect substats relative to
-    its main-stat constraint (Philosophy B).
-
-    Args:
-        weights: stat_name -> weight (missing keys default to 1.0).
-        bounds:  pre-computed (min_raw, max_raw) for these weights with the
-                 fragment's main stat excluded. Pass it in when scoring
-                 many fragments under the same preset -- cache by main_stat
-                 name to share across fragments with the same main.
-                 Computed lazily otherwise.
-    """
-    raw = 0.0
-    for sub in fragment.substats:
-        stat_info = STATS.get(
-            sub.raw_name, (sub.name, sub.name, sub.is_percentage, 1.0, 0.5)
-        )
-        max_roll = stat_info[3]
-        if max_roll <= 0:
-            continue
-        normalized = sub.value / (max_roll * sub.roll_count)
-        weight = weights.get(sub.name, 1.0)
-        raw += normalized * sub.roll_count * weight
-    raw *= 10
-
-    if bounds is None:
-        main_name = fragment.main_stat.name if fragment.main_stat else None
-        bounds = compute_gs_bounds(weights, exclude_stat=main_name)
-    return normalize_gs(raw, bounds)
-
-
-def _fade(colour: str, toward: str, amount: float) -> str:
-    """`colour` mixed `amount` of the way toward `toward`.
-
-    Mixing rather than dimming: a plain darken pushes every Element
-    toward black and they stop telling each other apart at the bottom.
-    Toward the dim foreground they keep their hue and lose their
-    insistence, which is what a row for something the user does not own
-    should do.
-    """
-    def parts(value):
-        value = value.lstrip("#")
-        return [int(value[i:i + 2], 16) for i in (0, 2, 4)]
-
-    a, b = parts(colour), parts(toward)
-    return "#" + "".join(
-        f"{round(x + (y - x) * amount):02x}" for x, y in zip(a, b, strict=True))
 
 
 class HeroesTab(BaseTab):
@@ -1159,47 +943,10 @@ class HeroesTab(BaseTab):
         `characters` payload doesn't read as a change.
 
         Anything not covered here goes stale silently, so callers treat a
-        raised exception as "changed" and rebuild.
+        raised exception as "changed" and rebuild. `view.display_signature`
+        is the summary.
         """
-        u = self.optimizer.user_info
-        chars = sorted(
-            (
-                name, ci.res_id, ci.level, ci.max_level, ci.limit_break,
-                ci.exp, ci.friendship_index,
-                # Every node, not the two stat ones: the list's Nodes
-                # column and the panel's ten lines both read the whole
-                # tree, and a node taken during a live capture has to
-                # move them.
-                tuple(sorted(ci.potential_nodes.items())),
-                ci.partner_id, ci.partner_res_id, ci.partner_name,
-                ci.partner_level, ci.partner_max_level,
-                ci.partner_limit_break,
-            )
-            for name, ci in self.optimizer.character_info.items()
-        )
-        gear = sorted(
-            (f.equipped_to, getattr(f, "id", 0) or 0, f.slot_num, f.level)
-            for f in self.optimizer.fragments if f.equipped_to
-        )
-        # The Excursion column reads the excursion board, which is not
-        # in CharacterInfo and so is not in `chars` above. Left out, an
-        # excursion taken during a live capture would leave the count
-        # showing its old value with nothing to say it had moved.
-        board = tuple(sorted(excursions.counts(self.optimizer.raw_data).items()))
-        # Same for the Sortie column, which reads the two ladders off
-        # the raw snapshot. Finishing a rung during a live capture has
-        # to move it, and nothing else here would notice.
-        ladders = tuple(sorted(
-            sortie_progress.progress(
-                getattr(self.optimizer, "raw_data", None)).items()))
-        return (
-            (u.nickname, u.level, u.login_total, u.login_continuous,
-             u.login_highest_continuous),
-            tuple(chars),
-            tuple(gear),
-            board,
-            ladders,
-        )
+        return view.display_signature(self.optimizer)
 
     def _on_show_missing_toggle(self):
         """Persist `Show missing characters`, then rebuild the list. The
@@ -1232,24 +979,6 @@ class HeroesTab(BaseTab):
                 sortie_progress.to_console(complaint)
         return found
 
-    @staticmethod
-    def _excursion_cell(board, char_info):
-        """(count, shown) for one combatant's Excursion cell, the count
-        None where there is nothing to sort by.
-
-        A snapshot the excursion board never reached reads `-`, where a
-        combatant with no row on a board that DID arrive reads 0: the
-        server sends the board whole, so an absent row is a count.
-
-        The denominator is PER COMBATANT, the game client's count of
-        that combatant's types: no snapshot states a maximum. See
-        `excursions.total`.
-        """
-        if char_info is None or not board:
-            return None, HERO_EXCURSION_NO_DATA
-        count = board.get(char_info.res_id, 0)
-        return count, f"{count}/{excursions.total(char_info.res_id)}"
-
     def refresh_heroes(self):
         """Refresh the heroes list."""
         # The selection is restored by NAME, not by index. A rebuild runs
@@ -1267,172 +996,31 @@ class HeroesTab(BaseTab):
         self.hero_data_list.clear()
         self.selected_hero_index = -1
 
-        # Update user info - match original format
-        user = self.optimizer.user_info
-        if user.nickname:
-            user_text = (
-                f"User: {user.nickname}  |  Level {user.level}  |  "
-                f"Logins: {user.login_total}, Streak {user.login_continuous} (Best: {user.login_highest_continuous})"
-            )
-        else:
-            user_text = "No user data available"
-        self.user_info_label.config(text=user_text)
+        self.user_info_label.config(
+            text=view.user_line(self.optimizer.user_info))
 
         sortie = self._sortie_progress()
         board = excursions.counts(getattr(self.optimizer, "raw_data", None))
 
-        # Every combatant the capture knows about. `optimizer.characters`
-        # holds only those wearing a fragment, which is the smallest of
-        # the three sets and never the roster.
-        owned = (set(self.optimizer.characters.keys())
-                 | set(self.optimizer.character_info.keys()))
-        all_heroes = set(owned)
-        if self.show_missing_var is not None and self.show_missing_var.get():
-            # ...plus everyone in the game the user has not obtained. In
-            # ADDITION to what the list already shows, so a combatant
-            # captured but absent from CHARACTERS -- a release this build
-            # has no entry for -- is still listed.
-            all_heroes |= {c["name"] for c in CHARACTERS.values()
-                           if isinstance(c, dict) and c.get("name")}
+        owned, all_heroes = view.roster(
+            self.optimizer, self.show_missing_var is not None
+            and self.show_missing_var.get())
 
-        # Build hero data for sorting
         for hero in all_heroes:
             gear = self.optimizer.characters.get(hero, [])
-            char_info = self.optimizer.character_info.get(hero)
-
             preset_name = self._get_assigned_preset(hero)
-            gs = self._hero_gs(gear, preset_name)
-            preset_display = "-" if preset_name is None else preset_name
+            self.hero_data_list.append(view.hero_row(
+                hero, self.optimizer.character_info.get(hero), preset_name,
+                self._hero_gs(gear, preset_name), hero not in owned, board,
+                sortie))
 
-            hero_data = get_character_by_name(hero)
-            grade = hero_data.get("grade", 0)
-            attribute = hero_data.get("attribute", "Unknown")
-            hero_class = hero_data.get("class", "Unknown")
-
-            if char_info:
-                level = char_info.level
-                max_level = char_info.max_level
-                nodes = sum(char_info.potential_nodes.values())
-                ego = char_info.limit_break
-                affinity = char_info.friendship_index
-                res_id = char_info.res_id
-                # Partner column: name + level. Unknown equipped partners
-                # show "#res_id" (matching the detail card's fallback);
-                # no partner -> "-". Pure attribute access on the already-
-                # parsed CharacterInfo -- no table scans, so no caching
-                # needed in this loop.
-                if char_info.partner_id:
-                    pname = char_info.partner_name
-                    if not pname or pname == "Unknown":
-                        pname = (f"#{char_info.partner_res_id}"
-                                 if char_info.partner_res_id else "?")
-                    partner_str = f"{pname} {char_info.partner_level}"
-                    partner_name_part = pname
-                    partner_level_part = str(char_info.partner_level)
-                else:
-                    partner_str = "-"
-                    partner_name_part = "-"
-                    partner_level_part = ""
-            else:
-                level = 0
-                max_level = 0
-                nodes = 0
-                ego = 0
-                affinity = 0
-                res_id = 0
-                partner_str = "-"
-                partner_name_part = "-"
-                partner_level_part = ""
-
-            excursion_done, excursion_str = self._excursion_cell(
-                board, char_info)
-
-            self.hero_data_list.append({
-                "name": hero,
-                # Not in the capture at all: every number on the row is a
-                # placeholder, and its colour says so.
-                "missing": hero not in owned,
-                "grade": grade,
-                "attribute": attribute,
-                "class": hero_class,
-                "level": level,
-                "max_level": max_level,
-                # Summed node levels. The NUMBER, not the `42/45` the
-                # cell shows -- a sort on the string would order 9
-                # after 42.
-                "nodes": nodes,
-                "ego": ego,
-                "affinity": affinity,
-                "gs": gs,
-                "partner": partner_str,
-                # Split parts for the two-label Partner cell (name left-
-                # aligned, level right-aligned); "partner" above stays the
-                # combined string for sorting.
-                "partner_name_part": partner_name_part,
-                "partner_level_part": partner_level_part,
-                "preset": preset_display,
-                # Excursion types done, the NUMBER for the sort, and the
-                # `7/7` the cell shows.
-                "excursion_done": excursion_done,
-                "excursion": excursion_str,
-                # How many Sortie rungs this combatant has finished, or
-                # None where the capture has not carried the ladders.
-                # The NUMBER, so the column sorts 10 after 3 rather than
-                # before it.
-                "sortie_done": (sortie.get(res_id) or (None,))[0],
-            })
-
-        # Sort heroes
-        sort_key_map = {
-            "name": lambda h: h["name"],
-            "grade": lambda h: h["grade"],
-            "attribute": lambda h: h["attribute"],
-            "class": lambda h: h["class"],
-            "level": lambda h: h["level"],
-            "nodes": lambda h: h["nodes"],
-            "ego": lambda h: h["ego"],
-            "affinity": lambda h: h["affinity"],
-            "gs": lambda h: h["gs"],
-            "partner": lambda h: h["partner_name_part"],
-            "partner_level": lambda h: h["partner_level_part"],
-            "preset": lambda h: h["preset"],
-            # Unknown sorts as its own group rather than as zero, so a
-            # roster the capture has no ladders (or board) for does not
-            # read as everyone being equally behind.
-            "excursion": lambda h: (h["excursion_done"] is not None,
-                                    h["excursion_done"] or 0),
-            "sortie": lambda h: (h["sortie_done"] is not None,
-                                 h["sortie_done"] or 0),
-        }
-
-        key_func = sort_key_map.get(self.hero_sort_col, lambda h: h["name"])
-        self.hero_data_list.sort(key=key_func, reverse=self.hero_sort_reverse)
+        view.sort_rows(self.hero_data_list, self.hero_sort_col,
+                       self.hero_sort_reverse)
 
         # One insert per row. The row's iid is its index in
         # hero_data_list, so a selection maps back to its data with int().
         for i, h in enumerate(self.hero_data_list):
-            level_str = str(h["level"]) if h["max_level"] > 0 else "-"
-            ego_str = f"E{h['ego']}" if h['max_level'] > 0 else "-"
-            gs_str = f"{h['gs']:.0f}" if h['gs'] > 0 else "-"
-            affinity_str = (str(h["affinity"]) if h["max_level"] > 0 else "-")
-
-            nodes_str = (f"{h['nodes']}/{POTENTIAL_MAX_TOTAL}"
-                         if h["max_level"] > 0 else "-")
-
-            sortie_str = ("-" if h["sortie_done"] is None
-                          else f"{h['sortie_done']}/{sortie_progress.TOTAL}")
-
-            values = (h["name"], f"{h['grade']}*", h["attribute"], h["class"],
-                      level_str, nodes_str, ego_str, affinity_str, gs_str,
-                      h["partner_name_part"], h["partner_level_part"],
-                      h["preset"], h["excursion"], sortie_str)
-            # The row's Element tag is what colours it. An Element the
-            # program has no colour for falls back to the plain
-            # foreground rather than the theme's default.
-            tag = (h["attribute"] if h["attribute"] in ATTRIBUTE_COLORS
-                   else HERO_TAG_UNKNOWN)
-            if h.get("missing"):
-                tag = HERO_TAG_MISSING + tag
+            values, tag = view.row_cells(h)
             self.hero_tree.insert("", tk.END, iid=str(i), values=values,
                                   tags=(tag,))
 
@@ -1456,9 +1044,7 @@ class HeroesTab(BaseTab):
             self.hero_sort_reverse = not self.hero_sort_reverse
         else:
             self.hero_sort_col = col
-            self.hero_sort_reverse = col in ["gs", "grade", "ego", "affinity",
-                                         "partner_level", "excursion",
-                                         "sortie"]
+            self.hero_sort_reverse = view.first_reverse(col)
 
         self.refresh_heroes()
 
@@ -1547,243 +1133,6 @@ class HeroesTab(BaseTab):
                     perf_log.log("heroes:select", char=n, work=w,
                                  settle=time.perf_counter() - s - w)
                 )
-
-    @staticmethod
-    def _format_bonus_text(char_info) -> str:
-        """The Affinity Bonus block's line, or a dash with no capture.
-
-        The level itself is the list's Affinity column; this is what it
-        grants.
-        """
-        if not char_info:
-            return CHAR_SUBLIST_INDENT + "-"
-        return _bonus_line(*char_info.friendship_bonus[:3])
-
-    def _format_potential_text(self, char_info) -> str:
-        """The Potential block: one line per node of the tree, in the
-        same shape whether or not the node is levelled, so the block
-        does not change height between combatants. `POTENTIAL_NODES` is
-        the order. With no capture, the placeholder in the first line
-        and the rest blank, still to the block's height."""
-        if char_info:
-            lines = [self._format_node_line(char_info, node)
-                     for node in POTENTIAL_NODES]
-        else:
-            lines = [CHAR_SUBLIST_INDENT + CHAR_NO_DATA]
-        lines = lines[:CHAR_POTENTIAL_LINES]
-        lines += [""] * (CHAR_POTENTIAL_LINES - len(lines))
-        return "\n".join(lines)
-
-    def _format_node_line(self, char_info, node):
-        """One node's line in the Character panel.
-
-        THREE COLUMNS, separated by tabs and ruled by the stops on
-        `CHAR_NODE_TAG`: the node's name, its level or whether it is
-        taken, and what it does. A node with nothing to say in the
-        third column emits no tab for it, so the line ends at its
-        level rather than at a stop.
-
-        Which shape the middle column takes is a property of the NODE
-        rather than of the combatant, so the block keeps its columns
-        whoever is selected:
-
-        * a node that only unlocks reads `Y` or `-`;
-        * a STAT node reads its level, and its third column is what it
-          raises -- per character, and known before the node is taken,
-          so even an unlevelled one names its stat. `?` there means
-          this build has no entry for the combatant at all;
-        * every other node reads its level and what it improves.
-        """
-        level = char_info.potential_nodes.get(node.wire, 0)
-        does = get_potential_node_does(char_info.res_id, node)
-
-        if node.stat:
-            stat, bonus = get_potential_stat_bonus(
-                char_info.res_id, node.wire, level)
-            if stat is None:
-                stat = get_potential_stat(char_info.res_id, node.wire)
-                bonus = None
-            if stat is None:
-                does = "?"
-            else:
-                does = DISPLAY_NAMES.get(stat, stat)
-                if bonus:
-                    does = f"{does} +{bonus:g}%"
-            shown = str(level)
-        elif node.max_level == 1:
-            # `Y` and `-`, not a tick and a cross: the panels this app
-            # draws are read in fonts whose glyph coverage a check
-            # enforces, and those two are not in all of them.
-            shown = CHAR_NODE_TAKEN if level else CHAR_NODE_UNTAKEN
-        else:
-            shown = str(level)
-
-        line = f"{CHAR_SUBLIST_INDENT}Node {node.shown}:\t{shown}"
-        return f"{line}\t{does}" if does else line
-
-    def _format_stats_text(self, stat_values: dict) -> str:
-        """Build the two-column build-stat block for the Character card.
-
-        Cells are separated by TAB characters and land on the tab stops
-        configured in _compute_and_apply_fixed_sizes: value stops are
-        right-aligned so the numbers line up despite the proportional
-        font, name stops left-aligned. A row whose left key is None still
-        emits both of the left pair's tabs, so the right-hand column stays
-        on its own stops.
-
-        stat_values maps stat key -> already-formatted string; missing
-        keys render as "-", which is what a combatant the snapshot does
-        not hold shows. One wearing no fragments shows its stats without
-        them (`show_hero_details`).
-
-        Each line opens on the indent every block under a heading has.
-        The stops are measured from the Text's edge, not from the
-        indent, so they carry it too (`_compute_and_apply_fixed_sizes`).
-        """
-        lines = []
-        for left_key, right_key in HERO_STAT_ROWS:
-            if left_key is None:
-                left = "\t"
-            else:
-                left = (f"{HERO_STAT_DISPLAY[left_key]}\t"
-                        f"{stat_values.get(left_key, '-')}")
-            right = ""
-            if right_key is not None:
-                right = (f"{HERO_STAT_DISPLAY[right_key]}\t"
-                         f"{stat_values.get(right_key, '-')}")
-            lines.append(f"{CHAR_SUBLIST_INDENT}{left}\t{right}")
-        return "\n".join(lines)
-
-    def _format_character_card(self, hero_name: str, stat_values: dict) -> str:
-        """The full Character card text: the stat block, the Affinity
-        bonus, the Sets and the Potential nodes, in that order.
-
-        The combatant's level, grade, element, class, Ego Manifestation
-        and Affinity level are the list's columns, and the card does not
-        repeat them.
-        """
-        char_info = self.optimizer.character_info.get(hero_name)
-        return (
-            f"{CHAR_STATS_HEADING}\n{self._format_stats_text(stat_values)}\n"
-            f"{CHAR_BONUS_HEADING}\n{self._format_bonus_text(char_info)}\n"
-            f"{CHAR_SETS_HEADING}\n{self._format_sets_text(hero_name)}\n"
-            f"{CHAR_POTENTIAL_HEADING}\n"
-            f"{self._format_potential_text(char_info)}"
-        )
-
-    def _tag_node_words(self, card: str) -> None:
-        """Put each node in `CHAR_NODE_WORDS` on its tooltip tag: the
-        line's description, past its second tab. A node the game client
-        has no words for stays untagged, since the tag's underline
-        promises a tip, and so does a line with no description."""
-        res_id = self._card_res_id
-        lines = card.split("\n")
-        for node in POTENTIAL_NODES:
-            if node.wire not in CHAR_NODE_WORDS or not res_id \
-                    or not node_words(res_id, node.wire):
-                continue
-            prefix = f"{CHAR_SUBLIST_INDENT}Node {node.shown}:\t"
-            for number, line in enumerate(lines, start=1):
-                does = line.find("\t", len(prefix)) \
-                    if line.startswith(prefix) else -1
-                if does >= 0:
-                    self.hero_char_text.tag_add(
-                        _node_words_tag(node.wire),
-                        f"{number}.{does + 1}", f"{number}.end")
-
-    def _format_partner_text(self, char_info) -> str:
-        """Build the Partner-frame text for a CharacterInfo.
-
-        Mirrors the three partner states from show_hero_details: known
-        partner -> full card; equipped-but-unknown res_id -> id line; no
-        partner -> placeholder. char_info=None -> "No partner data".
-        """
-        if char_info is None:
-            return "No partner data"
-        if char_info.partner_name:
-            partner_stats = get_partner_stats(char_info.partner_res_id, char_info.partner_level)
-            partner_data = get_partner(char_info.partner_res_id)
-            partner_grade = partner_data.get("grade", 3)
-            partner_class = partner_data.get("class", "Unknown")
-            passive_info = get_partner_passive_info(
-                char_info.partner_res_id, char_info.partner_limit_break
-            )
-            # Partner res_id not in PARTNERS: get_partner falls back to the
-            # DEFAULT_PARTNER placeholder whose name is "Unknown" -- show
-            # the res_id AS the name so the user can identify/report the
-            # missing entry (partners.py's docstring expects exactly this
-            # workflow).
-            display_name = char_info.partner_name
-            if display_name == "Unknown" or partner_data.get("name") == "Unknown":
-                display_name = f"#{char_info.partner_res_id}"
-            # The Exploration Passives, one a line, at the partner's own
-            # limit break, under everything else.
-            exploration = "".join(
-                f"\n{name}: {text}"
-                for name, text in passive_info["exploration"])
-            # The level against the top any partner reaches, the exp
-            # table's last row (the client's where it was read), not
-            # against the cap the partner's promotion sets.
-            top = PARTNER_EXP_TABLE[-1][1] if PARTNER_EXP_TABLE else 60
-            head = "  |  ".join((
-                display_name,
-                f"{partner_grade:g}★ {partner_class}",
-                f"LVL: {char_info.partner_level}/{top}",
-                f"Ego: E{char_info.partner_limit_break}",
-                f"Stats: ATK+{partner_stats['atk']}, "
-                f"DEF+{partner_stats['def']}, HP+{partner_stats['hp']}"))
-            return (
-                f"{head}\n"
-                f"\n{passive_info['passive_name']}  [Passive]\n"
-                f"{passive_info['passive_desc']}\n"
-                f"\n{passive_info['ego_name']} - {passive_info['ego_cost']} EP  [Ego Skill]\n"
-                f"{passive_info['ego_desc']}"
-                + (f"\n\n[Exploration Passives]{exploration}"
-                   if exploration else "")
-            )
-        elif char_info.partner_id:
-            if char_info.partner_res_id:
-                return (f"Unknown partner "
-                        f"(res_id {char_info.partner_res_id}, "
-                        f"instance {char_info.partner_id})")
-            return f"Unknown partner (instance {char_info.partner_id})"
-        return "No partner equipped"
-
-    def _format_sets_text(self, hero_name: str) -> str:
-        """The Sets line for a character: the ACTIVE set names (those whose
-        equipped count meets their piece requirement), WITHOUT piece
-        counts, plus an "N Flex" token for leftover slots, comma-separated.
-        Mirrors the Optimizer Results "Sets" logic, but for a set the
-        program has no entry for: the card says what is worn, so that set
-        counts by the game client's pieces and shows by its name, where
-        the optimizer, with no model to weigh it by, takes it for flex.
-
-        Shared by show_hero_details and the fixed-size computation so both
-        measure the same string.
-        """
-        gear = self.optimizer.characters.get(hero_name, [])
-        if not gear:
-            return _padded_sublist(["None"])
-        set_counts = {}
-        for p in gear:
-            set_counts[p.set_id] = set_counts.get(p.set_id, 0) + 1
-        active_names = []
-        flex = 0
-        for sid, cnt in set_counts.items():
-            pieces = set_pieces(sid)
-            if pieces is None:
-                flex += cnt
-                continue
-            if cnt >= pieces:
-                active_names.append(set_name_of(sid))
-                flex += cnt - pieces
-            else:
-                flex += cnt
-        active_names.sort()
-        parts = list(active_names)
-        if flex > 0:
-            parts.append(f"{flex} Flex")
-        return _padded_sublist(parts)
 
     def _pin_gear_cells(self):
         """Hold the six fragment cells at their size: the stated width,
@@ -1897,8 +1246,7 @@ class HeroesTab(BaseTab):
         # Update the "Assign preset to X for custom Gear Score:" label and the
         # combobox state for this character.
         self.preset_assign_label.config(
-            text=f"Assign preset to {hero_name} for custom Gear Score:"
-        )
+            text=view.PRESET_ASSIGN % hero_name)
         self._refresh_preset_dropdown_values()
         assigned = self._get_assigned_preset(hero_name)
         if assigned is None:
@@ -1913,7 +1261,7 @@ class HeroesTab(BaseTab):
         # card is written at the END of this method instead of here: it now
         # includes the build stats, which aren't known until the gear loop
         # below has run.
-        partner_text = self._format_partner_text(char_info)
+        partner_text = view.partner_text(char_info)
         self.hero_partner_text.config(state=tk.NORMAL)
         self.hero_partner_text.delete("1.0", tk.END)
         self.hero_partner_text.insert("1.0", partner_text)
@@ -1952,53 +1300,22 @@ class HeroesTab(BaseTab):
         # the same formula gives them with no fragment in it. Only one
         # the snapshot does not hold has none to show.
         if char_info is not None:
-            stats = self.optimizer.calculate_build_stats(gear, hero_name)
-
-            # Element% = matching-element DMG% main(s) for this character's
-            # attribute (0 for Unknown-attribute characters, since the
-            # Combatants tab has no element override).
-            attribute = get_character_by_name(hero_name).get("attribute", "Unknown")
-            elem_pct = 0.0
-            if attribute and attribute != "Unknown":
-                target = f"{attribute} DMG%"
-                elem_pct = sum(p.main_stat.value for p in gear
-                               if p.main_stat and p.main_stat.name == target)
-
-            stat_values = {
-                "ATK": f"{stats.get('ATK', 0):.0f}",
-                "DEF": f"{stats.get('DEF', 0):.0f}",
-                "HP": f"{stats.get('HP', 0):.0f}",
-                "Ego": f"{stats.get('Ego', 0):.0f}",
-                "CRate": f"{stats.get('CRate', 0):.1f}%",
-                "CDmg": f"{stats.get('CDmg', 0):.1f}%",
-                "Extra DMG%": f"{stats.get('Extra DMG%', 0):.1f}%",
-                "DoT%": f"{stats.get('DoT%', 0):.1f}%",
-                "Element": f"{elem_pct:.1f}%",
-            }
+            stat_values = view.stat_values(
+                self.optimizer.calculate_build_stats(gear, hero_name), gear,
+                get_character_by_name(hero_name).get("attribute", "Unknown"))
         else:
             stat_values = {}
 
         self.hero_char_text.config(state=tk.NORMAL)
         self.hero_char_text.delete("1.0", tk.END)
-        card = self._format_character_card(hero_name, stat_values)
+        card = view.character_card(char_info, gear, stat_values)
         self.hero_char_text.insert("1.0", card)
-        # The node lines take their own tab stops, and the headings
-        # after the first the gap above them. Tagged by what they SAY
-        # rather than by line number: a block's position moves with
-        # anything added above it, and a stale number would rule the
-        # wrong lines without erroring.
-        prefix = f"{CHAR_SUBLIST_INDENT}Node "
-        spaced = (CHAR_BONUS_HEADING, CHAR_SETS_HEADING,
-                  CHAR_POTENTIAL_HEADING)
-        for number, line in enumerate(card.split("\n"), start=1):
-            if line.startswith(prefix):
-                tag = CHAR_NODE_TAG
-            elif line in spaced:
-                tag = CHAR_BLOCK_TAG
-            else:
-                continue
+        for number, tag in view.card_line_tags(card):
             self.hero_char_text.tag_add(tag, f"{number}.0", f"{number}.end")
-        self._tag_node_words(card)
+        for tag, number, column in view.node_word_spans(
+                card, self._card_res_id):
+            self.hero_char_text.tag_add(tag, f"{number}.{column}",
+                                        f"{number}.end")
         self.hero_char_text.config(state=tk.DISABLED)
 
     # ----- Per-character preset helpers ----------------------------------
@@ -2014,17 +1331,7 @@ class HeroesTab(BaseTab):
         use every combatant has a unique preset, so a shared cache never
         hits and only adds overhead.
         """
-        weights = self._weights_for_preset(preset_name)
-        bounds_cache: dict = {}
-        gs = 0.0
-        for f in gear:
-            main_name = f.main_stat.name if f.main_stat else None
-            if main_name not in bounds_cache:
-                bounds_cache[main_name] = compute_gs_bounds(
-                    weights, exclude_stat=main_name
-                )
-            gs += compute_fragment_gs(f, weights, bounds_cache[main_name])
-        return gs
+        return view.hero_gs(gear, self._weights_for_preset(preset_name))
 
     def _apply_preset_to_row(self, hero_name: str,
                              preset_name: str | None) -> None:
@@ -2042,13 +1349,11 @@ class HeroesTab(BaseTab):
 
         gear = self.optimizer.characters.get(hero_name, [])
         hero["gs"] = self._hero_gs(gear, preset_name)
-        hero["preset"] = "-" if preset_name is None else preset_name
+        hero["preset"] = view.preset_cell(preset_name)
 
         iid = str(index)
         if self.hero_tree.exists(iid):
-            self.hero_tree.set(
-                iid, "gs",
-                f"{hero['gs']:.0f}" if hero["gs"] > 0 else "-")
+            self.hero_tree.set(iid, "gs", view.gs_cell(hero["gs"]))
             self.hero_tree.set(iid, "preset", hero["preset"])
 
     def _get_assigned_preset(self, hero_name: str) -> str | None:
@@ -2060,19 +1365,8 @@ class HeroesTab(BaseTab):
           - the character has no assignment (default),
           - or the assigned preset has since been deleted.
         """
-        cpm = self.context.character_preset_manager
-        if cpm is None or cpm.is_corrupted():
-            return None
-        name = cpm.get_preset_for(hero_name)
-        if name is None:
-            return None
-        # Defensive: assignment to a now-deleted preset → treat as default.
-        # (Normal flow has scoring_tab clear these on delete; this guards
-        # against edge cases like external file edits.)
-        pm = self.context.preset_manager
-        if pm is not None and pm.has_preset(name):
-            return name
-        return None
+        return view.assigned_preset(self.context.character_preset_manager,
+                                    self.context.preset_manager, hero_name)
 
     def _weights_for_preset(self, preset_name: str | None) -> dict:
         """Resolve a preset name to its weights dict. None => default (1.0 all).
@@ -2080,10 +1374,7 @@ class HeroesTab(BaseTab):
         Returning an empty dict is fine: compute_fragment_gs uses
         ``weights.get(stat, 1.0)`` so missing keys collapse to 1.0.
         """
-        if preset_name is None or self.context.preset_manager is None:
-            return {}
-        weights = self.context.preset_manager.get_preset(preset_name)
-        return weights if weights is not None else {}
+        return view.weights_for(self.context.preset_manager, preset_name)
 
     def _refresh_preset_dropdown_values(self):
         """Repopulate combobox values: 'Default Preset...' first, then sorted presets."""
@@ -2194,159 +1485,24 @@ class HeroesTab(BaseTab):
         colour is a tag. `rarity` is re-coloured per fragment, because the
         slot name and the main stat both take the fragment's rarity.
         """
-        slot_name = EQUIPMENT_SLOTS.get(slot_num, f"Slot {slot_num}")
         cell.config(state=tk.NORMAL)
         cell.delete("1.0", tk.END)
-
         if piece is None:
             cell.tag_configure("rarity", foreground=self.colors["fg_dim"])
-            line = cell.index("end-1c")
-            cell.insert(tk.END, "Empty", ("rarity",))
-            cell.insert(tk.END, "\t\t")
-            cell.insert(tk.END, slot_name, ("rarity",))
-            cell.tag_add("toprow", line, "end-1c")
-            cell.config(state=tk.DISABLED, bg=self.colors["bg_light"])
-            return
-
-        rarity_color = RARITY_COLORS.get(piece.rarity_num, self.colors["fg"])
-        bg_color = RARITY_BG_COLORS.get(piece.rarity_num,
-                                        self.colors["bg_light"])
-        cell.tag_configure("rarity", foreground=rarity_color)
-
-        # ----- Top row -----
-        line = cell.index("end-1c")
-        if piece.main_stat:
-            cell.insert(
-                tk.END,
-                f"{piece.main_stat.name}  +{piece.main_stat.format_value()}",
-                ("rarity",))
-        cell.insert(tk.END, "\t")
-        cell.insert(tk.END, f"GS: {piece_gs:.0f}", ("gs",))
-        if piece.potential_low != piece.potential_high:
-            cell.insert(
-                tk.END,
-                f"{GEAR_GS_POT_GAP}Potential: {piece.potential_low:.0f}-"
-                f"{piece.potential_high:.0f}",
-                ("pot",))
-        cell.insert(tk.END, "\t")
-        # spacing: label ↔ its element -- run, run ↔
-        # Two spaces, and they ARE the lever: a Text has no
-        # letter-spacing, so a gap inside one line can only be spent
-        # in space glyphs -- 3px of advance each in Segoe UI 9. Same
-        # constraint as GEAR_GS_POT_GAP, which says so at more
-        # length.
-        cell.insert(tk.END, f"{slot_name}  +{piece.level}", ("rarity",))
-        cell.tag_add("toprow", line, "end-1c")
-
-        # ----- One line per substat -----
-        num_starting = RARITY_STARTING_SUBSTATS.get(piece.rarity_num, 3)
-        for i, sub in enumerate(piece.substats[:4]):
-            cell.insert(tk.END, "\n")
-            line = cell.index("end-1c")
-            cell.insert(tk.END, "\t")
-            cell.insert(tk.END, f"{sub.get_roll_quality_pct():.0f}",
-                        ("quality",))
-            cell.insert(tk.END, "\t")
-
-            # An ADDED substat -- one the fragment gained on level-up
-            # rather than starting with -- carries its own tag, the same
-            # colour today and the hook if it ever stops being.
-            base_tag = "added" if i >= num_starting else "default"
-            roll_parts = self.format_roll_with_color(sub)
-
-            if sub.roll_count > 1:
-                cell.insert(tk.END,
-                            f"{sub.name} +{sub.format_value()} (", (base_tag,))
-                for idx, (roll_text, roll_color) in enumerate(roll_parts):
-                    if idx == 1:
-                        cell.insert(tk.END, " | ", (base_tag,))
-                    elif idx > 1:
-                        cell.insert(tk.END, ", ", (base_tag,))
-                    cell.insert(tk.END, roll_text,
-                                (self._roll_tag(roll_color, "normal"),))
-                cell.insert(tk.END, ")", (base_tag,))
-            else:
-                cell.insert(tk.END, f"{sub.name} +", (base_tag,))
-                value_tag = (self._roll_tag(roll_parts[0][1], base_tag)
-                             if roll_parts else base_tag)
-                cell.insert(tk.END, sub.format_value(), (value_tag,))
-            cell.tag_add("subrow", line, "end-1c")
-
-        # A fragment below max level carries fewer than four substats
-        # (a level-0 Legendary three, a Rare two, an Uncommon one), and
-        # a short block pulled the set line up with it -- so cells in
-        # the same row disagreed about where anything sat. Reserve the
-        # missing rows so every cell has the same shape whatever the
-        # fragment's level.
-        for _ in range(GEAR_SUBSTAT_ROWS - len(piece.substats[:4])):
-            cell.insert(tk.END, "\n")
-            line = cell.index("end-1c")
-            cell.insert(tk.END, "\t-\t-", ("placeholder",))
-            cell.tag_add("subrow", line, "end-1c")
-
-        # ----- Set line -----
-        # The name shows live when this combatant has the set's required
-        # pieces equipped and dim otherwise, which is the at-a-glance
-        # signal for whether the bonus is actually running.
-        # One line however the wording breaks: the game's own words, for
-        # a set with none of the maintainer's, can carry line breaks.
-        bonus_text = " ".join(set_bonus(piece.set_id).split())
-        required = set_pieces(piece.set_id) or 999
-        equipped_in_set = sum(1 for p in gear if p.set_id == piece.set_id)
-        set_tag = "set_live" if equipped_in_set >= required else "set_dim"
-        cell.insert(
-            tk.END,
-            f"\n{piece.set_name} ({piece.get_set_pieces()}) {bonus_text}",
-            (set_tag,))
-
-        cell.config(state=tk.DISABLED, bg=bg_color)
-
-    def _roll_tag(self, roll_color, fallback):
-        """The tag that paints a roll of this colour."""
-        if roll_color == self.colors["green"]:
-            return "max_roll"
-        if roll_color == self.colors["red"]:
-            return "min_roll"
-        return fallback
-
-    def format_roll_with_color(self, sub: Stat):
-        """A substat's rolls as (text, colour) pairs, one per roll."""
-        stat_info = STATS.get(sub.raw_name, (sub.name, sub.name, sub.is_percentage, 1.0, 0.5))
-        max_roll = stat_info[3]
-        min_roll = stat_info[4]
-
-        # Build the display text with color info
-        parts = []
-
-        if sub.roll_count > 1 and sub.rolls:
-            # Has upgrades - format: "Stat +total (base,+upg1,+upg2)"
-            for roll in sub.rolls:
-                if roll.stat_type in [1, 2]:  # Base or added stat
-                    val_str = f"{roll.value:.0f}" if not sub.is_percentage else f"{roll.value:.1f}"
-                    if roll.is_max_roll:
-                        parts.append((val_str, self.colors["green"]))
-                    elif roll.is_min_roll:
-                        parts.append((val_str, self.colors["red"]))
-                    else:
-                        parts.append((val_str, self.colors["fg_dim"]))
-                else:  # Upgrade roll (type 3)
-                    val_str = f"+{roll.value:.0f}" if not sub.is_percentage else f"+{roll.value:.1f}"
-                    is_min = abs(roll.value - min_roll) < 0.01
-                    is_max = abs(roll.value - max_roll) < 0.01
-                    if is_max:
-                        parts.append((val_str, self.colors["green"]))
-                    elif is_min:
-                        parts.append((val_str, self.colors["red"]))
-                    else:
-                        parts.append((val_str, self.colors["fg_dim"]))
-
-            return parts
+            bg_color = self.colors["bg_light"]
         else:
-            # Single roll - just color the total
-            val_str = sub.format_value()
-            if sub.rolls and len(sub.rolls) > 0:
-                if sub.rolls[0].is_max_roll:
-                    return [(val_str, self.colors["green"])]
-                elif sub.rolls[0].is_min_roll:
-                    return [(val_str, self.colors["red"])]
-            return [(val_str, self.colors["fg"])]
+            cell.tag_configure("rarity", foreground=RARITY_COLORS.get(
+                piece.rarity_num, self.colors["fg"]))
+            bg_color = RARITY_BG_COLORS.get(piece.rarity_num,
+                                            self.colors["bg_light"])
+        for line_tag, newline_tags, runs in view.gear_cell(
+                slot_num, piece, gear, piece_gs, GEAR_GS_POT_GAP,
+                GEAR_SLOT_LEVEL_GAP):
+            if newline_tags is not None:
+                cell.insert(tk.END, "\n", newline_tags)
+            line = cell.index("end-1c")
+            for run_text, tags in runs:
+                cell.insert(tk.END, run_text, tags)
+            if line_tag:
+                cell.tag_add(line_tag, line, "end-1c")
+        cell.config(state=tk.DISABLED, bg=bg_color)
