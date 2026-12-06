@@ -2,10 +2,10 @@
 """
 
 from game_data.constants import DISPLAY_NAMES, MAX_LEVEL
-from models.memory_fragment import (compute_fragment_potential,
+from models.memory_fragment import (compute_fragment_gs,
+                                    compute_fragment_potential,
                                     compute_fragment_potential_band,
                                     compute_gs_bounds)
-from views.heroes import compute_fragment_gs
 
 
 # Where the Upgrade Log Settings checkbox's state is kept. Its own

@@ -26,7 +26,7 @@ from game_data.constants import DISPLAY_NAMES, FRIENDSHIP_BONUSES
 from game_data.potential_7 import node_words
 from game_data.sets import named_sets, set_pieces
 from game_data.sets import set_name as set_name_of
-from models.memory_fragment import compute_gs_bounds, normalize_gs
+from models.memory_fragment import compute_fragment_gs, compute_gs_bounds
 
 
 # UI label shown when a character has no preset assigned (default 1.0 weights).
@@ -201,48 +201,6 @@ def _padded_sublist(tokens):
     lines = [CHAR_SUBLIST_INDENT + t for t in tokens[:CHAR_SETS_LINES]]
     lines += [""] * (CHAR_SETS_LINES - len(lines))
     return "\n".join(lines)
-
-
-
-
-def compute_fragment_gs(
-    fragment, weights: dict, bounds: tuple[float, float] | None = None
-) -> float:
-    """Pure function: gear score for one fragment using the given stat
-    weights, normalized to a 0-100 scale via the preset's theoretical bounds.
-
-    Substats only -- main stats are intentionally excluded (matches the
-    formulas in memory_fragment.py and scoring_tab.py). However, the
-    fragment's main stat type DOES affect normalization: bounds passed in
-    (or computed lazily here) exclude that stat from the substat pool, so
-    100 is reachable for any fragment given perfect substats relative to
-    its main-stat constraint (Philosophy B).
-
-    Args:
-        weights: stat_name -> weight (missing keys default to 1.0).
-        bounds:  pre-computed (min_raw, max_raw) for these weights with the
-                 fragment's main stat excluded. Pass it in when scoring
-                 many fragments under the same preset -- cache by main_stat
-                 name to share across fragments with the same main.
-                 Computed lazily otherwise.
-    """
-    raw = 0.0
-    for sub in fragment.substats:
-        stat_info = STATS.get(
-            sub.raw_name, (sub.name, sub.name, sub.is_percentage, 1.0, 0.5)
-        )
-        max_roll = stat_info[3]
-        if max_roll <= 0:
-            continue
-        normalized = sub.value / (max_roll * sub.roll_count)
-        weight = weights.get(sub.name, 1.0)
-        raw += normalized * sub.roll_count * weight
-    raw *= 10
-
-    if bounds is None:
-        main_name = fragment.main_stat.name if fragment.main_stat else None
-        bounds = compute_gs_bounds(weights, exclude_stat=main_name)
-    return normalize_gs(raw, bounds)
 
 
 def _fade(colour: str, toward: str, amount: float) -> str:
