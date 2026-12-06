@@ -78,7 +78,7 @@ def _pair(addon, sent_at, got_at):
 def run():
     add_source_to_path()
     from capture.manager import (LAG_MARKER, addon_source, split_lag)
-    from ui.tabs.capture_tab import lag_text
+    from views.capture import lag_text
 
     failures = []
     if f'LAG_MARKER = "{LAG_MARKER}"' not in addon_source():

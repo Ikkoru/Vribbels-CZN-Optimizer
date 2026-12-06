@@ -1,16 +1,13 @@
 """Capture tab for intercepting game data."""
 
 import queue
-import re
 import time
 import tkinter as tk
 from tkinter import ttk, messagebox
 from tkinter import font as tkfont
 import threading
 from capture import check_prerequisites, CaptureError
-from capture.constants import SERVERS
-from game_data.characters import CHARACTERS, ATTRIBUTE_COLORS
-from game_data.constants import PROVISIONAL_NAMES, RARITY_COLORS, item_names
+from game_data.constants import RARITY_COLORS
 from ..base_tab import BaseTab
 from ..utils.alert import BLINK_MS, TabAlert
 from ..utils.style_once import first_time
@@ -24,36 +21,22 @@ from ui.scaling import px, px_after
 from upgrade_log_filters import (
     SLOT6_ATK_HEAL_ABOVE_KEY, SLOT6_ATK_HEAL_FILTER, filter_flags,
 )
-
-
-# What Debug WS puts after each line the capture prints while handling a
-# reply: how long each stage held it, in milliseconds.
-#
-#   server   the request going out, to its reply coming back
-#   capture  the reply coming in, to the addon printing the line
-#   pipe     the addon printing it, to the app reading it
-#   UI       the app reading it, to the log showing it
-#
-# What none of them can see is the game sitting on an action before it
-# sends the request -- so a line that is late with all four small was
-# held by the game, which the program cannot shorten.
-LAG_TAG = "lag"
-
-# An Upgraded line's ceiling, in the Mythic colour, where it beats what
-# the preset's combatant already wears in that slot.
-MYTHIC_TAG = "value_mythic"
-# What that colour means, under Upgrade Log Settings. The rule itself
-# is `_beats_equipped` in the main window.
-MYTHIC_NOTE = ("Purple max: higher than the Potential of the MF that "
-               "preset's character wears in the same slot. Only for "
-               "MFs +3 and up, and presets assigned to one character.")
-# Grid columns of options under that note: three of mismatch filters,
+from views import capture as view
+from views.capture import (
+    FIND_CAPTION,
+    LAG_TAG,
+    LIKELY_POTENTIAL_LABEL,
+    LIKELY_POTENTIAL_TIP,
+    MYTHIC_NOTE,
+    MYTHIC_TAG,
+    REGION_UNKNOWN,
+    SLOT6_ATK_LABEL,
+    SLOT6_ATK_LABEL_2,
+    lag_text,
+)
+# Grid columns of options under `MYTHIC_NOTE`: three of mismatch filters,
 # and the display options beside them.
 LOG_OPTION_COLUMNS = 4
-# The Slot VI ATK% filter's words, one per row: the checkbox carries the
-# first, and a label the second with the spinbox after it.
-SLOT6_ATK_LABEL = "Don't show presets for Slot VI ATK%"
-SLOT6_ATK_LABEL_2 = "with Shielding/Healing above:"
 
 # How many lines the Capture Log holds, and how many of the oldest go
 # at once when it passes that. A Tk Text line costs far more than its
@@ -69,7 +52,6 @@ LOG_TRIM_LINES = 2000
 # in the selection's own colour. Matched without regard to case, and
 # nothing scrolls -- the marks are the whole answer. Escape, or Ctrl+F
 # again, closes it and clears them. See `_open_find`.
-FIND_CAPTION = "Find:"
 FIND_TAG = "find"
 FIND_ENTRY_CHARS = 38
 # spacing: border edge -> first non-button element -- text, frame ↔↕
@@ -86,28 +68,6 @@ FIND_PAD = 4
 # The caption's trailing inset and the colon's side bearing are 3 of
 # the rule's 5.
 FIND_CAPTION_GAP = 2
-# The display option that trades each Potential range's ends for its
-# likely middle -- `compute_fragment_potential_band`. The tip's first
-# line is the maintainer's: an Upgraded line does not say which ends it
-# shows, so it is easy to forget the option is on.
-LIKELY_POTENTIAL_LABEL = "Show Potential's middle 80%"
-LIKELY_POTENTIAL_TIP = (
-    "IMPORTANT! Do not forget if you have this switched on!\n\n"
-    "With this ON each Potential range shows 2/10 to 9/10 upgrade luck, "
-    "removing the best and worst luck. This results in more realistic numbers")
-
-
-def lag_text(stamp, shown):
-    """The timing shown after a Debug WS line. See `LAG_TAG`."""
-    def ms(since, until):
-        return "%d" % round(1000 * (until - since))
-    parts = []
-    if stamp.get("sent") is not None:
-        parts.append("server " + ms(stamp["sent"], stamp["got"]))
-    parts.append("capture " + ms(stamp["got"], stamp["said"]))
-    parts.append("pipe " + ms(stamp["said"], stamp["read"]))
-    parts.append("UI " + ms(stamp["read"], shown))
-    return "  (%s ms)" % ", ".join(parts)
 
 
 # Log Preset checkboxes per row when the checklist's width is not
@@ -150,74 +110,11 @@ def _log_preset_grid_width(widths, columns):
            if widths[c::columns]]
     return sum(per) + px(max(0, len(per) - 1) * LOG_PRESET_COLUMN_GAP)
 
-# What the Region readout says before a capture has seen a connection.
-REGION_UNKNOWN = "not detected yet"
-# ...and when two games on different servers are running at once. The
-# readout changes only when a capture stops, hence the second clause.
-REGION_CONFLICT = "two servers at once -- close a game, capture again"
-
 # Seconds between tries when the game servers do not resolve at launch,
 # each one logged; then every RESOLVE_RETRY_EVERY seconds until they do.
 # See `CaptureTab._resolve_with_retries`.
 RESOLVE_RETRY_DELAYS = (1, 2, 3, 3, 3)
 RESOLVE_RETRY_EVERY = 3
-
-# At or below this, a fragment's ceiling is not worth reading and is
-# drawn in warning yellow rather than green. A JUDGEMENT, not a
-# threshold anything computes: 40 is where the maintainer stops
-# caring, on a 0-100 Gear Score.
-LOG_VALUE_POOR = 40
-
-# One value in a `Highest ...` list: `21-80` or, where the fragment
-# has no upgrades left, `80`. Anchored on the separator that starts
-# every part, so the digits in a preset NAME are never matched.
-LOG_VALUE_RE = re.compile(r"(?:: |, )(\d+)(?:-(\d+))?")
-
-# The word that says what happened, and how to read it. `Created` is
-# neither good nor bad -- a fragment arriving is news.
-LOG_EVENT_TAGS = {
-    "Upgraded": "event_good",
-    "Deleted": "event_bad",
-    "Created": "event_new",
-}
-
-# An item the tables cannot name, in a `Received ...` or `Spent ...`
-# line: the addon writes its res_id where a name would go. Anchored on
-# what FOLLOWS -- a space and a signed amount -- so an amount is never
-# mistaken for an id and a name containing digits is never matched.
-#
-# **Marked so it can be filled in.** Every one of these is a row of
-# `docs/items_id_unknown.tsv` that a capture has just put a name's
-# worth of context beside; the colour is there to say which line to
-# take to the dump.
-LOG_UNKNOWN_ITEM_RE = re.compile(r"\b(\d{4,})(?= [+-]\d)")
-
-
-def _provisional_item_re():
-    """The names in a log line that may not stay their item's.
-
-    Built from `PROVISIONAL_NAMES`, so the ids are recorded in one
-    place -- beside the names themselves -- rather than spelled twice.
-    Longest first, because one provisional name could be the opening of
-    another and the first alternative to match is the one that wins.
-
-    `None` where nothing is provisional, which is the state the set is
-    working towards: every id in it leaves once a second event has
-    confirmed its name.
-    """
-    names = sorted((item_names().get(rid) for rid in PROVISIONAL_NAMES),
-                   key=lambda name: -len(name or ""))
-    names = [re.escape(name) for name in names if name]
-    if not names:
-        return None
-    return re.compile("(%s)" % "|".join(names))
-
-
-# Names the program prints that may not be their item's for long. See
-# `PROVISIONAL_NAMES`: an event currency the game could hand out again
-# under a different name, drawn RED so a line carrying one is an
-# invitation to check it rather than a reading to trust.
-LOG_PROVISIONAL_ITEM_RE = _provisional_item_re()
 
 
 class CaptureTab(BaseTab):
@@ -831,69 +728,11 @@ class CaptureTab(BaseTab):
                 for bound in (at, "%s+%dc" % (at, len(term)))))
 
     def _colour_log_line(self, start: str, msg: str):
-        """Tag the parts of one log line that carry a verdict.
-
-        Which event it was, and how good each number is -- neither of
-        which the line's own tag can say, because a tag covers the whole
-        insert. See `LOG_VALUE_POOR` for where the yellow starts.
-
-        An item the tables cannot name is marked too, so a capture that
-        hands over a new id says which one -- see `LOG_UNKNOWN_ITEM_RE`
-        -- and so is one whose name is only provisional, which is the
-        stronger warning of the two. See `LOG_PROVISIONAL_ITEM_RE`.
-
-        Values are found by the SEPARATOR in front of them rather than
-        by shape: every part of a `Highest ...` list begins with its
-        number, right after `": "` or `", "`, so a digit inside a preset
-        name is never mistaken for one. A preset named with `, 12` in it
-        would still fool this; nothing else would.
-        """
+        """Tag the parts of one log line that carry a verdict
+        (`view.line_spans`)."""
         t = self.capture_log
-
-        def span(first, last, tag):
+        for first, last, tag in view.line_spans(msg):
             t.tag_add(tag, f"{start}+{first}c", f"{start}+{last}c")
-
-        for word, tag in LOG_EVENT_TAGS.items():
-            at = msg.find(word)
-            if at >= 0:
-                span(at, at + len(word), tag)
-
-        for match in LOG_UNKNOWN_ITEM_RE.finditer(msg):
-            span(match.start(1), match.end(1), "item_unknown")
-
-        if LOG_PROVISIONAL_ITEM_RE is not None:
-            for match in LOG_PROVISIONAL_ITEM_RE.finditer(msg):
-                span(match.start(1), match.end(1), "item_provisional")
-
-        head = msg.find("Highest ")
-        if head < 0:
-            return
-        found = list(LOG_VALUE_RE.finditer(msg, head))
-        for index, m in enumerate(found):
-            floor, ceiling = m.group(1), m.group(2)
-            if ceiling is None:
-                # One number: the fragment has no upgrades left, so this
-                # IS the ceiling rather than a range's start.
-                span(m.start(1), m.end(1), self._value_tag(floor))
-            else:
-                span(m.start(1), m.end(1), "value_floor")
-                span(m.start(2), m.end(2), self._value_tag(ceiling))
-            # The rest of the part is the preset's name. It ends where
-            # the NEXT part's separator begins rather than at the next
-            # comma, so a name holding one keeps its colour.
-            after = m.end() + 1
-            until = (found[index + 1].start()
-                     if index + 1 < len(found) else len(msg))
-            if after < until:
-                span(after, until, "preset_name")
-
-    @staticmethod
-    def _value_tag(value: str) -> str:
-        try:
-            return ("value_poor" if int(value) <= LOG_VALUE_POOR
-                    else "value_good")
-        except ValueError:
-            return "value_good"
 
     def capture_log_msg(self, msg: str, tag: str | None = None, stamp=None):
         """Add a message to the capture log.
@@ -1033,20 +872,10 @@ class CaptureTab(BaseTab):
 
     def _mark_beaten(self, start: str, msg: str, beats):
         """Draw a ceiling in the Mythic colour where it beats what the
-        preset's combatant wears -- `_beats_equipped` in the main window
-        decides which.
-
-        An entry reads `low-high Name` or `high Name`, and ends at a
-        comma or at the line's end, which is what keeps `Nine` from
-        matching inside `Nine (Line of Justice)`. The number before the
-        name is the ceiling either way.
-        """
-        for name in beats or ():
-            found = re.search(r"(\d+) %s(?=,|$)" % re.escape(name), msg)
-            if found:
-                self.capture_log.tag_add(
-                    MYTHIC_TAG, f"{start}+{found.start(1)}c",
-                    f"{start}+{found.end(1)}c")
+        preset's combatant wears (`view.beaten_spans`)."""
+        for first, last in view.beaten_spans(msg, beats):
+            self.capture_log.tag_add(
+                MYTHIC_TAG, f"{start}+{first}c", f"{start}+{last}c")
 
     def _on_shown(self):
         """Rebuild the Log Presets checklist when this tab becomes the
@@ -1145,10 +974,9 @@ class CaptureTab(BaseTab):
         if cpm is None or pm is None or cpm.is_corrupted():
             return
 
-        preset_to_ids: dict = {}
-        for rid, preset in cpm.assignments_by_id.items():
-            if preset and pm.has_preset(preset):
-                preset_to_ids.setdefault(preset, []).append(rid)
+        presets = view.log_presets(
+            cpm.assignments_by_id, pm.has_preset,
+            lpm.is_selected if lpm is not None else None)
 
         # **Decided BEFORE anything is destroyed.** This runs on every
         # snapshot load, and a login burst saves several times in a few
@@ -1164,13 +992,10 @@ class CaptureTab(BaseTab):
         # 1px wide until the tab is first shown, and a width recorded
         # then would rebuild everything in view on the second visit,
         # for a count that has not changed.
-        signature = tuple(
-            (name, self._preset_element_colour(preset_to_ids[name]),
-             (any(lpm.is_selected(r) for r in preset_to_ids[name])
-              if lpm is not None else True))
-            for name in sorted(preset_to_ids))
+        signature = tuple((name, colour, checked)
+                          for name, _ids, colour, checked in presets)
         if signature == self._log_preset_signature and (
-                not preset_to_ids or self._log_presets_fit(frame)):
+                not presets or self._log_presets_fit(frame)):
             return
         self._log_preset_signature = signature
 
@@ -1178,8 +1003,8 @@ class CaptureTab(BaseTab):
             w.destroy()
         self._log_preset_vars = {}
 
-        if not preset_to_ids:
-            ttk.Label(frame, text="No presets assigned yet.",
+        if not presets:
+            ttk.Label(frame, text=view.NO_PRESETS,
                       foreground=self.colors["fg_dim"]).grid(
                           row=0, column=0, sticky=tk.W)
             return
@@ -1190,14 +1015,11 @@ class CaptureTab(BaseTab):
         # estimating from font metrics runs a few pixels small per name
         # and the error is what clips the last column.
         made = []
-        for name in sorted(preset_to_ids):
-            ids = preset_to_ids[name]
-            checked = (any(lpm.is_selected(r) for r in ids)
-                       if lpm is not None else True)
+        for name, _ids, colour, checked in presets:
             var = tk.BooleanVar(value=checked)
             cb = make_checkbox(
                 frame, self.colors, text=name, variable=var,
-                fg=self._preset_element_colour(ids),
+                fg=colour,
                 command=lambda n=name, v=var: self._on_log_preset_toggle(n, v),
             )
             made.append((name, cb, var))
@@ -1294,33 +1116,6 @@ class CaptureTab(BaseTab):
             return True
         return self._log_preset_columns(frame, widths) == \
             getattr(self, "_log_preset_columns_shown", None)
-
-    def _preset_element_colour(self, res_ids):
-        """The shared Element colour of a preset's combatants, or None.
-
-        A preset assigned to combatants of one Element is drawn in that
-        Element's colour; a preset spanning several stays on the default
-        foreground, because there is no one colour that would be honest.
-        Unknown combatants -- captured but not yet in CHARACTERS -- count
-        as a distinct Element for this, so a preset covering one is never
-        coloured on incomplete information.
-        """
-        elements = set()
-        for rid in res_ids:
-            # assignments_by_id is keyed by str(res_id) (the v2 schema);
-            # CHARACTERS is keyed by int. Looking up the string finds
-            # nothing and every preset silently reads as "unknown
-            # Element", which looks exactly like "no shared Element".
-            try:
-                entry = CHARACTERS.get(int(rid))
-            except (TypeError, ValueError):
-                entry = None
-            elements.add(entry.get("attribute") if entry else None)
-            if len(elements) > 1:
-                return None
-        if len(elements) != 1:
-            return None
-        return ATTRIBUTE_COLORS.get(elements.pop())
 
     def _on_log_preset_toggle(self, preset_name: str, var):
         """Persist a checklist toggle to every combatant assigned to this
@@ -1649,14 +1444,9 @@ class CaptureTab(BaseTab):
         if threading.current_thread() is not threading.main_thread():
             self._inbox.put(("region", region_id))
             return
-        if region_id in (None, ""):
-            self.region_var.set(REGION_UNKNOWN)
+        self.region_var.set(view.region_words(region_id))
+        if region_id in (None, "", "conflict"):
             return
-        if region_id == "conflict":
-            self.region_var.set(REGION_CONFLICT)
-            return
-        config = SERVERS.get(region_id)
-        self.region_var.set(config.display_name if config else str(region_id))
         # Remembered only so the readout can open on the last known
         # answer; nothing about the capture depends on it.
         try:
@@ -1667,4 +1457,3 @@ class CaptureTab(BaseTab):
     def open_snapshots_folder(self):
         """Open snapshots folder using CaptureManager."""
         self.context.capture_manager.open_snapshots_folder()
-

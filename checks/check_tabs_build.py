@@ -807,7 +807,7 @@ def _a_rewrite_keeps_its_timing(tab):
     Returns a list of complaints.
     """
     import time
-    import ui.tabs.capture_tab as ct
+    from views import capture as ct
     log = tab.capture_log
     now = time.time()
     stamp = {"sent": now - 0.3, "got": now - 0.15, "said": now - 0.149,
@@ -6293,7 +6293,7 @@ def _upgraded_line_marks_what_beats(tab):
 
     Returns a list of complaints.
     """
-    from ui.tabs.capture_tab import MYTHIC_TAG
+    from views.capture import MYTHIC_TAG
 
     out = []
     log = tab.capture_log
@@ -6339,7 +6339,7 @@ def _slot6_atk_filter_is_wired(tab):
 
     Returns a list of complaints.
     """
-    from ui.tabs.capture_tab import SLOT6_ATK_LABEL, SLOT6_ATK_LABEL_2
+    from views.capture import SLOT6_ATK_LABEL, SLOT6_ATK_LABEL_2
     from ui.utils.spinbox_clamp import commit_clamp
     from upgrade_log_filters import SLOT6_ATK_HEAL_ABOVE_KEY
     out = []

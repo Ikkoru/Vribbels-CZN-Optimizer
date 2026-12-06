@@ -586,13 +586,64 @@ def drive_gacha_history(tab):
         shutil.rmtree(work, ignore_errors=True)
 
 
+def drive_capture(tab):
+    import time
+    from capture.constants import SERVERS
+    from game_data.constants import PROVISIONAL_NAMES, item_names
+    clock = time.time
+    names = [item_names().get(r) for r in PROVISIONAL_NAMES]
+    odd = next((n for n in names if n), "Nothing")
+    stamp = {"sent": 99.0, "got": 99.5, "said": 99.6, "read": 99.65}
+    lines = (
+        ("Upgraded Set Slot IV +3. Highest Potential: 21-80 Fast, "
+         "35 Slow, Brave, 12-40 Nine, 5 Nine (Line of Justice)", ()),
+        ("Deleted a fragment", ()), ("Created a fragment", ()),
+        ("Received 3999999 +5, %s +2, Spent 1234 -1" % odd, ()),
+        ("Highest Gear Score: 41-41 A, 40 B, 3-x C", ()),
+        ("[LIVE] Upgraded Set Slot II +6. Highest Potential: 50-90 Nine, "
+         "70 Fast", ("Nine", "Fast")),
+        ("nothing to colour", ()))
+    # The timing's last moment is the clock's, so both tabs read one.
+    time.time = lambda: 100.0
+    try:
+        for n, (line, beats) in enumerate(lines):
+            if beats:
+                tab.log_upgrade_msg(line, "info", stamp, beats)
+            else:
+                tab.capture_log_msg(line, "info", stamp if n % 2 else None)
+            yield f"logged {line[:20]}"
+        tab.rewrite_last_upgrade_line(
+            "[LIVE] Upgraded Set Slot II +6. Highest Potential: 30-95 Fast",
+            "info", ("Fast",))
+        yield "rewrote the Upgraded line"
+    finally:
+        time.time = clock
+    tab._open_find()
+    for term in ("high", "nine", "zz", ""):
+        tab._find_var.set(term)
+        yield f"found {term!r}"
+    tab._close_find()
+    for region in [None, "", "conflict", "nowhere"] + list(SERVERS):
+        tab.set_detected_region(region)
+        yield f"region {region}"
+    tab.refresh_log_presets()
+    yield "log presets"
+    for name, var in list(tab._log_preset_vars.items())[:3]:
+        var.set(not var.get())
+        tab._on_log_preset_toggle(name, var)
+        tab._log_preset_signature = None
+        tab.refresh_log_presets()
+        yield f"toggled {name}"
+
+
 DRIVERS = {"epione_tab": ("EpioneTab", "epione", drive_epione),
            "disaster_tab": ("DisasterTab", "disaster", drive_disaster),
            "scoring_tab": ("ScoringTab", "scoring", drive_scoring),
            "readjust_tab": ("ReadjustTab", "readjust", drive_readjust),
            "materials_tab": ("MaterialsTab", "materials", drive_materials),
            "gacha_history_tab": ("GachaHistoryTab", "gacha_history",
-                                 drive_gacha_history)}
+                                 drive_gacha_history),
+           "capture_tab": ("CaptureTab", "capture", drive_capture)}
 
 
 def _break(view_name, name, skip=False):
