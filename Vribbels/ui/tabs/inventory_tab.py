@@ -52,7 +52,7 @@ from game_data.characters import ATTRIBUTE_COLORS
 # User-facing stat-name overrides (e.g. "Flat ATK" -> "ATK Flat",
 # "CDmg" -> "CDMG%"). Applied when rendering the tree's Main / Sub
 # columns so the Memory Fragments tab matches the Optimizer tab.
-from game_data.constants import DISPLAY_NAMES, MAX_LEVEL, SLOT_MAIN_STATS
+from game_data.constants import SLOT_MAIN_STATS
 from models.memory_fragment import (cached_potential_band,
                                     compute_gs_bounds,
                                     compute_fragment_potential,
@@ -68,12 +68,19 @@ from upgrade_log_filters import (
     filter_flags, presets_for_fragment, selected_log_presets,
 )
 from ui.scaling import px, px_after, px_spans
-
-
-# Where the Upgrade Log Settings checkbox's state is kept. Its own
-# key rather than one of the `upgrade_log_*` four: those say what
-# the FILTERS do, and this says who reads them.
-INV_USE_LOG_FILTERS_KEY = "inventory_use_upgrade_log_filters"
+from views import inventory as view
+from views.inventory import (
+    INV_USE_LOG_FILTERS_KEY,
+    LEVEL_ALL,
+    LEVEL_CHOICES,
+    MAIN_STAT_DISPLAY,
+    MAIN_STAT_LAYOUT,
+    PENDING,
+    UNITS_CORE_RARITY,
+    UNITS_CORE_WORDS,
+    UNITS_NEEDED_WORDS,
+    best_potential,
+)
 
 
 # The narrowest the Sets panel's contents may be, borders included, at
@@ -98,21 +105,6 @@ PRESET_LABEL_TRIM = -3
 # they meet.
 UNITS_ROWS_DROP = 5
 UNITS_WORDS_JOIN = 2
-# The words after each figure. The first sentence's end is its own
-# label, in the colour of the `Rare` rarity.
-UNITS_NEEDED_WORDS = "Units needed to level all to Lv3 + use up all "
-UNITS_CORE_WORDS = "Core of Memory"
-UNITS_CORE_RARITY = 3
-UNITS_SPARE_WORDS = "Units to spare"
-UNITS_SHORT_WORDS = "Units needed."
-UNITS_RUNS_WORDS = ("Units needed. Equal to %s x6 runs of "
-                    "Growth - Unit - Difficulty 6.")
-
-# The Level filter: one level, or every level. The levels run from 0 to
-# the highest any rarity reaches, so a rarity capped lower simply has no
-# fragments at the top ones.
-LEVEL_ALL = "All"
-LEVEL_CHOICES = [LEVEL_ALL] + [str(n) for n in range(MAX_LEVEL + 1)]
 
 # The least the active-preset caption keeps between its wrapped words
 # and the Level filter beside it: two unrelated controls side by side.
@@ -127,124 +119,6 @@ PRESET_TO_LEVEL_GAP = 16
 # time, is a second or more.
 BAND_BUDGET_S = 0.1
 BAND_SLICE_S = 0.015
-
-# `best_potential`'s answer while a band it needs is not worked out, and
-# what the Potential columns show for it meanwhile.
-PENDING = object()
-PENDING_CELL = "…"
-
-
-def best_potential(fragment, ranked, likely,
-                   band=compute_fragment_potential_band):
-    """(low, high, preset name) for the preset whose Potential reaches
-    highest, or None for no presets. `ranked` holds (ceiling, floor,
-    preset index, name, weights, bounds) per preset, in list order.
-
-    With `likely`, highest by the middle 80%'s top, found without
-    working out every preset's band, which is the slow part: a band's
-    top never passes its ceiling, so presets are tried ceiling first and
-    the search stops at the first whose ceiling cannot beat the best top
-    so far. A tie goes to the higher ceiling, then to the preset listed
-    first -- without `likely`, straight to the one listed first.
-
-    `band(fragment, weights, bounds)` gives a band, or None for one not
-    worked out yet, which makes the answer PENDING.
-    """
-    best = None
-    if not likely:
-        for high, low, _index, name, _weights, _bounds in ranked:
-            if best is None or high > best[1]:
-                best = (low, high, name)
-        return best
-    for high, _low, _index, name, weights, bounds in sorted(
-            ranked, key=lambda entry: (-entry[0], entry[2])):
-        if best is not None and high <= best[1]:
-            break
-        got = band(fragment, weights, bounds)
-        if got is None:
-            return PENDING
-        low, top = got
-        if best is None or top > best[1]:
-            best = (low, top, name)
-    return best
-
-
-def highest_potential_cell(low, high, potential_name, gs_name):
-    """The Highest Potential cell: the range and the preset it came from,
-    then the preset behind the Highest GS column's value where that is a
-    different one.
-
-    A fully leveled fragment has no range, so the cell is a dash and the
-    Highest GS preset: the Highest GS column already shows the value.
-    """
-    if low == high:
-        return f"- [{gs_name}]" if gs_name else "-"
-    cell = f"{low:.0f}-{high:.0f}"
-    if potential_name:
-        cell += f" [{potential_name}]"
-    if gs_name and gs_name != potential_name:
-        cell += f", GS [{gs_name}]"
-    return cell
-
-
-def _stat_order(stat):
-    """A stat cell's sort key: grouped by the stat's name as the cell
-    shows it, the highest value first within one, and no stat last."""
-    if stat is None:
-        return (1, "", 0.0)
-    return (0, DISPLAY_NAMES.get(stat.name, stat.name), -stat.value)
-
-
-def _sub_order(index):
-    return lambda f: _stat_order(
-        f.substats[index] if index < len(f.substats) else None)
-
-
-# Each column's sort key, by the id its heading hands `sort_inventory`.
-# A column missing here sorts by GS, with nothing on screen to say so --
-# `check_tabs_build` holds every column of the list to a key.
-SORT_KEYS = {
-    "slot": lambda f: f.slot_num,
-    "set": lambda f: f.set_name,
-    "main": lambda f: _stat_order(f.main_stat),
-    "lvl": lambda f: f.level,
-    "sub1": _sub_order(0),
-    "sub2": _sub_order(1),
-    "sub3": _sub_order(2),
-    "sub4": _sub_order(3),
-    "gs": lambda f: f.gear_score,
-    "potential": lambda f: f.shown_potential[1],
-    "equipped": lambda f: f.equipped_to or "",
-    "highest_gs": lambda f: f.highest_preset_gs,
-    # By the top, as the Potential column sorts. At max level the top is
-    # the GS under the same preset, so this falls back to Highest GS.
-    "highest_potential": lambda f: f.highest_preset_potential_high,
-}
-
-
-MAIN_STAT_DISPLAY = [
-    ("ATK%",      "ATK%"),
-    ("DEF%",      "DEF%"),
-    ("HP%",       "HP%"),
-    ("Crit%",     "CRate"),
-    ("CritDMG%",  "CDmg"),
-    ("Passion%",  "Passion DMG%"),
-    ("Justice%",  "Justice DMG%"),
-    ("Order%",    "Order DMG%"),
-    ("Void%",     "Void DMG%"),
-    ("Instinct%", "Instinct DMG%"),
-    ("Ego",       "Ego"),
-]
-
-# Layout grid for the Main Stats filter — fixed positions so checkboxes never
-# jump around when slot selections change. Format: list of rows, each row is
-# a list of display labels.
-MAIN_STAT_LAYOUT = [
-    ["ATK%", "DEF%", "HP%", "Ego"],
-    ["Crit%", "CritDMG%"],
-    ["Passion%", "Justice%", "Order%"],
-    ["Void%", "Instinct%"],
-]
 
 
 class InventoryTab(BaseTab):
@@ -420,7 +294,7 @@ class InventoryTab(BaseTab):
         # lever that reaches inside the widget. Safe here where it is
         # not on a LabelFrame, whose own border a negative eats.
         self.active_preset_label = ttk.Label(
-            under, text="Preset: Default",
+            under, text=view.PRESET_CAPTION % "Default",
             foreground=self.colors["fg_dim"],
             wraplength=px(205), justify=tk.LEFT,
             padding=px((PRESET_LABEL_TRIM, 0, 0, 0)),
@@ -739,16 +613,13 @@ class InventoryTab(BaseTab):
             fragments, item_amounts.held(self.optimizer.raw_data),
             game_client.known_fragment_costs(),
             game_client.known_limits().get("unit_drop"))
-        self.units_needed_label.config(text=f"{read.needed:,}")
+        needed, spare, colour, words = view.units_lines(read)
+        self.units_needed_label.config(text=needed)
         self.units_needed_words.config(text=UNITS_NEEDED_WORDS)
         self.units_core_words.config(text=UNITS_CORE_WORDS)
-        self.units_spare_label.config(
-            text=f"{read.spare:,}",
-            foreground=self.colors["red" if read.spare < 0 else "green"])
-        self.units_spare_words.config(
-            text=UNITS_SPARE_WORDS if read.spare >= 0
-            else UNITS_SHORT_WORDS if read.runs is None
-            else UNITS_RUNS_WORDS % f"{read.runs:,}")
+        self.units_spare_label.config(text=spare,
+                                      foreground=self.colors[colour])
+        self.units_spare_words.config(text=words)
 
     # ----- Slot filter ---------------------------------------------------
 
@@ -1168,7 +1039,7 @@ class InventoryTab(BaseTab):
             name = scoring_tab.active_weights_name()
         except Exception:
             return
-        self.active_preset_label.config(text=f"Preset: {name}")
+        self.active_preset_label.config(text=view.PRESET_CAPTION % name)
 
     def _fit_preset_wrap(self, _event=None):
         """Wrap the active preset's name short of the Level filter.
@@ -1189,11 +1060,8 @@ class InventoryTab(BaseTab):
     def _level_matches(self):
         """The test the Level filter puts a fragment to: None for every
         level, else one that holds only at the level chosen."""
-        chosen = self.inv_level_var.get() if self.inv_level_var else LEVEL_ALL
-        if chosen == LEVEL_ALL:
-            return None
-        level = int(chosen)
-        return lambda f: f.level == level
+        return view.level_test(self.inv_level_var.get()
+                               if self.inv_level_var else LEVEL_ALL)
 
     def refresh_inventory(self):
         """Refresh inventory display based on current filter settings.
@@ -1261,29 +1129,10 @@ class InventoryTab(BaseTab):
         # (all checked -> show everything; nothing checked -> show everything)
         filter_by_main = not all_mains_checked and any_main_checked
 
-        # ---- apply filters ----
-        filtered = [f for f in self.optimizer.fragments if f.rarity_num >= min_rarity]
-        filtered = [f for f in filtered if f.slot_num in slot_nums]
-        if set_names:
-            filtered = [f for f in filtered if f.set_name in set_names]
-        if uneq_only:
-            filtered = [f for f in filtered if not f.equipped_to]
-        at_level = self._level_matches()
-        if at_level is not None:
-            filtered = [f for f in filtered if at_level(f)]
-
-        if filter_by_main:
-            # Slots 1/2/3 always pass (their mains aren't represented in the filter).
-            # Slots 4/5/6 must have a main stat whose canonical name is checked.
-            new_filtered = []
-            for f in filtered:
-                if f.slot_num in (1, 2, 3):
-                    new_filtered.append(f)
-                else:
-                    main_name = f.main_stat.name if f.main_stat else None
-                    if main_name in checked_canonical:
-                        new_filtered.append(f)
-            filtered = new_filtered
+        filtered = view.passing(
+            self.optimizer.fragments, min_rarity, slot_nums, set_names,
+            uneq_only, self._level_matches(),
+            checked_canonical if filter_by_main else None)
 
         self.inv_filtered_data = filtered
         self._score_rows(filtered)
@@ -1463,51 +1312,8 @@ class InventoryTab(BaseTab):
         filtered = self.inv_filtered_data
         no_presets = getattr(self, "_no_presets", True)
 
-        key_func = SORT_KEYS.get(self.inv_sort_col, SORT_KEYS["gs"])
-        filtered_sorted = sorted(filtered, key=key_func, reverse=self.inv_sort_reverse)
-
-        for f in filtered_sorted[:500]:
-            # Translate stat names through DISPLAY_NAMES. A stat and its
-            # value are separated by a space alone -- the colon that used
-            # to sit between them read as a label in a cell that is
-            # nothing but labels and values (matches the Optimizer tab).
-            subs = []
-            for s in f.substats[:4]:
-                sub_label = DISPLAY_NAMES.get(s.name, s.name)
-                subs.append(f"{sub_label} {s.format_value()}")
-            while len(subs) < 4:
-                subs.append("-")
-
-            if f.main_stat:
-                main_label = DISPLAY_NAMES.get(f.main_stat.name, f.main_stat.name)
-                main_str = f"{main_label} {f.main_stat.format_value()}"
-            else:
-                main_str = "-"
-            pending = getattr(f, "band_pending", False)
-            low, high = f.shown_potential
-            if pending:
-                pot = PENDING_CELL
-            else:
-                pot = f"{low:.0f}-{high:.0f}" if low != high else "-"
-
-            set_pieces = f.get_set_pieces()
-            set_display = f"{f.set_name} ({set_pieces})"
-
-            # Highest GS / Highest Potential GS: show "—" when no presets are
-            # eligible (no custom presets at all, or none assigned with the
-            # checkbox on). Both columns share the same eligibility.
-            hgs_str = "—" if no_presets else f"{f.highest_preset_gs:.0f}"
-            if no_presets:
-                hpot_str = "—"
-            elif pending:
-                hpot_str = PENDING_CELL
-            else:
-                hpot_str = highest_potential_cell(
-                    f.highest_preset_potential_low,
-                    f.highest_preset_potential_high,
-                    getattr(f, "highest_preset_potential_name", None),
-                    getattr(f, "highest_preset_gs_name", None))
-
+        for f in view.sorted_rows(filtered, self.inv_sort_col,
+                                  self.inv_sort_reverse):
             # iid = the fragment's id, so a refresh can restore the selection
             # by identity. Fragments with no id fall back to Tk's generated
             # iid: never restorable, but never colliding either.
@@ -1515,12 +1321,8 @@ class InventoryTab(BaseTab):
             self.inv_tree.insert(
                 "", tk.END,
                 iid=str(fid) if fid is not None else None,
-                values=(
-                    f.slot_name, set_display, main_str, f"{f.level}",
-                    *subs, f"{f.gear_score:.0f}", pot,
-                    f.equipped_to or "", hgs_str, hpot_str,
-                ),
-                tags=(f"r{f.rarity_num}",),
+                values=view.row_values(f, no_presets),
+                tags=(view.row_tag(f),),
             )
 
         self.inv_tree.tag_configure("r4", foreground=RARITY_COLORS[4])
@@ -1529,7 +1331,7 @@ class InventoryTab(BaseTab):
 
         # Restore the selection onto the same fragments and scroll the first
         # one back into view. Rows that got filtered out (or dropped past the
-        # 500-row display cap) simply aren't restored.
+        # list's `view.SHOWN_ROWS` cap) simply aren't restored.
         restored = [i for i in previously_selected if self.inv_tree.exists(i)]
         if restored:
             self.inv_tree.selection_set(restored)
@@ -1542,11 +1344,7 @@ class InventoryTab(BaseTab):
             self.inv_sort_reverse = not self.inv_sort_reverse
         else:
             self.inv_sort_col = col
-            # First click on Highest GS sorts ascending (low scores at the
-            # top) so bad fragments surface immediately — matches the column's
-            # "find bad MFs" purpose. The other numeric columns still default
-            # to descending on first click.
-            self.inv_sort_reverse = col in ["gs", "lvl", "potential"]
+            self.inv_sort_reverse = view.first_reverse(col)
 
         self._display_inventory_sorted()
 

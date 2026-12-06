@@ -636,6 +636,66 @@ def drive_capture(tab):
         yield f"toggled {name}"
 
 
+def drive_inventory(tab):
+    import fragment_costs as fc
+    from views.inventory import LEVEL_CHOICES
+    tab.is_hidden = lambda: False
+    # Every band worked out at once: under the budget, how many a
+    # refresh leaves pending is the clock's, and the second tab finds
+    # the first's in the cache.
+    sys.modules[type(tab).__module__].BAND_BUDGET_S = 1e9
+    tab.refresh_inventory()
+    yield "refreshed"
+    for column in tab.inv_tree["columns"]:
+        for _ in range(2):
+            tab.sort_inventory(column)
+            yield f"sorted by {column}"
+    for slot, var in tab.inv_slot_vars.items():
+        var.set(False)
+        tab.refresh_inventory()
+        yield f"slot {slot} off"
+    for var in tab.inv_slot_vars.values():
+        var.set(True)
+    for var in list(tab.inv_set_vars.values())[::3]:
+        var.set(False)
+    tab.refresh_inventory()
+    yield "some sets off"
+    for var in tab.inv_set_vars.values():
+        var.set(True)
+    for var in list(tab.inv_main_stat_vars.values())[::2]:
+        var.set(False)
+    tab.refresh_inventory()
+    yield "some main stats off"
+    for var in tab.inv_main_stat_vars.values():
+        var.set(True)
+    for var in (tab.inv_unequipped_var, tab.inv_include_uncommon_var,
+                tab.inv_only_assigned_presets_var):
+        var.set(True)
+        tab.refresh_inventory()
+        yield f"{var} on"
+        var.set(False)
+    for level in LEVEL_CHOICES:
+        tab.inv_level_var.set(level)
+        tab.refresh_inventory()
+        yield f"level {level}"
+    tab.inv_level_var.set(LEVEL_CHOICES[0])
+    # The Units rows over held amounts the snapshot may not have.
+    real = tab.context.optimizer
+    try:
+        for units in (0, 10, 10 ** 7):
+            tab.context.optimizer = SimpleNamespace(
+                fragments=[SimpleNamespace(rarity_num=4, level=0)],
+                raw_data={"characters": {"currencies": {
+                    str(fc.UNITS): {"amount": units}}}})
+            tab._refresh_units()
+            yield f"{units} units"
+        tab.context.optimizer = SimpleNamespace(fragments=[], raw_data={})
+        tab._refresh_units()
+        yield "no fragments"
+    finally:
+        tab.context.optimizer = real
+
+
 DRIVERS = {"epione_tab": ("EpioneTab", "epione", drive_epione),
            "disaster_tab": ("DisasterTab", "disaster", drive_disaster),
            "scoring_tab": ("ScoringTab", "scoring", drive_scoring),
@@ -643,7 +703,8 @@ DRIVERS = {"epione_tab": ("EpioneTab", "epione", drive_epione),
            "materials_tab": ("MaterialsTab", "materials", drive_materials),
            "gacha_history_tab": ("GachaHistoryTab", "gacha_history",
                                  drive_gacha_history),
-           "capture_tab": ("CaptureTab", "capture", drive_capture)}
+           "capture_tab": ("CaptureTab", "capture", drive_capture),
+           "inventory_tab": ("InventoryTab", "inventory", drive_inventory)}
 
 
 def _break(view_name, name, skip=False):

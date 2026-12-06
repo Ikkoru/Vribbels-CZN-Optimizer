@@ -5353,7 +5353,7 @@ def _units_rows_read(tab):
     import fragment_costs as fc
     import game_client
     from game_data import RARITY_COLORS
-    from ui.tabs import inventory_tab as mod
+    from views import inventory as inv_view
     out = []
     real, hidden = tab.context.optimizer, tab.is_hidden
     calls = []
@@ -5383,15 +5383,15 @@ def _units_rows_read(tab):
             out.append(f"the upper row reads "
                        f"{tab.units_needed_label.cget('text')!r}, not "
                        f"{cost:,}")
-        if tab.units_needed_words.cget("text") != mod.UNITS_NEEDED_WORDS \
-                or tab.units_core_words.cget("text") != mod.UNITS_CORE_WORDS:
+        if tab.units_needed_words.cget("text") != inv_view.UNITS_NEEDED_WORDS \
+                or tab.units_core_words.cget("text") != inv_view.UNITS_CORE_WORDS:
             out.append("the upper row's words are missing")
         if str(tab.units_core_words.cget("foreground")) != RARITY_COLORS[3]:
             out.append("Core of Memory is not in the Rare rarity's blue")
         if (tab.units_spare_label.cget("text"),
                 str(tab.units_spare_label.cget("foreground")),
                 tab.units_spare_words.cget("text")) != (
-                "500", tab.colors["green"], mod.UNITS_SPARE_WORDS):
+                "500", tab.colors["green"], inv_view.UNITS_SPARE_WORDS):
             out.append("Units over the sum do not read green and spare")
         show(0)
         if (tab.units_spare_label.cget("text"),
@@ -5401,7 +5401,7 @@ def _units_rows_read(tab):
                        f"{tab.units_spare_label.cget('text')!r} in "
                        f"{tab.units_spare_label.cget('foreground')}, not red "
                        f"with a minus")
-        if tab.units_spare_words.cget("text") != mod.UNITS_RUNS_WORDS % "1":
+        if tab.units_spare_words.cget("text") != inv_view.UNITS_RUNS_WORDS % "1":
             out.append(f"a shortfall's words read "
                        f"{tab.units_spare_words.cget('text')!r}")
         for label in (tab.units_needed_label, tab.units_spare_label):
@@ -5649,6 +5649,7 @@ def _bands_left_over_are_finished_later(tab):
     """
     import models.memory_fragment as mf
     import ui.tabs.inventory_tab as inv
+    import views.inventory as inv_view
 
     scene = _band_scene()
     want = _scene_expected(scene, True)
@@ -5689,7 +5690,7 @@ def _bands_left_over_are_finished_later(tab):
             tab._display_inventory_sorted()
             for f in scene.frags:
                 waiting = tab.inv_tree.set(str(f.id), "potential") \
-                    == inv.PENDING_CELL
+                    == inv_view.PENDING_CELL
                 if waiting != (f.id in rolling):
                     out.append(
                         f"with no time for bands, a fragment "
@@ -5746,15 +5747,15 @@ def _level_filter_keeps_one_level(tab):
     Returns a list of complaints.
     """
     from game_data.constants import MAX_LEVEL
-    from ui.tabs import inventory_tab as mod
+    from views import inventory as inv_view
     out = []
-    want = [mod.LEVEL_ALL] + [str(n) for n in range(MAX_LEVEL + 1)]
+    want = [inv_view.LEVEL_ALL] + [str(n) for n in range(MAX_LEVEL + 1)]
     if list(tab.inv_level_combo.cget("values")) != want:
         out.append(f"the Level filter offers "
                    f"{list(tab.inv_level_combo.cget('values'))}, not {want}.")
-    if tab.inv_level_var.get() != mod.LEVEL_ALL:
+    if tab.inv_level_var.get() != inv_view.LEVEL_ALL:
         out.append(f"the Level filter starts on "
-                   f"{tab.inv_level_var.get()!r}, not {mod.LEVEL_ALL!r}: "
+                   f"{tab.inv_level_var.get()!r}, not {inv_view.LEVEL_ALL!r}: "
                    f"the tab would open on a subset with nothing saying so.")
     frags = list(getattr(tab.optimizer, "fragments", ()) or ())
     if not frags:
@@ -5779,7 +5780,7 @@ def _level_filter_keeps_one_level(tab):
                            f"at another level, where {len(expected)} of "
                            f"the unfiltered list are at it.")
     finally:
-        tab.inv_level_var.set(mod.LEVEL_ALL)
+        tab.inv_level_var.set(inv_view.LEVEL_ALL)
         del tab.is_hidden
         tab.refresh_inventory()
     return out
@@ -5848,7 +5849,7 @@ def _every_column_sorts_by_itself(tab):
 
     Returns a list of complaints.
     """
-    import ui.tabs.inventory_tab as inv
+    from views import inventory as inv
 
     out = []
     missing = [c for c in tab.inv_tree["columns"] if c not in inv.SORT_KEYS]
@@ -7529,11 +7530,11 @@ FAULTS = [
      "ui.tabs.inventory_tab:InventoryTab.refresh_inventory",
      "        self._refresh_units()\n", "", "does not read the Units rows"),
     ("a shortfall drawn green",
-     "ui.tabs.inventory_tab:InventoryTab._refresh_units",
-     'self.colors["red" if read.spare < 0 else "green"]',
-     'self.colors["green"]', "a shortfall reads"),
+     "views.inventory:units_lines",
+     '"red" if read.spare < 0 else "green"',
+     '"green"', "a shortfall reads"),
     ("the runs left out of a shortfall",
-     "ui.tabs.inventory_tab:InventoryTab._refresh_units",
+     "views.inventory:units_lines",
      'else UNITS_SHORT_WORDS if read.runs is None',
      'else UNITS_SHORT_WORDS if True', "a shortfall's words read"),
     ("a figure left-aligned",
@@ -7633,11 +7634,11 @@ FAULTS = [
      "                    best_gs_name = pname\n", "",
      "a fragment's Potential and Highest"),
     ("the Highest GS preset left out where it differs",
-     "ui.tabs.inventory_tab:highest_potential_cell",
+     "views.inventory:highest_potential_cell",
      'cell += f", GS [{gs_name}]"', "pass",
      "a fragment's row shows"),
     ("a maxed fragment's Highest GS preset left out",
-     "ui.tabs.inventory_tab:highest_potential_cell",
+     "views.inventory:highest_potential_cell",
      'return f"- [{gs_name}]" if gs_name else "-"', 'return "-"',
      "a fragment's row shows"),
 ]

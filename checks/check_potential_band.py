@@ -146,7 +146,7 @@ def _search_matches_every_preset():
     from models.memory_fragment import (
         compute_fragment_potential, compute_fragment_potential_band,
         compute_gs_bounds)
-    from ui.tabs.inventory_tab import best_potential
+    from views.inventory import best_potential
     presets = [("Spiky", _weights(SPIKY)), ("Main only", _weights(MAIN_ONLY)),
                ("Steady", _weights(STEADY)),
                ("Steady again", _weights(STEADY))]
