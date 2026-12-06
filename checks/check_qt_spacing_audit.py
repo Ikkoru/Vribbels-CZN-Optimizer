@@ -18,7 +18,7 @@ level names, a margin set by hand. An audit that stopped reading one
 kind of gap would pass everything; these say it still reads each.
 """
 
-from ._qt_harness import in_qt, pump, require_qt
+from ._qt_harness import QtChildError, in_qt, pump, require_qt
 
 NAME = "the Qt shell's spacing audit"
 
@@ -109,6 +109,49 @@ def _slack_findings(scale):
                            f"inside its box on the {side}, more than "
                            f"{limit}: a level reads that much wider at a "
                            f"checkbox (ui_qt.theme.TightStyle)")
+    return out
+
+
+# Numbers a maintainer may try with `--level` (`spacing.override`):
+# every level at zero, and each level far from the others, BLOCK and
+# GROUP closer than ROWS and SET. The levels mockup must build at each
+# and lay out what it names.
+TRIED_LEVELS = (
+    dict.fromkeys(("CONTROL", "SET", "GROUP", "ROWS", "BLOCK",
+                   "UNRELATED", "EDGE"), 0),
+    {"CONTROL": 12, "SET": 12, "GROUP": 0, "ROWS": 12, "BLOCK": 0,
+     "UNRELATED": 0, "EDGE": 12},
+)
+
+
+def _levels_at(pairs):
+    """The audit's findings on the levels mockup with `pairs` (name:
+    px) overridden first."""
+    from ui_qt import mockups, spacing, spacing_audit
+    for name, px in pairs.items():
+        spacing.override(name, px)
+    widget = mockups.build("levels")
+    widget.show()
+    pump()
+    found = [str(f) for f in spacing_audit.audit(widget)]
+    widget.close()
+    return found
+
+
+def _tried_findings():
+    out = []
+    for pairs in TRIED_LEVELS:
+        tried = " ".join(f"{k}={v}" for k, v in pairs.items())
+        try:
+            found = in_qt("checks.check_qt_spacing_audit:_levels_at",
+                          args=(pairs,))
+        except QtChildError as exc:
+            last = str(exc).strip().splitlines()[-1]
+            out.append(f"the levels mockup did not build with {tried}: "
+                       f"{last}")
+            continue
+        out.extend(f"the levels mockup with {tried}: {finding}"
+                   for finding in found)
     return out
 
 
@@ -206,6 +249,7 @@ def run():
                             scale=scale))
         failures.extend(f"at {scale:g}x: {finding}"
                         for finding in _slack_findings(scale))
+    failures.extend(_tried_findings())
     found = in_qt("checks.check_qt_spacing_audit:_bad_panels")
     for name, says in WANTED.items():
         if not any(says in f for f in found.get(name, [])):
@@ -253,6 +297,13 @@ FAULTS = [
      "empty pixels"),
     ("Fusion's checkbox size kept", _fusion_checkbox_size,
      None, None, "empty pixels"),
+    ("the mockup's block gap inside the rows' column",
+     "ui_qt.mockups:_rows_panel",
+     "    inner = spacing.vbox(panel, spacing.NONE, spacing.EDGE)\n"
+     "    rows = spacing.vbox(None, spacing.ROWS)\n",
+     "    inner = spacing.vbox(panel, spacing.ROWS, spacing.EDGE)\n"
+     "    rows = inner\n",
+     "did not build with"),
     ("a layout's spacing off its level",
      "ui_qt.spacing:set_spacing",
      "layout.setSpacing(level.px)",

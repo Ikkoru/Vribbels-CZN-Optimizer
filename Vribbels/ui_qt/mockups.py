@@ -89,27 +89,7 @@ class LevelsPanel(QWidget):
         block.addLayout(row)
         outer.addLayout(block)
 
-        # Rows of a set, a block to its buttons, inside a panel's edge.
-        block = spacing.vbox(None, spacing.ROWS)
-        block.addWidget(_caption(
-            spacing.ROWS, "rows of a set", self,
-            (spacing.BLOCK, "to the block's buttons"),
-            (spacing.EDGE, "inside the panel")))
-        panel = QFrame(self)
-        panel.setObjectName("panel")
-        panel.setFrameShape(QFrame.StyledPanel)
-        inner = spacing.vbox(panel, spacing.ROWS, spacing.EDGE)
-        for text in ("Force HP on Slot IV", "Force HP on Slot V",
-                     "Force Ego on Slot VI"):
-            inner.addWidget(QCheckBox(text, panel))
-        spacing.add_gap(inner, spacing.BLOCK)
-        buttons = spacing.hbox(None, spacing.SET)
-        buttons.addWidget(QPushButton("All", panel))
-        buttons.addWidget(QPushButton("None", panel))
-        buttons.addStretch(1)
-        inner.addLayout(buttons)
-        block.addWidget(panel)
-        outer.addLayout(block)
+        outer.addLayout(_rows_panel(self))
 
         # A grid: label-field pairs.
         block = spacing.vbox(None, spacing.ROWS)
@@ -138,6 +118,36 @@ class LevelsPanel(QWidget):
         block.addWidget(note)
         outer.addLayout(block)
         outer.addStretch(1)
+
+
+def _rows_panel(parent):
+    """Rows of a set, a block to its buttons, inside a panel's edge: the
+    layout, captioned, for `LevelsPanel`."""
+    block = spacing.vbox(None, spacing.ROWS)
+    block.addWidget(_caption(
+        spacing.ROWS, "rows of a set", parent,
+        (spacing.BLOCK, "to the block's buttons"),
+        (spacing.EDGE, "inside the panel")))
+    panel = QFrame(parent)
+    panel.setObjectName("panel")
+    panel.setFrameShape(QFrame.StyledPanel)
+    # The rows in a column of their own, so BLOCK can be any number,
+    # closer than ROWS included: `add_gap` cannot undercut a box's own
+    # spacing, and raises where asked to.
+    inner = spacing.vbox(panel, spacing.NONE, spacing.EDGE)
+    rows = spacing.vbox(None, spacing.ROWS)
+    for text in ("Force HP on Slot IV", "Force HP on Slot V",
+                 "Force Ego on Slot VI"):
+        rows.addWidget(QCheckBox(text, panel))
+    inner.addLayout(rows)
+    spacing.add_gap(inner, spacing.BLOCK)
+    buttons = spacing.hbox(None, spacing.SET)
+    buttons.addWidget(QPushButton("All", panel))
+    buttons.addWidget(QPushButton("None", panel))
+    buttons.addStretch(1)
+    inner.addLayout(buttons)
+    block.addWidget(panel)
+    return block
 
 
 class _Settings(dict):
