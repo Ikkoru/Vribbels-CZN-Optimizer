@@ -1177,7 +1177,7 @@ def item_problems(client):
     from game_data import constants
     from game_data.constants import ITEM_TABLES, table_art
     import shop_stock
-    from ui.tabs.materials_tab import CLASS_ORDER
+    from views.materials import CLASS_ORDER
     out = []
     classes = game_client.class_names(client)
     if set(classes.values()) != set(constants.CLASSES):

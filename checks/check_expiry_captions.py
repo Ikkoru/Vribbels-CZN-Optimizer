@@ -35,9 +35,13 @@ def run():
     import weekly_reset
     from PIL import Image, ImageFont
     from ui.utils import image_utils as iu
-    from ui.tabs.materials_tab import (
-        MODULE_BUCKETS, MODULE_URGENT, RESERVED_ITEMS, RESET_CAPTIONS,
-        RESET_ITEMS, reset_caption,
+    from views.materials import (
+        MODULE_BUCKETS,
+        MODULE_URGENT,
+        RESERVED_ITEMS,
+        RESET_CAPTIONS,
+        RESET_ITEMS,
+        reset_caption,
     )
     from czn_optimizer_gui import COLORS
 

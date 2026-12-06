@@ -38,7 +38,7 @@ def run():
     # is on disk. The Materials tab's reserved tiles are drawn from one
     # too, and from a rarity NO item table prices -- so nothing else
     # here would reach it.
-    from ui.tabs.materials_tab import RESERVED_RARITY
+    from views.materials import RESERVED_RARITY
     import game_client
 
     for source, words in (("TIER_RARITY", set(TIER_RARITY.values())),

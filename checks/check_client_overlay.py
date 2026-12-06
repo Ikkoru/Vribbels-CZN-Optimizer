@@ -157,7 +157,8 @@ def _tables(overlay):
     over."""
     import game_data
     from game_data import constants
-    from ui.tabs import inventory_tab, materials_tab
+    from ui.tabs import inventory_tab
+    from views import materials as materials_tab
     out = []
     tables = {name: getattr(constants, name)
               for name in overlay.EXP_TABLES.values()}
@@ -510,7 +511,7 @@ def _installed_items(client):
     from pathlib import Path
     import game_client
     from game_data.constants import CLASSES, ITEM_TABLES, table_art
-    from ui.tabs.materials_tab import CLASS_ORDER
+    from views.materials import CLASS_ORDER
     out = []
     classes = tuple(game_client.class_names(client).values())
     if set(classes) != set(CLASSES):
@@ -757,7 +758,7 @@ def _class_added():
 
 
 def _class_order_off():
-    from ui.tabs import materials_tab
+    from views import materials as materials_tab
     order = list(materials_tab.CLASS_ORDER)
     order[2], order[3] = order[3], order[2]
     materials_tab.CLASS_ORDER = tuple(order)
@@ -801,7 +802,7 @@ FAULTS = [
     ("the Memory Fragments tab's own copy", _inventory_copies, None, None,
      "an overlay put a new object"),
     ("the Materials targets worked out at import",
-     "ui.tabs.materials_tab:COMBATANT_EXP_TARGETS",
+     "views.materials:COMBATANT_EXP_TARGETS",
      "_LiveExpTargets(CHARACTER_EXP_TABLE", "_exp_targets(CHARACTER_EXP_TABLE",
      "the Materials tab's Level 50 EXP target"),
     ("the Affinity cap fixed", "game_data.constants:affinity_level",

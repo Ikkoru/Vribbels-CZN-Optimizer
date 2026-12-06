@@ -5921,8 +5921,8 @@ def _materials_rows_each_register(tab):
 
     Returns a list of complaints.
     """
-    from ui.tabs.materials_tab import (
-        COLUMNS, COLUMN_SEP, TOTAL_LABEL)
+    from ui.tabs.materials_tab import COLUMN_SEP
+    from views.materials import COLUMNS, TOTAL_LABEL
 
     out = []
     want = sum(len(spec.names) + (1 if spec.levelling else 0)

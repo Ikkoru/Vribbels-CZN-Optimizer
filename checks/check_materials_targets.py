@@ -31,8 +31,11 @@ NAME = "materials targets"
 def run():
     add_source_to_path()
     from game_data import CHARACTER_EXP_TABLE, PARTNER_EXP_TABLE
-    from ui.tabs.materials_tab import (
-        COLUMNS, EXP_PER_TIER, EXP_WEIGHTS, TIER_WEIGHTS,
+    from views.materials import (
+        COLUMNS,
+        EXP_PER_TIER,
+        EXP_WEIGHTS,
+        TIER_WEIGHTS,
     )
 
     failures = []
@@ -127,7 +130,7 @@ def _module_windows_partition():
     The last window has no limit, so a copy months out has somewhere to
     land -- without that, `3+ days` would read 0 forever.
     """
-    from ui.tabs.materials_tab import MODULE_BUCKETS, _module_buckets
+    from views.materials import MODULE_BUCKETS, _module_buckets
 
     out = []
     limits = [hours for hours, _caption in MODULE_BUCKETS]
@@ -164,8 +167,11 @@ def _gacha_counts_pulls():
     and then divided -- 159 Crystals and one Anchor is one pull. Doing
     it the other way reports a pull the account cannot spend.
     """
-    from ui.tabs.materials_tab import (
-        GACHA_ITEMS, GACHA_PER_PULL, GACHA_TARGETS, gacha_pulls,
+    from views.materials import (
+        GACHA_ITEMS,
+        GACHA_PER_PULL,
+        GACHA_TARGETS,
+        gacha_pulls,
     )
 
     out = []
@@ -213,8 +219,10 @@ def _advanced_accumulates_per_item():
     `None` is a step needing none of that item, adding nothing -- not
     an unpriced figure, which the tab has no way left to show here.
     """
-    from ui.tabs.materials_tab import (
-        ADVANCED_ITEMS, ADVANCED_TARGETS, advanced_costs,
+    from views.materials import (
+        ADVANCED_ITEMS,
+        ADVANCED_TARGETS,
+        advanced_costs,
     )
 
     out = []
