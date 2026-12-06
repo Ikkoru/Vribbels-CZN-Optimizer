@@ -56,11 +56,11 @@ class Level:
 
 # Across.
 CONTROL = Level("CONTROL", "h", 5)
-SET = Level("SET", "h", 8)
-GROUP = Level("GROUP", "h", 16)
+SET = Level("SET", "h", 4)
+GROUP = Level("GROUP", "h", 14)
 # Down.
-ROWS = Level("ROWS", "v", 6)
-BLOCK = Level("BLOCK", "v", 10)
+ROWS = Level("ROWS", "v", 2)
+BLOCK = Level("BLOCK", "v", 4)
 UNRELATED = Level("UNRELATED", "v", 20)
 # Both.
 EDGE = Level("EDGE", "hv", 4)
