@@ -18,7 +18,6 @@ be on every launch whether or not anyone opens the tab.
 import json
 import tkinter as tk
 import tkinter.font as tkfont
-from datetime import datetime
 from pathlib import Path
 from tkinter import ttk, filedialog, messagebox
 from types import SimpleNamespace
@@ -26,37 +25,49 @@ from types import SimpleNamespace
 import gacha_history as gh
 import stats_history as sh
 from capture.constants import OUTPUT_DIR
-from game_data.constants import RARITY_COLORS
 from ui.scaling import px, px_after
 from ..base_tab import BaseTab
 from ..utils.button_width import BUTTON_W_MEDIUM
 from ..utils.panel_title import panel_title_style
 from ..utils.style_once import first_time
 from ..utils.tooltip import HOVER_CURSOR, Tooltip
+from views import gacha_history as view
+from views.gacha_history import (
+    BEHIND_TAG,
+    Beside,
+    DIVISION_COLOURS,
+    DIVISION_TAG,
+    FILTERS,
+    HELP_TEXT,
+    NO_VALUE,
+    Noted,
+    OFFENSIVE_NOTE,
+    OFFENSIVE_TITLE,
+    OVERALL_TITLE,
+    Paired,
+    RIFT_NOTE,
+    RIFT_TITLE,
+    ROW_TIPS,
+    SEASON_HEADING,
+    SKINS_NOTE,
+    SKINS_ONLY,
+    SORTIE_NOTE,
+    SORTIE_TITLE,
+    STAR_COLOURS,
+    STREAK,
+    TIP_TAG,
+    UNKNOWN_COLOUR,
+    URGENT_TAG,
+    _heading,
+    _left,
+    _unit_names,
+)
 
 # The instructions under the tab strip, in the Optimizer's explanation
 # style. `HELP_WRAPLENGTH` is where the text starts wrapped: wider than
 # its longest line, so the default window shows the three lines whole
 # and the first rewrap moves nothing. A narrower window rewraps.
 HELP_WRAPLENGTH = 900
-HELP_TEXT = (
-    "Important! The game erases records that are older than about half "
-    "a year! You can import hub-czn's Export JSON.\n"
-    "To use: Start a capture. In game open each banner's Probability "
-    "Info > Rescue Records. Page through to the last page! Do this for "
-    "each banner: they are separate!"
-)
-
-# (label, the rarities it shows). None shows everything.
-FILTERS = (("All pulls", None), ("4★ and 5★", {4, 5}),
-           ("5★ only", {5}))
-
-def _unit_names():
-    """Every name a unit column can show, for sizing one."""
-    from game_data import CHARACTERS, PARTNERS
-    return [unit["name"] for table in (CHARACTERS, PARTNERS)
-            for unit in table.values()
-            if isinstance(unit, dict) and unit.get("name")] + ["#99999"]
 
 
 # (id, heading, the widest things it will hold, anchor). **Widths are
@@ -119,35 +130,6 @@ LIST_ROW_HEIGHT = 19
 # with every banner family listed, the standings under it would run past
 # the default window's bottom edge.
 BANNER_ROWS = 6
-
-# Row colours by rarity. A unit's stars index the rarity table
-# directly -- 5 Mythic, 4 Legendary, 3 Rare. A unit neither the game's
-# rate lists nor the tables know is drawn loudly, in a colour no
-# rarity has: its pity, and every pity after it, rest on nobody
-# knowing whether it was a 5-star.
-STAR_COLOURS = {stars: RARITY_COLORS[stars] for stars in (5, 4, 3)}
-UNKNOWN_COLOUR = "red"
-
-NO_VALUE = "-"
-
-# A banner type the game has newer pulls for is drawn orange, and red
-# where its records were last read more than `URGENT_AFTER_DAYS` ago --
-# the pulls it is missing may be halfway to the game erasing them. A
-# line at the toolbar's right end says what each colour means. A
-# coloured row rather than words in `Last read`: at this tab's column
-# inset, the width those words took was what kept the two lists from
-# fitting the default window.
-BEHIND_TAG = "behind"
-URGENT_TAG = "urgent"
-BEHIND_NOTE = "Orange banners have unread pulls"
-# A banner whose records were read without reaching the ones kept is
-# drawn the same orange: the pulls between are as unread.
-GAP_NOTE = ("Orange banners may be missing pulls: their Rescue Records "
-            "were read without reaching the ones kept. Scroll them back "
-            "further.")
-URGENT_NOTE = ("⚠ Red banners were last read over %d days ago.\n"
-               "Read them NOW, before the game erases their history!"
-               % gh.URGENT_AFTER_DAYS)
 URGENT_FONT = ("Segoe UI", 9, "bold")
 
 # Where the status lines wrap, so a long one takes height from the
@@ -158,29 +140,7 @@ STATUS_WRAPLENGTH = 320
 # and a plain `TLabel` would set their text 2px short of the pads that
 # put it the window-edge rule's distance in.
 STATUS_STYLE = "GachaHistory.Status.TLabel"
-
-# The figures across banners, under the Banners list: (figure, value,
-# units, date) rows in three sections, each opened by a bold heading.
-# `gh.Overall` says why the Prism Module is kept apart.
-#
-# **A Text, not a list**, because these are label rows: rows sit
-# `label row -> label row` apart and a heading further from the row
-# above it, where a Treeview's rows are all one height and nothing
-# reaches between them. The columns are TAB STOPS, measured from what
-# the sheet holds and each only from the rows with something after it:
-# a luck row's long value has nothing beside it, so it does not push
-# the units column out.
-OVERALL_TITLE = "Overall Gacha Stats"
-WITHOUT_PRISM = "Combatant & Partner banners"
-PRISM_ONLY = "Prism Module"
-WITH_PRISM = "+Prism Module"
-WITH_SKINS = "+Card Skins"
-SKINS_ONLY = gh.SKIN_LABEL
-# Beside the Card Skin Packs' heading, as a standings title's note: what
-# to open in game to fill their records.
-SKINS_NOTE = "Shop > Lumina Theater > Probability Info > Pack Purchase History"
 HEADING_FONT = ("Segoe UI", 9, "bold")
-STREAK = "Most 5★ in %d pulls"
 # The room every section's columns keep (`_reserve`): a record's widest
 # value, then this many ties, each a date and units as wide as one of
 # the longest combatant names, the longest first. A section's columns
@@ -190,46 +150,6 @@ STREAK = "Most 5★ in %d pulls"
 WIDEST_COUNT = "99 pulls"
 WIDEST_DATE = "0000-00-00"
 SET_NAMES = 3
-
-# Under it, the account's standings: three lists with a column per
-# season, newest first, and the rows' names held still at the left --
-# the Great Rift's up to the Banners list's width, then the Full-Scale
-# Offensive's and the Sortie's side by side at the window's foot, each
-# showing as many seasons as the other (`_share`). The
-# tables are `sh.sortie_table`, `sh.rift_table` and `sh.offensive_table`,
-# over the loaded snapshot's ranking history and whatever
-# `stats_history.py` read out of the captures from before snapshots
-# kept it.
-#
-# **A list grows a column a season and stops at its room**, past which
-# its seasons scroll sideways. Held at its room instead, a list of two
-# seasons is mostly empty heading, with a scrollbar under it that has
-# nothing to scroll.
-SORTIE_TITLE = "Sortie Stats"
-RIFT_TITLE = "Great Rift Stats"
-OFFENSIVE_TITLE = "Full-Scale Offensive Stats"
-# Beside each title: what to open in game to fill the list.
-SORTIE_NOTE = ("Start a capture. Open Sortie. Press Hardcore Rankings, "
-               "then Previous Sortie Ranking.")
-RIFT_NOTE = ("Start a capture. Go to the Great Rift. Open Merit Ranking. "
-             "Press each division.")
-OFFENSIVE_NOTE = "Start a capture. Open the Full-Scale Offensive."
-# A Great Rift division's row, in the division's colour -- lightened
-# where the plain one reads dim on this background.
-DIVISION_COLOURS = {"Master": "#ee62c0", "Diamond": "#b998fa",
-                    "Platinum": "#bbddaa", "Gold": "#f5d7a2",
-                    "Silver": "#6cb6f0", "Bronze": "#d68c79"}
-DIVISION_TAG = "division_%s"
-# The heading over the rows' names, which says what the columns are.
-SEASON_HEADING = "Season"
-# A row's tip, by the row's name: the score each star of an Offensive
-# stage asks for, once, on the first stage's row.
-ROW_TIPS = {sh.OFFENSIVE_ROWS[-sh.OFFENSIVE_STAGES]: "\n".join(
-    "%s %s Score" % (sh.STARS % stars, format(score, ","))
-    for stars, score in sh.OFFENSIVE_STAR_SCORES)}
-# What underlines a row's name where it has a tip: the mark
-# `Tooltip.mark` gives a widget, on a row.
-TIP_TAG = "tipped"
 # A title's leading pad against the panel above it, the lever on
 # `panel ↕ unrelated label`. Under the gacha sheet it is less than
 # under a list: the sheet's last line box already reaches past its
@@ -276,110 +196,6 @@ BESIDE_GAP = 16         # spacing: control group ↔ control group -- run, run �
 # A noted heading's note, past the heading as a standings title's note
 # sits past its title.
 NOTE_GAP = 14           # spacing: header subtext -- label, label ↔
-
-
-class Beside:
-    """One line of the gacha sheet holding several sections' lines side
-    by side: `parts`, each a heading's string or a row's fields. The
-    first keeps the sheet's stops; each after it starts past the one
-    before, on stops the line carries itself, and a run of these lines
-    is laid out together (`GachaHistoryTab._overall_layout`)."""
-
-    def __init__(self, *parts):
-        self.parts = parts
-
-    @property
-    def left(self):
-        return self.parts[0]
-
-
-class Paired:
-    """A line of the gacha sheet with a part in its second column as
-    well: `left` any line, `right` a heading, a `Noted` heading or a
-    row's fields. The second column holds the Prism Module's records on
-    the Combatant & Partner banners' first lines and the Card Skin
-    Packs' on their last. It starts `right_width` short of the sheet's
-    room, at a width measured once (`_right_width`)."""
-
-    def __init__(self, left, right):
-        self.left, self.right = left, right
-
-
-def _paired(rows, top, bottom):
-    """`rows` with `top`'s parts paired onto the first of them and
-    `bottom`'s onto the last, line for line, so the second column starts
-    and ends on the first column's lines. A block that would overlap the
-    one above it starts under it instead, and a part past the last row
-    is left out."""
-    first = max(len(top), len(rows) - len(bottom))
-    right = dict(enumerate(top))
-    right.update({first + n: part for n, part in enumerate(bottom)})
-    return tuple(Paired(row, right[n]) if n in right else row
-                 for n, row in enumerate(rows))
-
-
-def _left(row):
-    """A line's first-column part: itself unless it is `Paired`."""
-    return row.left if isinstance(row, Paired) else row
-
-
-class Noted:
-    """A heading of the gacha sheet with a note beside it, in a
-    standings title's note's colour and gap: `NOTE_TAG`, `NOTE_GAP`."""
-
-    def __init__(self, heading, note):
-        self.heading, self.note = heading, note
-
-
-def _heading(part):
-    """Whether a sheet part is a heading, noted or not."""
-    return isinstance(part, (str, Noted))
-
-
-def _stars(stars):
-    return "%d★" % stars if stars else "?"
-
-
-def _number(value, digits=1):
-    return NO_VALUE if value is None else "%.*f" % (digits, value)
-
-
-def _when(epoch):
-    return datetime.fromtimestamp(epoch).strftime("%Y-%m-%d %H:%M")
-
-
-def _rank(luckier):
-    return gh.luck_rank(luckier) or NO_VALUE
-
-
-def _standout(records, streak=False):
-    """(value, units, date, units, date, ...) for one of `gh.Overall`'s
-    records: its value once, then a pair for every tie, oldest first. A
-    streak counts 5-stars; the rest count pulls. A date is its last
-    5-star's, when the record was set."""
-    if not records:
-        return (NO_VALUE,)
-    count = records[0].count
-    value = str(count) if streak else "%d pull%s" % (
-        count, "" if count == 1 else "s")
-    pairs = ()
-    for record in records:
-        day = datetime.fromtimestamp(record.pulls[-1].at).strftime(
-            "%Y-%m-%d")
-        pairs += (_units(record.pulls), day)
-    return (value,) + pairs
-
-
-def _units(pulls):
-    """`Diana x2, Heidemarie`: each unit once, in the order it first
-    came, counted where it came more than once."""
-    counts = {}
-    for pull in pulls:
-        name = gh.unit_name(gh.skin_wearer(pull.res_id)
-                            if pull.pool == gh.SKIN_POOL else pull.res_id)
-        counts[name] = counts.get(name, 0) + 1
-    return ", ".join(name if n == 1 else "%s x%d" % (name, n)
-                     for name, n in counts.items())
 
 
 def _style_status():
@@ -595,10 +411,10 @@ class GachaHistoryTab(BaseTab):
         self.pulls_scroll.pack(side=tk.RIGHT, fill=tk.Y)
         self.pulls_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         for stars, colour in STAR_COLOURS.items():
-            self.pulls_tree.tag_configure(self._star_tag(stars),
+            self.pulls_tree.tag_configure(view.star_tag(stars),
                                           foreground=colour)
         self.pulls_tree.tag_configure(
-            self._star_tag(None), foreground=self.colors[UNKNOWN_COLOUR])
+            view.star_tag(None), foreground=self.colors[UNKNOWN_COLOUR])
 
         # spacing: content frame -> content frame -- frame, frame ↔↕
         # spacing: tab list -> first element -- tab, frame ↕
@@ -821,16 +637,6 @@ class GachaHistoryTab(BaseTab):
     def _spacer(index):
         return "gap%d" % index
 
-    @staticmethod
-    def _spaced(values):
-        """A row's values with the empty spacer cells between them."""
-        out = []
-        for index, value in enumerate(values):
-            if index:
-                out.append("")
-            out.append(value)
-        return tuple(out)
-
     def _rewrap(self, event):
         """Keep the help text wrapped to the width its row gives it.
 
@@ -847,10 +653,6 @@ class GachaHistoryTab(BaseTab):
         except (ValueError, tk.TclError):
             pass
         label.configure(wraplength=new)
-
-    @staticmethod
-    def _star_tag(stars):
-        return "stars_%s" % (stars or "unknown")
 
     # ------------------------------------------------------------ reading
 
@@ -890,27 +692,12 @@ class GachaHistoryTab(BaseTab):
             self.history = gh.load(self._folder())
         except Exception as e:                       # noqa: BLE001
             self.history = None
-            self._show_status("The history could not be read: %s" % e,
-                              "red")
+            self._show_status(view.READ_FAILED % e, "red")
             self._fill_summary()
             self._fill_overall()
             self._fill_pulls()
             return
-        notes = self.history.notes
-        if notes:
-            # Yellow, not red: red is the urgent banners' colour.
-            self._show_status("; ".join(notes), "yellow")
-        elif any(pool.stats.behind or pool.stats.gap
-                 for pool in self._shown_pools()):
-            # The pull count gives way to the warnings, which keeps the
-            # toolbar within the help text's height.
-            self._show_status("", "fg_dim")
-        elif self.history.total:
-            self._show_status(
-                "%s pulls kept" % format(self.history.total, ","),
-                "fg_dim")
-        else:
-            self._show_status("No history yet", "fg_dim")
+        self._show_status(*view.status(self.history))
         self._fill_summary()
         self._fill_overall()
         self._fill_pulls()
@@ -919,17 +706,10 @@ class GachaHistoryTab(BaseTab):
         """Set the status lines: the warnings the shown banners call
         for, then `text`. A line with nothing to say is not packed, so
         it leaves no blank line behind."""
-        pools = self._shown_pools()
-        lines = (
-            (self.urgent_label, URGENT_NOTE
-             if any(p.stats.urgent for p in pools) else ""),
-            (self.behind_label, BEHIND_NOTE
-             if any(p.stats.behind and not p.stats.urgent for p in pools)
-             else ""),
-            (self.gap_label, GAP_NOTE
-             if any(p.stats.gap and not p.stats.urgent for p in pools)
-             else ""),
-            (self.status_label, text))
+        lines = (*zip((self.urgent_label, self.behind_label,
+                       self.gap_label),
+                      view.warnings(self._shown_pools()), strict=True),
+                 (self.status_label, text))
         self.status_label.configure(foreground=self.colors[colour])
         for label, line in lines:
             label.pack_forget()
@@ -939,13 +719,8 @@ class GachaHistoryTab(BaseTab):
                 label.pack(side=tk.TOP, anchor=tk.W)
 
     def _shown_pools(self):
-        """Families with pulls, and families whose records have been
-        opened -- one never opened and never pulled on is nothing to
-        show."""
-        if self.history is None:
-            return []
-        return [pool for pool in self.history.ordered()
-                if pool.pulls or pool.stats.read_at]
+        """`view.shown_pools` of the history read."""
+        return view.shown_pools(self.history)
 
     def _fill_summary(self):
         tree = self.summary_tree
@@ -953,8 +728,8 @@ class GachaHistoryTab(BaseTab):
         pools = self._shown_pools()
         for pool in pools:
             tree.insert("", tk.END, iid=pool.pool,
-                        values=self._spaced(self._summary_row(pool)),
-                        tags=self._summary_tags(pool))
+                        values=view.spaced(view.summary_row(pool)),
+                        tags=view.summary_tags(pool))
         self._show_banner_rows(len(pools))
         keep = self._pool if self._pool in {p.pool for p in pools} else (
             pools[0].pool if pools else None)
@@ -1009,77 +784,6 @@ class GachaHistoryTab(BaseTab):
             banners.configure(height=banners.cget("height"))
         self._size_standings()
 
-    @staticmethod
-    def _summary_tags(pool):
-        if pool.stats.urgent:
-            return (URGENT_TAG,)
-        if pool.stats.behind or pool.stats.gap:
-            return (BEHIND_TAG,)
-        return ()
-
-    def _summary_row(self, pool):
-        s = pool.stats
-        fifty = NO_VALUE
-        if s.won is not None and (s.won or s.lost):
-            fifty = "%d of %d" % (s.won, s.won + s.lost)
-        pity = s.game_pity if s.game_pity is not None else s.pity_now
-        read = NO_VALUE
-        if s.read_at:
-            read = s.read_at.replace("T", " ")[:16]
-        return (pool.label, format(s.pulls, ","), s.fives,
-                _number(s.avg_pity), _number(s.expected_pity),
-                gh.luck_rank(s.luckier_than) or NO_VALUE,
-                fifty, s.fours, _number(s.four_avg), pity, read)
-
-    def _overall_rows(self):
-        """The Overall Gacha Stats sheet, top to bottom: a section's name
-        as a bare string, every other row (figure, value), a record's
-        followed by a (units, date) pair for each tie, and a line holding
-        two of those side by side a `Beside`."""
-        o = self.history.overall if self.history is not None \
-            else gh.Overall()
-        # The 50/50s' luck stands in the column the pulls' luck does.
-        fifty = (NO_VALUE,)
-        if o.fifty_won or o.fifty_lost:
-            fifty = ("%d of %d" % (o.fifty_won,
-                                   o.fifty_won + o.fifty_lost),)
-            if o.fifty_luck is not None:
-                fifty += (gh.luck_rank(o.fifty_luck),)
-        per = NO_VALUE
-        if o.rate_up_avg is not None:
-            per = _number(o.rate_up_avg)
-            if o.rate_up_expected is not None:
-                per += " (expected avg %s)" % _number(o.rate_up_expected)
-        streak = STREAK % gh.STREAK_PULLS
-        return _paired((
-            # The wider sections are a heading and a luck each, which sit
-            # beside the first section's rather than a section down.
-            Beside(WITHOUT_PRISM, WITH_PRISM, WITH_SKINS),
-            Beside(("Pulls", format(o.pulls_without_prism, ","),
-                    _rank(o.luck_without_prism)),
-                   ("Luck", _rank(o.luck_with_prism)),
-                   ("Luck", _rank(o.luck_with_skins))),
-            ("50/50s won",) + fifty,
-            ("Rate-Up pulls avg", per),
-            ("Fastest 5★",) + _standout(o.fastest),
-            ("Slowest 5★",) + _standout(o.slowest),
-            ("Fastest rate-up",) + _standout(o.fastest_rate_up),
-            ("Slowest rate-up",) + _standout(o.slowest_rate_up),
-            (streak,) + _standout(o.streak, streak=True),
-        ), (
-            # The second column: the Prism Module's records at the top,
-            # the Card Skin Packs' at the foot, a Super Rare as a 5-star.
-            PRISM_ONLY,
-            ("Fastest 5★",) + _standout(o.prism_fastest),
-            ("Slowest 5★",) + _standout(o.prism_slowest),
-            (streak,) + _standout(o.prism_streak, streak=True),
-        ), (
-            Noted(SKINS_ONLY, SKINS_NOTE),
-            ("Fastest 5★",) + _standout(o.skin_fastest),
-            ("Slowest 5★",) + _standout(o.skin_slowest),
-            (streak,) + _standout(o.skin_streak, streak=True),
-        ))
-
     def _reserve(self):
         """The record every section's columns make room for: the streak's
         figure, the widest value, then a tie for each of the `SET_NAMES`
@@ -1123,7 +827,8 @@ class GachaHistoryTab(BaseTab):
         font = tkfont.nametofont("TkDefaultFont")
         bold = tkfont.Font(font=HEADING_FONT)
         self._write_sheet(self.overall_text, self.overall_holder,
-                          self._fit_ties(self._overall_rows(), font, bold))
+                          self._fit_ties(view.overall_rows(self.history),
+                                         font, bold))
 
     def _fill_standings(self):
         """Write the three standings lists from what is loaded."""
@@ -1190,14 +895,11 @@ class GachaHistoryTab(BaseTab):
         # `check_tabs_build` pins it.
         labels.configure(height=len(rows))
         labels.delete(*labels.get_children())
-        # A division's row takes its colour in both lists, name and
-        # seasons alike.
-        tags = [(DIVISION_TAG % sh.RIFT_DIVISION_ROWS[name],)
-                if name in sh.RIFT_DIVISION_ROWS else () for name in rows]
+        tags = view.division_tags(rows)
         for name, tag in zip(rows, tags, strict=True):
             labels.insert("", tk.END, values=(name, ""),
-                          tags=tag + ((TIP_TAG,) if name in ROW_TIPS else ()))
-        columns = columns or [(NO_VALUE, [None] * len(rows))]
+                          tags=view.label_tags(name, tag))
+        columns = view.standings_columns(rows, columns)
         ids = []
         for index in range(len(columns)):
             if index:
@@ -1223,9 +925,8 @@ class GachaHistoryTab(BaseTab):
         data.configure(height=len(rows))
         data.delete(*data.get_children())
         for row in range(len(rows)):
-            data.insert("", tk.END, values=self._spaced(
-                [cells[row] or NO_VALUE for _heading, cells in columns]),
-                tags=tags[row])
+            data.insert("", tk.END, values=view.spaced(
+                view.standings_values(columns, row)), tags=tags[row])
 
     def _size_standings(self):
         """Fit each standings list to its room. The Great Rift's is the
@@ -1576,25 +1277,12 @@ class GachaHistoryTab(BaseTab):
         tree.delete(*tree.get_children())
         pool = (self.history.pools.get(self._pool)
                 if self.history is not None and self._pool else None)
+        self.pulls_frame.configure(text=view.pulls_title(pool))
         if pool is None:
-            self.pulls_frame.configure(text="Pulls")
             return
-        self.pulls_frame.configure(text="Pulls: %s" % pool.label)
         wanted = dict(FILTERS).get(self.filter_var.get())
-        # A Card Skin is named by the combatant it is for, and its pack's
-        # rate-up is the combatant its Super Rare is for.
-        skins = pool.pool == gh.SKIN_POOL
-        for pull in reversed(pool.pulls):
-            if wanted is not None and pull.stars not in wanted:
-                continue
-            unit = gh.skin_wearer(pull.res_id) if skins else pull.res_id
-            tree.insert("", tk.END, tags=(self._star_tag(pull.stars),),
-                        values=self._spaced((
-                            pull.number, gh.unit_name(unit),
-                            _stars(pull.stars), pull.pity,
-                            gh.unit_name(pull.featured)
-                            if pull.featured else "",
-                            pull.outcome or "", _when(pull.at))))
+        for tags, values in view.pull_rows(pool, wanted):
+            tree.insert("", tk.END, tags=tags, values=view.spaced(values))
 
     # ------------------------------------------------------ import/export
 
@@ -1624,23 +1312,17 @@ class GachaHistoryTab(BaseTab):
         after = self.history.total if self.history is not None else before
         read = sum(len(b["reward"]) for b in batches) + gh.skin_pull_count(
             skins)
-        text = "Read %s pulls from %s. %s of them were new to the history." \
-            % (format(read, ","), name, format(max(0, after - before), ","))
-        if skipped:
-            text += "\n\n%s could not be placed in time and were left out." \
-                % format(skipped, ",")
-        messagebox.showinfo("Import JSON", text)
+        messagebox.showinfo("Import JSON", view.imported_words(
+            read, name, after - before, skipped))
 
     def _export(self):
         if self.history is None or not self.history.total:
-            messagebox.showinfo("Export JSON", "There is no history to "
-                                "export yet.")
+            messagebox.showinfo("Export JSON", view.NOTHING_TO_EXPORT)
             return
         path = filedialog.asksaveasfilename(
             title="Export JSON", defaultextension=".json",
             initialdir=str(OUTPUT_DIR),
-            initialfile="gacha_history_%s.json"
-            % datetime.now().strftime("%Y%m%d"),
+            initialfile=view.export_name(),
             filetypes=[("JSON files", "*.json")])
         if not path:
             return
@@ -1649,5 +1331,4 @@ class GachaHistoryTab(BaseTab):
         except OSError as e:
             messagebox.showerror("Export JSON", str(e))
             return
-        messagebox.showinfo("Export JSON", "Exported %s pulls to %s."
-                            % (format(count, ","), path))
+        messagebox.showinfo("Export JSON", view.exported_words(count, path))

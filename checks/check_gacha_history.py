@@ -893,10 +893,10 @@ def _pulls_and_reach(gh, root, failures):
             f"a file holding a pull and its own record loads as "
             f"{gh.load(root / 'both').total} pulls, not 2.")
 
-    from ui.tabs.gacha_history_tab import BEHIND_TAG, GachaHistoryTab
+    from views.gacha_history import BEHIND_TAG, summary_tags
     stats = gh.PoolStats()
     stats.gap = (2000, 5000)
-    if GachaHistoryTab._summary_tags(type("P", (), {"stats": stats})) != (
+    if summary_tags(type("P", (), {"stats": stats})) != (
             BEHIND_TAG,):
         failures.append("a banner with a gap is not drawn orange")
 

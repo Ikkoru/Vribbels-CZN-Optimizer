@@ -4149,9 +4149,14 @@ def _gacha_history_draws_its_rows(tab):
     from datetime import datetime as _datetime
     from tkinter import ttk
     import gacha_history as gh
-    from ui.tabs.gacha_history_tab import (
-        BEHIND_NOTE, BEHIND_TAG, FILTERS, TREE_STYLE, URGENT_NOTE,
-        URGENT_TAG)
+    from ui.tabs.gacha_history_tab import TREE_STYLE
+    from views.gacha_history import (
+        BEHIND_NOTE,
+        BEHIND_TAG,
+        FILTERS,
+        URGENT_NOTE,
+        URGENT_TAG,
+    )
 
     out = []
     banner = "gacha_pickup_combatant_990002"
@@ -4436,9 +4441,21 @@ def _gacha_overall_fits(tab, gh):
     from datetime import datetime
     from ui.scaling import px
     from ui.tabs.gacha_history_tab import (
-        BESIDE_GAP, BESIDE_TAG, BOLD_TAG, HEADING_FONT, OVERALL_TITLE,
-        PRISM_ONLY, SKINS_ONLY, STREAK, UNITS_TO_DATE, WITH_PRISM,
-        WITH_SKINS, WITHOUT_PRISM)
+        BESIDE_GAP,
+        BESIDE_TAG,
+        BOLD_TAG,
+        HEADING_FONT,
+        UNITS_TO_DATE,
+    )
+    from views.gacha_history import (
+        OVERALL_TITLE,
+        PRISM_ONLY,
+        SKINS_ONLY,
+        STREAK,
+        WITH_PRISM,
+        WITH_SKINS,
+        WITHOUT_PRISM,
+    )
 
     out = []
     pulls = [pull for pool in tab.history.ordered() for pull in pool.pulls]
@@ -4659,7 +4676,7 @@ def _gacha_overall_fits(tab, gh):
                    f"starts with. Update `GACHA_HELP_PREFIX`.")
     # A unit that came more than once is named once and counted, in the
     # order the units first came.
-    from ui.tabs.gacha_history_tab import _units
+    from views.gacha_history import _units
     a, b = list(units.values())[:2]
     got = _units([a, b, a])
     want = "%s x2, %s" % (gh.unit_name(a.res_id), gh.unit_name(b.res_id))
@@ -4748,9 +4765,13 @@ def _standings_lists_fit(tab):
     from ui import spacing_audit as sa
     from ui import spacing_registry as registry
     from ui.scaling import px, WINDOW_H, WINDOW_W
-    from ui.tabs.gacha_history_tab import (
-        BANNER_ROWS, NO_VALUE, OFFENSIVE_TITLE, RIFT_TITLE, SORTIE_TITLE,
-        STANDINGS_COLUMN_GAP)
+    from ui.tabs.gacha_history_tab import BANNER_ROWS, STANDINGS_COLUMN_GAP
+    from views.gacha_history import (
+        NO_VALUE,
+        OFFENSIVE_TITLE,
+        RIFT_TITLE,
+        SORTIE_TITLE,
+    )
 
     out = []
     lists = ((SORTIE_TITLE, tab.sortie_list, sh.sortie_table,
@@ -5011,7 +5032,7 @@ def _offensive_stars_carry_their_tip(tab):
     Returns a list of complaints.
     """
     import stats_history as sh
-    from ui.tabs.gacha_history_tab import ROW_TIPS, TIP_TAG
+    from views.gacha_history import ROW_TIPS, TIP_TAG
     from ui.utils.tooltip import HOVER_CURSOR
 
     out = []
@@ -5063,7 +5084,7 @@ def _rift_divisions_take_their_colours(tab):
     Returns a list of complaints.
     """
     import stats_history as sh
-    from ui.tabs.gacha_history_tab import DIVISION_COLOURS, DIVISION_TAG
+    from views.gacha_history import DIVISION_COLOURS, DIVISION_TAG
 
     out = []
     named = set(sh.RIFT_DIVISION_ROWS.values())
@@ -7389,11 +7410,11 @@ FAULTS = [
      "start = max(start, room - right_width)", "pass",
      "its measured width short of"),
     ("the Card Skin Packs' records right under the Prism Module's",
-     "ui.tabs.gacha_history_tab:_paired",
+     "views.gacha_history:_paired",
      "first = max(len(top), len(rows) - len(bottom))", "first = len(top)",
      "the Prism Module's on the first line"),
     ("the Prism Module's records right over the Card Skin Packs'",
-     "ui.tabs.gacha_history_tab:_paired",
+     "views.gacha_history:_paired",
      "right = dict(enumerate(top))",
      "right = {first - len(top) + n: part for n, part in enumerate(top)}",
      "the Prism Module's on the first line"),
