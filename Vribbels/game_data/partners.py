@@ -1147,7 +1147,7 @@ PARTNERS = {
             "ATK%": (16, 18, 20, 22, 24),
         },
         "stats_conditional": {
-            "CRate": (10, 13, 15, 17, 20),  # After a Bind effect is stacked (cannot stack)
+            "CRate": (10, 13, 15, 17, 20),  # After a Bind effect is stacked (max 1 stack)
             "CDmg": (15, 21, 24, 27, 30),  # Thorough Protection x3, Justice Attack Cards
         },
         "ego_name": "Precise Support",

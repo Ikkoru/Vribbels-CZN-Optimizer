@@ -138,7 +138,7 @@ CHARACTERS = {
         "base_crit_dmg": 125.0,
         "node_50": "CRate",
         "node_60": "CDmg",
-        "level_curve": ("Vanguard", 4),
+        "level_curve": ("Vanguard", 4),   # Check
     },
     1040: {
         "name": "Beryl",
@@ -594,7 +594,7 @@ CHARACTERS = {
         "base_crit_dmg": 125.0,
         "node_50": "CRate",
         "node_60": "CDmg",
-        "level_curve": ("Ranger", 5),
+        "level_curve": ("Ranger", 5),   # Check
     },
     30117: {
         "name": "Olga",
@@ -636,7 +636,7 @@ CHARACTERS = {
         "node_60": "HP%",
     },
     30138: {
-        "name": "Dahlia",  # client-based block start
+        "name": "Dahlia",
         "grade": 5,
         "attribute": "Justice",
         "class": "Hunter",
@@ -647,7 +647,6 @@ CHARACTERS = {
         "base_crit_dmg": 125.0,
         "node_50": "CRate",
         "node_60": "CDmg",
-        "from_client": True,  # client-based block end
     },
 }
 
