@@ -24,25 +24,11 @@ from ..utils.spinbox_clamp import clamp_on_commit, step_on_wheel
 from ..utils.type_ahead import attach, find
 from ..utils.scrolled_text import make_scrolled_text
 from ..utils.tab_header import make_tab_header
-# User-facing stat-name overrides (e.g. "Flat ATK" -> "ATK Flat",
-# "CRate" -> "Crit%", "CDmg" -> "CDMG%"). Applied to the Stat Weight
-# Configuration labels so they match the rest of the app.
-from game_data.constants import DISPLAY_NAMES
 import error_log
 from preset_manager import UNREAD
-from models.memory_fragment import compute_gs_bounds
 from ui.scaling import px, px_after
-
-
-# Display order: (stat_key used internally, label shown to the user)
-STAT_DISPLAY_NAMES = [
-    ("Flat ATK", "Flat ATK"), ("ATK%", "ATK%"),
-    ("Flat DEF", "Flat DEF"), ("DEF%", "DEF%"),
-    ("Flat HP",  "Flat HP"),  ("HP%",  "HP%"),
-    ("CRate",    "Crit Rate"),("CDmg", "Crit Damage"),
-    ("Ego",      "Ego"),      ("Extra DMG%", "Extra DMG%"),
-    ("DoT%",     "DoT%"),
-]
+from views import scoring as view
+from views.scoring import STAT_DISPLAY_NAMES
 
 # Width (in chars) used for buttons and the preset-name entry.
 # Sized to fit the longest button label: "Delete Selected Presets" (23 chars).
@@ -52,22 +38,6 @@ BTN_WIDTH = BUTTON_W_LARGE
 # `padding` if the preset list did not run to its edges. Every child of
 # that panel takes it EXCEPT the list, which is flush by design.
 PANEL_INSET = (2, 5)
-
-# Glyph shown in the icon column for presets currently assigned to >=1
-# character (via CharacterPresetManager). A dedicated Treeview column
-# holds this so it always renders in a fixed-width gutter on the left,
-# keeping the preset names themselves vertically aligned regardless of
-# which rows are linked. Unlinked rows get an empty string in the same
-# column. Everything else flows from here.
-#
-# **Keep it inside the Basic Multilingual Plane.** The link emoji
-# (U+1F517) draws the same shape, but no font's character map claims a
-# code point past U+FFFF, so Tk's first draw of one loads the ranges of
-# EVERY installed font looking for it -- most of this tab's first open,
-# and more on a machine with more fonts. `\u221E` draws as a link at
-# this size and costs no more than a letter. `check_bmp_glyphs` holds
-# the whole UI to this.
-ASSIGNED_ICON = "\u221E"   # infinity, drawn as a chain link
 
 
 class ScoringTab(BaseTab):
@@ -124,7 +94,7 @@ class ScoringTab(BaseTab):
         if self.preset_manager.is_corrupted():
             self._reset_sliders_to_default()
             self.active_preset_name = None
-            self.weight_status.config(text="Applied default weights (all 1.0)")
+            self.weight_status.config(text=view.APPLIED_DEFAULT)
             self.refresh_preset_list()
             return
 
@@ -135,11 +105,11 @@ class ScoringTab(BaseTab):
             weights = self.preset_manager.get_preset(sel)
             self._set_sliders(weights)
             self.active_preset_name = sel
-            self.weight_status.config(text=f"Applied {sel}")
+            self.weight_status.config(text=view.APPLIED % sel)
         else:
             self._reset_sliders_to_default()
             self.active_preset_name = None
-            self.weight_status.config(text="Applied default weights (all 1.0)")
+            self.weight_status.config(text=view.APPLIED_DEFAULT)
 
     # ============================================================
     # UI construction
@@ -396,9 +366,7 @@ STAT MIN - MAX ROLLS:
         # `ui/utils/label_width.py`.
         LABEL_GAP_PX = 3
         label_col_px = [
-            column_px([DISPLAY_NAMES.get(k, d)
-                       for i, (k, d) in enumerate(STAT_DISPLAY_NAMES)
-                       if i % 2 == col], extra=px(LABEL_GAP_PX))
+            column_px(view.stat_labels(col), extra=px(LABEL_GAP_PX))
             for col in (0, 1)
         ]
 
@@ -437,7 +405,7 @@ STAT MIN - MAX ROLLS:
             # the block plus the label-to-element gap, so every spinbox in
             # a column starts from the same place and the longest label is
             # exactly that gap away from its own.
-            label = DISPLAY_NAMES.get(stat_key, display_name)
+            label = view.stat_label(stat_key, display_name)
             # A grid column MINSIZE, not a pinned frame: the column is an
             # exact pixel width while the row keeps its NATURAL height, so
             # nothing can clip the text or seat it off-centre. A pinned
@@ -594,12 +562,7 @@ STAT MIN - MAX ROLLS:
             # what the next apply would use.
             weights = {stat: var.get()
                        for stat, var in self.stat_weight_vars.items()}
-        try:
-            all_default = all(abs(float(w) - 1.0) < 1e-9
-                              for w in weights.values())
-        except (TypeError, ValueError):
-            return "Custom"
-        return "Default" if all_default else "Custom"
+        return view.weights_name(None, weights)
 
     def applied_weights(self) -> dict:
         """The weights the fragments' Gear Score and Potential were last
@@ -631,16 +594,7 @@ STAT MIN - MAX ROLLS:
         than recomputing per fragment.
         """
         weights = {stat: var.get() for stat, var in self.stat_weight_vars.items()}
-        bounds_cache: dict = {}  # main_stat name -> (min_raw, max_raw)
-        for fragment in self.optimizer.fragments:
-            main_name = fragment.main_stat.name if fragment.main_stat else None
-            if main_name not in bounds_cache:
-                bounds_cache[main_name] = compute_gs_bounds(
-                    weights, exclude_stat=main_name
-                )
-            bounds = bounds_cache[main_name]
-            fragment.calculate_base_score(weights=weights, bounds=bounds)
-            fragment.calculate_potential(weights=weights, bounds=bounds)
+        view.score(self.optimizer.fragments, weights)
 
         self._applied_weights = dict(weights)
 
@@ -675,7 +629,7 @@ STAT MIN - MAX ROLLS:
         self.active_preset_name = None
         self.preset_manager.set_selected(None)
         self.apply_active_weights()
-        self.weight_status.config(text="Applied custom weights")
+        self.weight_status.config(text=view.APPLIED_CUSTOM)
 
     def on_reset_current_weights(self):
         """Set every spinbox to 1.0, apply, mark as default."""
@@ -683,7 +637,7 @@ STAT MIN - MAX ROLLS:
         self.active_preset_name = None
         self.preset_manager.set_selected(None)
         self.apply_active_weights()
-        self.weight_status.config(text="Applied default weights (all 1.0)")
+        self.weight_status.config(text=view.APPLIED_DEFAULT)
 
     def on_apply_selected_preset(self):
         """Apply a preset selected in the listbox (must be exactly one)."""
@@ -715,7 +669,7 @@ STAT MIN - MAX ROLLS:
         self.active_preset_name = name
         self.preset_manager.set_selected(name)
         self.apply_active_weights()
-        self.weight_status.config(text=f"Applied {name}")
+        self.weight_status.config(text=view.APPLIED % name)
 
     def on_preset_double_click(self, event):
         """Apply the preset under the double-clicked row, regardless of selection."""
@@ -736,7 +690,7 @@ STAT MIN - MAX ROLLS:
         self.active_preset_name = name
         self.preset_manager.set_selected(name)
         self.apply_active_weights()
-        self.weight_status.config(text=f"Applied {name}")
+        self.weight_status.config(text=view.APPLIED % name)
 
     def on_save_preset(self):
         """Save the current spinbox values as a new preset and apply it."""
@@ -766,7 +720,7 @@ STAT MIN - MAX ROLLS:
         self.refresh_preset_list()
         self.active_preset_name = name
         self.apply_active_weights()
-        self.weight_status.config(text=f"Applied {name}")
+        self.weight_status.config(text=view.APPLIED % name)
         self.preset_name_var.set("")
         # Refresh Combatants in case this overwrites a preset already assigned
         # to one or more characters (their GS should reflect the new weights).
@@ -793,12 +747,8 @@ STAT MIN - MAX ROLLS:
         # Treeview iids are the preset names (set on insert), so the
         # selection tuple IS the list of names to delete.
         names = list(sel)
-        listing = "\n".join(f"  • {n}" for n in names)
-        confirm_msg = (
-            f"Are you sure you want to delete the following preset"
-            f"{'s' if len(names) > 1 else ''}?\n\n{listing}\n\nThis cannot be undone."
-        )
-        if not messagebox.askyesno("Confirm Delete", confirm_msg):
+        if not messagebox.askyesno("Confirm Delete",
+                                   view.delete_question(names)):
             return
 
         try:
@@ -820,7 +770,7 @@ STAT MIN - MAX ROLLS:
         # "Applied custom weights" but keep the spinbox values as-is.
         if self.active_preset_name in names:
             self.active_preset_name = None
-            self.weight_status.config(text="Applied custom weights")
+            self.weight_status.config(text=view.APPLIED_CUSTOM)
             # The weights themselves are untouched, so no re-score is
             # needed -- but the Memory Fragments tab's preset label now
             # has to read Custom / Default instead of the gone name.
@@ -848,7 +798,7 @@ STAT MIN - MAX ROLLS:
         """Repopulate the Treeview from PresetManager (alphabetical) and
         highlight the currently-applied preset, if any.
 
-        Each row carries the ASSIGNED_ICON in its left gutter column (#0)
+        Each row carries `views.scoring.ASSIGNED_ICON` in its left gutter
         when at least one character in CharacterPresetManager points at
         the preset -- a visual cue that deleting or editing that preset
         will affect Combatants-tab GS for those characters. Unlinked rows
@@ -870,16 +820,11 @@ STAT MIN - MAX ROLLS:
             self.preset_tree.delete(iid)
 
         names = list(self.preset_manager.get_preset_names())
+        assignments = (self.character_preset_manager.assignments
+                       if self.character_preset_manager is not None
+                       else None)
 
-        # Which preset names are currently assigned to >=1 character?
-        assigned_names = set()
-        if self.character_preset_manager is not None:
-            for preset_name in self.character_preset_manager.assignments.values():
-                if preset_name:
-                    assigned_names.add(preset_name)
-
-        for name in names:
-            icon = ASSIGNED_ICON if name in assigned_names else ""
+        for name, icon in view.preset_rows(names, assignments):
             # iid=name makes the selection->name lookup direct (see
             # on_apply_selected_preset / on_delete_selected_presets).
             # values=(icon, name) puts the marker in the "marker" data

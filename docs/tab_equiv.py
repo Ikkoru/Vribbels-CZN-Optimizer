@@ -1,24 +1,29 @@
 """Whether a tab draws the same before and after a change that should
 change nothing it shows, such as moving its display logic to `views/`.
 
-    python docs/tab_equiv.py <tab module> [--ref REV] [--break NAME]
+    python docs/tab_equiv.py <tab module> [--ref REV]
+                             [--break NAME | --skip NAME]
 
 `<tab module>` is a module of `Vribbels/ui/tabs/`, `epione_tab`. Builds
 the tab's class twice in one hidden window, as `check_tabs_build` builds
-the tabs (the app's styles, a copy of the settings, the newest
-snapshot): once from the working tree, once from the file as it stands
-at REV (default HEAD), loaded beside its siblings so its relative
-imports resolve. Then drives both the same way, step by step, with the
-driver `DRIVERS` names for the module, and after each step compares a
-dump of every widget under each tab: its class and place in the tree,
-its text, colours and font, its geometry manager and options, a
-Treeview's columns, rows, tags and selection, a Text's words and every
-tag's ranges. Prints the first differences of each step, and the count
-of steps compared; exit 1 when any differ.
+the tabs (the app's styles, the newest snapshot), each with a context of
+its own (its own copy of the settings, its own fragments): once from the
+working tree, once from the file as it stands at REV (default HEAD),
+loaded beside its siblings so its relative imports resolve. Then drives
+both the same way, step by step, with the driver `DRIVERS` names for the
+module, and after each step compares a dump of every widget under each
+tab: its class and place in the tree, its text, colours and font, an
+entry's contents, its geometry manager and options, a grid's column and
+row settings, a Treeview's columns, rows, tags and selection, a Text's
+words and every tag's ranges; and the words the tab keeps for its
+tooltips, and whatever the driver left in the tab's `_probe`. Prints the
+first differences, and the count of steps compared; exit 1 when any
+differ.
 
 `--break NAME` replaces `views.<view>.NAME`, a function, with one whose
-result is altered, to show the probe reports a difference: run it once
-per tab.
+result is altered, and `--skip NAME` with one that does nothing (for a
+function that changes what it is given), to show the probe reports a
+difference: run one per function moved.
 
 The window is never shown: it is mapped at alpha 0 (`.claude/rules/
 ui.md`, *Measuring the UI without a window*).
@@ -82,6 +87,12 @@ def _face(widget, name, value):
     """A font option as the face it names: a named font Tk numbers
     itself (`font12`) is numbered by when it was made, which differs
     between the two tabs for the same face."""
+    if value.startswith("PY_VAR") and value[6:].isdigit():
+        # A Tk variable, numbered as it was made: its value instead.
+        try:
+            return "var=" + str(widget.getvar(value))
+        except Exception:                              # noqa: BLE001
+            return "var"
     if name != "font" or not value.startswith("font") \
             or not value[4:].isdigit():
         return value
@@ -108,6 +119,16 @@ def dump(widget, path="0"):
     placed = {k: str(v) for k, v in placed.items()}
     out.append((path, ("widget", kind, sorted(opts.items()), manager,
                        sorted(placed.items()))))
+    try:
+        columns, rows = widget.grid_size()
+    except Exception:                                  # noqa: BLE001
+        columns = rows = 0
+    for axis, count, read in (("column", columns, widget.grid_columnconfigure),
+                              ("row", rows, widget.grid_rowconfigure)):
+        for index in range(count):
+            config = read(index)
+            out.append((path, ("grid " + axis, index, sorted(
+                (k, str(v)) for k, v in config.items()))))
     if kind == "Treeview":
         columns = widget.cget("columns")
         out.append((path, ("columns", str(columns), [
@@ -131,6 +152,8 @@ def dump(widget, path="0"):
                       for o in TAG_OPTIONS}
             out.append((path, ("tag", str(tag), ranges,
                                sorted(config.items()))))
+    elif kind in ("Entry", "TEntry", "Spinbox", "TSpinbox", "TCombobox"):
+        out.append((path, ("value", str(widget.get()))))
     elif kind == "Canvas":
         for item in widget.find_all():
             out.append((path, ("item", widget.type(item),
@@ -299,16 +322,50 @@ def drive_disaster(tab):
     yield "no season"
 
 
+def _scores(tab):
+    """What the fragments' scores read now, and the weights' name."""
+    return (tab.active_weights_name(), [
+        sorted((k, repr(v)) for k, v in vars(f).items()
+               if "score" in k or "potential" in k)
+        for f in tab.optimizer.fragments])
+
+
+def drive_scoring(tab):
+    tab._probe = _scores(tab)
+    yield "built"
+    tab.apply_active_weights(refresh_heroes=False)
+    tab._probe = _scores(tab)
+    yield "applied the spinboxes"
+    for name in list(tab.preset_manager.get_preset_names()):
+        tab.preset_tree.selection_set(name)
+        tab.on_apply_selected_preset()
+        tab._probe = _scores(tab)
+        yield f"applied {name}"
+    for stat, var in list(tab.stat_weight_vars.items())[:3]:
+        var.set(2.5)
+        tab.on_apply_current_weights()
+        tab._probe = _scores(tab)
+        yield f"{stat} at 2.5, applied"
+    tab.on_reset_current_weights()
+    tab._probe = _scores(tab)
+    yield "reset"
+    tab.refresh_preset_list()
+    yield "list redrawn"
+
+
 DRIVERS = {"epione_tab": ("EpioneTab", "epione", drive_epione),
-           "disaster_tab": ("DisasterTab", "disaster", drive_disaster)}
+           "disaster_tab": ("DisasterTab", "disaster", drive_disaster),
+           "scoring_tab": ("ScoringTab", "scoring", drive_scoring)}
 
 
-def _break(view_name, name):
+def _break(view_name, name, skip=False):
     import importlib
     view = importlib.import_module(f"views.{view_name}")
     real = getattr(view, name)
 
     def broken(*args, **kwargs):
+        if skip:
+            return None
         result = real(*args, **kwargs)
         if isinstance(result, str):
             return result + "!"
@@ -334,6 +391,7 @@ def main(argv=None):
     ap.add_argument("module")
     ap.add_argument("--ref", default="HEAD")
     ap.add_argument("--break", dest="broken")
+    ap.add_argument("--skip", help="a view function to make do nothing")
     args = ap.parse_args(argv)
     cls_name, view_name, driver = DRIVERS[args.module]
 
@@ -344,10 +402,15 @@ def main(argv=None):
     root.attributes("-alpha", 0.0)
     work = Path(tempfile.mkdtemp())
     try:
-        live = SOURCE / "settings"
-        if live.exists():
-            shutil.copytree(live, work / "settings")
-        ctx, snap = _context(root, work)
+        # A context each, its own settings copy and its own fragments: a
+        # step one tab takes must not be what the other tab reads.
+        contexts = []
+        for side in ("old", "new"):
+            live = SOURCE / "settings"
+            if live.exists():
+                shutil.copytree(live, work / side / "settings")
+            contexts.append(_context(root, work / side))
+        (old_ctx, snap), (new_ctx, _snap) = contexts
         print(f"snapshot: {Path(snap).name if snap else None}")
         old_cls, _old = _old_class(args.module, cls_name, args.ref)
         import importlib
@@ -355,8 +418,10 @@ def main(argv=None):
             f"ui.tabs.{args.module}"), cls_name)
         if args.broken:
             _break(view_name, args.broken)
-        old_tab = old_cls(ctx.notebook, ctx)
-        new_tab = new_cls(ctx.notebook, ctx)
+        if args.skip:
+            _break(view_name, args.skip, skip=True)
+        old_tab = old_cls(old_ctx.notebook, old_ctx)
+        new_tab = new_cls(new_ctx.notebook, new_ctx)
         root.update_idletasks()
         steps = differing = 0
         old_steps, new_steps = driver(old_tab), driver(new_tab)
@@ -376,9 +441,11 @@ def main(argv=None):
             root.update_idletasks()
             steps += 1
             a, b = dump(old_tab.frame), dump(new_tab.frame)
-            # What a tooltip will say lives in the tab, not a widget.
-            a.append(("tips", getattr(old_tab, "_tip_words", None)))
-            b.append(("tips", getattr(new_tab, "_tip_words", None)))
+            # What a tooltip will say lives in the tab, not a widget; and
+            # a driver may leave what a step computed in `_probe`.
+            for tab, out in ((old_tab, a), (new_tab, b)):
+                out.append(("tips", getattr(tab, "_tip_words", None)))
+                out.append(("probe", getattr(tab, "_probe", None)))
             if a != b:
                 differing += 1
                 if differing <= 5:
