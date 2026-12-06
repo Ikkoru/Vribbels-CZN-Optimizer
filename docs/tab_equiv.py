@@ -25,6 +25,11 @@ result is altered, and `--skip NAME` with one that does nothing (for a
 function that changes what it is given), to show the probe reports a
 difference: run one per function moved.
 
+**Only the tab module comes from REV.** What it imports, its `views/`
+module included, is the working tree's, so a change made only under
+`views/` shows no difference here: compare the function itself against
+REV's instead.
+
 The window is never shown: it is mapped at alpha 0 (`.claude/rules/
 ui.md`, *Measuring the UI without a window*).
 """
