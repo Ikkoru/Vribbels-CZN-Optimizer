@@ -731,6 +731,198 @@ def drive_heroes(tab):
                 yield f"by {column}, row {index}: {name}"
 
 
+def _descendants(widget):
+    for child in widget.winfo_children():
+        yield child
+        yield from _descendants(child)
+
+
+def drive_setup(tab):
+    import tkinter
+    import shared_facts
+    from capture import archive
+    said = []
+    module = type(tab).__init__.__globals__
+
+    def record(kind, answer=None):
+        def call(*args, **kwargs):
+            said.append((kind, [str(a) for a in args]))
+            return answer
+        return call
+
+    # The originals, kept where the other tab's driver finds them: the
+    # two drivers run interleaved, and each patches the same modules.
+    real_box = module["messagebox"]
+    real_top = tkinter.__dict__.setdefault("_real_Toplevel",
+                                           tkinter.Toplevel)
+    real_tally = shared_facts.__dict__.setdefault("_real_tally",
+                                                  shared_facts.tally)
+
+    class Hidden(real_top):
+        """A dialog that is built and mapped but never seen."""
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.attributes("-alpha", 0.0)
+
+    module["messagebox"] = SimpleNamespace(
+        showinfo=record("info"), showwarning=record("warning"),
+        showerror=record("error"), askyesno=record("ask", False),
+        NO=real_box.NO)
+    tkinter.Toplevel = Hidden
+
+    def step():
+        tab._probe = list(said)
+        said.clear()
+
+    try:
+        yield "built"
+        tab._probe_prerequisites()
+        tab._client_path_room = 120
+        tab._apply_status(tab._probe_result)
+        yield "probed"
+        long_path = ("C:/Program Files (x86)/Some Launcher/games/"
+                     "ChaosZeroNightmare_with_a_very_long_folder_name/bin")
+        for room in (60, 120, 400):
+            tab._client_path_room = room
+            tab._apply_status({"python": ("[OK] Python 3", "green"),
+                               "admin": ("[!] no", "yellow"),
+                               "client_path": long_path})
+            yield f"status at {room}px"
+        tab._apply_status({})
+        yield "status unknown"
+        tab.check_status()
+        yield "checking"
+        tab._checking = False
+        for count in (0, 1, 5):
+            shared_facts.tally = lambda facts, n=count: {"x": n}
+            tab._check_share()
+            yield f"{count} facts to share"
+        shared_facts.tally = real_tally
+
+        def unreadable():
+            raise OSError("broken")
+        tab._facts_to_share = unreadable
+        tab._check_share()
+        yield "captures unreadable"
+        sm = tab.context.settings_manager
+        box = next(w for w in _descendants(tab.frame)
+                   if w.winfo_class() == "TCombobox"
+                   and str(w.cget("textvariable")) == str(tab.workers_var))
+        for word in box["values"]:
+            tab.workers_var.set(word)
+            tab._probe = sm.get("optimizer_workers")
+            yield f"workers {word}"
+        for word in ("Off", "Strongest", "Balanced"):
+            tab.archive_var.set(word)
+            tab._save_archive()
+            tab._probe = tab.context.config.capture_archive
+            yield f"archive {word}"
+        for state in ((None, None, None, (0, 0)), ("k", None, None, (0, 0)),
+                      ("k", "k", OSError("bad"), (0, 0)),
+                      ("k", "k", None, (0, 0)), ("k", "k", None, (1, 900)),
+                      ("k", "k", None, (7, 3_200_000))):
+            (tab._archive_current, tab._archive_counted, tab._archive_error,
+             tab._archive_held) = state
+            tab._probe = tab._archive_tip_text()
+            yield f"archive tip {state}"
+        folder = Path(tempfile.mkdtemp())
+        try:
+            (folder / archive.ARCHIVE_NAME).write_bytes(b"x" * 2_500_000)
+            (folder / "loose.json").write_bytes(b"y" * 1500)
+            tab._archive_folder = lambda: folder
+            tab._count_archive = lambda *_args: None
+            tab._refresh_archive_sizes()
+            yield "archive sizes"
+            for held in ((1, 2000), (12, 4_000_000_000)):
+                tab._archive_counted = tab._archive_key(
+                    folder / archive.ARCHIVE_NAME)
+                tab._archive_held = held
+                tab._delete_archive()
+                step()
+                yield f"delete archive asked, {held}"
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+        tab.check_status = lambda: None
+        for done in (SimpleNamespace(stores=["Current User"],
+                                     files=["a.pem", "b.p12"], failures=[]),
+                     SimpleNamespace(stores=[], files=["a.pem"],
+                                     failures=[("Local Machine", "denied")]),
+                     SimpleNamespace(stores=[], files=[], failures=[])):
+            tab._removing, tab._removal = True, done
+            tab._poll_removal()
+            step()
+            yield f"removal {done}"
+        # Something for each dialog to offer, in this tab's own copy of
+        # the settings: a default preset gone and another reweighted, an
+        # assignment taken back and another moved, a combatant's
+        # settings gone and another's changed.
+        import json
+        from character_preset_manager import normalize_to_v2
+        ctx = tab.context
+        pm, cpm = ctx.preset_manager, ctx.character_preset_manager
+        osm = ctx.optimizer_settings_manager
+
+        def shipped(name):
+            return json.loads(tab._defaults_file_path(name).read_text(
+                encoding="utf-8"))
+
+        names = sorted(n for n in shipped("presets.json")["presets"]
+                       if n in pm.presets)
+        pm.delete_presets(names[:1])
+        pm.save_preset(names[1], {k: v + 1 for k, v
+                                  in pm.presets[names[1]].items()},
+                       set_selected=False)
+        assigned = sorted(rid for rid, p in normalize_to_v2(shipped(
+            "character_preset.json"))["assignments"].items() if p)
+        cpm.set_preset_by_id(assigned[0], None)
+        cpm.set_preset_by_id(assigned[1], names[1] + " (moved)")
+        chars = osm.data.setdefault("characters", {})
+        rids = sorted(rid for rid in shipped("optimizer_settings.json")[
+            "characters"] if rid in chars)
+        chars.pop(rids[0])
+        chars[rids[1]] = dict(chars[rids[1]], probe_changed=True)
+        osm._write()
+        for kind in ("presets", "character_preset", "optimizer_settings"):
+            tab._open_restore_dialog(kind)
+            step()
+            yield f"{kind} opened"
+            dialogs = [w for w in tab.frame.winfo_children()
+                       if w.winfo_class() == "Toplevel"]
+            for dlg in dialogs:
+                for w in _descendants(dlg):
+                    # Ticked, not toggled: a row's box can tick others.
+                    if (w.winfo_class() in ("Checkbutton", "TCheckbutton")
+                            and str(w.getvar(str(w.cget("variable"))))
+                            != str(w.cget("onvalue"))):
+                        w.invoke()
+            step()
+            yield f"{kind} all ticked"
+            for attempt in range(2):
+                for dlg in [w for w in tab.frame.winfo_children()
+                            if w.winfo_class() == "Toplevel"]:
+                    for w in _descendants(dlg):
+                        if (w.winfo_class() == "TButton"
+                                and w.cget("text") == "Restore"):
+                            w.invoke()
+                            break
+                step()
+                yield f"{kind} restore pressed {attempt}"
+                for n, dlg in enumerate(
+                        w for w in tab.frame.winfo_children()
+                        if w.winfo_class() == "Toplevel"):
+                    for m, w in enumerate(_descendants(dlg)):
+                        if w.winfo_class() in ("Entry", "TEntry"):
+                            w.delete(0, "end")
+                            w.insert(0, f"Kept {n}.{m}")
+            for dlg in [w for w in tab.frame.winfo_children()
+                        if w.winfo_class() == "Toplevel"]:
+                dlg.destroy()
+    finally:
+        module["messagebox"] = real_box
+        tkinter.Toplevel = real_top
+        shared_facts.tally = real_tally
+
+
 DRIVERS = {"epione_tab": ("EpioneTab", "epione", drive_epione),
            "disaster_tab": ("DisasterTab", "disaster", drive_disaster),
            "scoring_tab": ("ScoringTab", "scoring", drive_scoring),
@@ -740,7 +932,8 @@ DRIVERS = {"epione_tab": ("EpioneTab", "epione", drive_epione),
                                  drive_gacha_history),
            "capture_tab": ("CaptureTab", "capture", drive_capture),
            "inventory_tab": ("InventoryTab", "inventory", drive_inventory),
-           "heroes_tab": ("HeroesTab", "heroes", drive_heroes)}
+           "heroes_tab": ("HeroesTab", "heroes", drive_heroes),
+           "setup_tab": ("SetupTab", "setup", drive_setup)}
 
 
 def _break(view_name, name, skip=False):

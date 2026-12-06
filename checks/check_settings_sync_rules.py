@@ -129,15 +129,15 @@ def _restore_overrides_the_gate(root):
     tombstone half left: B is tombstoned there."""
     from preset_manager import PresetManager
     from ui.tabs.setup_tab import SetupTab
+    from views.setup import diff_presets
     import defaults_sync
     out = []
     user, shipped = root / "settings", root / "default_settings"
     sidecar = (user / SIDECAR).read_bytes()
     mgr = PresetManager(root)
     mgr.load()
-    tab = SimpleNamespace(_preset_weights_equal=SetupTab._preset_weights_equal)
-    missing, _changed = SetupTab._diff_presets(tab, mgr,
-                                              shipped / "presets.json")
+    tab = SimpleNamespace()
+    missing, _changed = diff_presets(mgr, shipped / "presets.json")
     if ("B", "B") not in missing:
         return out + [
             f"Restore Defaults did not offer the tombstoned preset B under "
@@ -166,7 +166,7 @@ def _restore_overrides_the_gate(root):
 def _assignment_buckets():
     """Complaints about the `None` rules in the combatant assignments'
     buckets."""
-    from ui.tabs.setup_tab import SetupTab
+    from views.setup import diff_character_preset
     out = []
     root = Path(tempfile.mkdtemp(prefix="assign_"))
     shipped = root / "character_preset.json"
@@ -177,7 +177,7 @@ def _assignment_buckets():
     mgr = SimpleNamespace(
         assignments_by_id={"1": "Q", "2": None, "4": "Q", "5": "P"},
         name_hints={})
-    missing, changed = SetupTab._diff_character_preset(None, mgr, shipped)
+    missing, changed = diff_character_preset(mgr, shipped)
     missing = {rid for rid, _name in missing}
     changed = {rid for rid, _name in changed}
     if "1" in missing | changed:
@@ -232,14 +232,14 @@ FAULTS = [
      "",
      "was not taken"),
     ("Restore Missing honouring the tombstone",
-     "ui.tabs.setup_tab:SetupTab._diff_presets",
-     "            if name not in user_presets:\n"
-     "                missing.append((name, name))\n",
-     "            if name not in user_presets:\n",
+     "views.setup:diff_presets",
+     "        if name not in user_presets:\n"
+     "            missing.append((name, name))\n",
+     "        if name not in user_presets:\n",
      "did not offer the tombstoned preset"),
     ("a shipped None offered",
-     "ui.tabs.setup_tab:SetupTab._diff_character_preset",
-     "            if default_preset is None:\n                continue\n",
+     "views.setup:diff_character_preset",
+     "        if default_preset is None:\n            continue\n",
      "",
      "a shipped assignment of None was offered"),
 ]

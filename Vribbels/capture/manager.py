@@ -372,7 +372,7 @@ class CaptureManager:
             from .constants import SERVERS
             hosts.add(self.hosts_path, self._game_hosts(SERVERS))
 
-            self._flush_dns()
+            hosts.flush_dns(self.log_callback)
 
             return content
 
@@ -383,45 +383,6 @@ class CaptureManager:
     def _game_hosts(servers):
         return [host for server_config in servers.values()
                 for host in server_config.hosts]
-
-    def _flush_dns(self):
-        """Drop the OS resolver cache so a hosts-file edit takes effect.
-
-        Failure is reported rather than swallowed: a cache still holding
-        the pre-edit answer is one of the ways a lookup can keep
-        resolving to the wrong address after the file itself is correct.
-
-        Carries a timeout, a closed stdin and CREATE_NO_WINDOW like every
-        other external call in this program -- without the last one a
-        console window flashes over the UI.
-        """
-        kwargs = {}
-        if sys.platform == "win32":
-            kwargs["creationflags"] = getattr(
-                subprocess, "CREATE_NO_WINDOW", 0
-            )
-        try:
-            # System32's, by full path: the program runs elevated, and a
-            # bare name is looked for in its own folder first.
-            ipconfig = os.path.join(os.environ.get("SYSTEMROOT", "C:/Windows"),
-                                    "System32", "ipconfig.exe")
-            result = subprocess.run(
-                [ipconfig, "/flushdns"],
-                capture_output=True,
-                text=True,
-                timeout=10,
-                stdin=subprocess.DEVNULL,
-                **kwargs,
-                check=False,
-            )
-        except (OSError, subprocess.SubprocessError) as e:
-            self.log_callback(f"Could not flush the DNS cache: {e}", "warning")
-            return
-        if result.returncode != 0:
-            self.log_callback(
-                f"Could not flush the DNS cache (exit {result.returncode})",
-                "warning",
-            )
 
     def remove_hosts_redirect(self) -> bool:
         """Take the game-server redirect out of the hosts file.
@@ -457,7 +418,7 @@ class CaptureManager:
             ) from e
         if not removed:
             return False
-        self._flush_dns()
+        hosts.flush_dns(self.log_callback)
         return True
 
     def restore_hosts_file(self):

@@ -34,6 +34,7 @@ stay as they are.
 import os
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -241,3 +242,44 @@ def settle(backups, restore: bool, say=lambda line: None) -> None:
     if restore:
         replace(hosts, read(backup), backups, say)
     (Path(backups) / PENDING_NAME).unlink()
+
+
+def flush_dns(say) -> None:
+    """Drop the OS resolver cache so a hosts-file edit takes effect,
+    telling `say(line, tag)` where it could not.
+
+    Failure is reported rather than swallowed: a cache still holding
+    the pre-edit answer is one of the ways a lookup can keep
+    resolving to the wrong address after the file itself is correct.
+
+    Carries a timeout, a closed stdin and CREATE_NO_WINDOW like every
+    other external call in this program -- without the last one a
+    console window flashes over the UI.
+    """
+    kwargs = {}
+    if sys.platform == "win32":
+        kwargs["creationflags"] = getattr(
+            subprocess, "CREATE_NO_WINDOW", 0
+        )
+    try:
+        # System32's, by full path: the program runs elevated, and a
+        # bare name is looked for in its own folder first.
+        ipconfig = os.path.join(os.environ.get("SYSTEMROOT", "C:/Windows"),
+                                "System32", "ipconfig.exe")
+        result = subprocess.run(
+            [ipconfig, "/flushdns"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            stdin=subprocess.DEVNULL,
+            **kwargs,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as e:
+        say(f"Could not flush the DNS cache: {e}", "warning")
+        return
+    if result.returncode != 0:
+        say(
+            f"Could not flush the DNS cache (exit {result.returncode})",
+            "warning",
+        )

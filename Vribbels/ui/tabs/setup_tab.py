@@ -41,16 +41,14 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from tkinter import font as tkfont
 import json
+import os
 import copy
 from datetime import date
-import subprocess
-import ctypes
 import threading
 import webbrowser
 from pathlib import Path
 import sys
-from capture import (setup_certificate, open_certificate, find_mitmdump,
-                     remove_certificate)
+from capture import (setup_certificate, open_certificate, remove_certificate)
 from capture.setup import CertificateRemoval
 import shared_facts
 from ..base_tab import BaseTab
@@ -69,13 +67,27 @@ from ui import scaling
 from ui.update_check import (
     GITHUB_REPO, RELEASES_HTML_URL, UpdateStatus, current_version)
 from ..utils.image_utils import create_badge
-
-# The maintainer's Ko-fi page, which the Links panel's badge opens.
-KOFI_URL = "https://ko-fi.com/eepycoding"
-# And the maintainer's GitHub Sponsors page, which the button beside it opens.
-SPONSORS_URL = "https://github.com/sponsors/Ikkoru"
-
-_RENAME_PLACEHOLDER = "Rename current preset to..."
+from views import setup as view
+from views.setup import (
+    ARCHIVE_NOTE,
+    ARCHIVE_WORDS,
+    CERT_DANGER,
+    CERT_DANGER_TIP,
+    CERT_DELETE,
+    CERT_NOTE,
+    CLIENT_BUTTON,
+    CLIENT_NOT_FOUND,
+    FOLLOW_TEXT,
+    FOLLOW_TIP,
+    INSTRUCTIONS,
+    KOFI_URL,
+    SCALE_NOTE,
+    SHARE_NOTE,
+    SPONSORS_URL,
+    WORKERS_WARNING,
+    RENAME_PLACEHOLDER,
+    RESTORE_KINDS,
+)
 
 
 def _pady_pair(value):
@@ -118,15 +130,6 @@ RESTORE_ROW_GAP = 4     # spacing: button -> button -- button, button ↕
 RESTORE_EDGE_PAD = 3    # spacing: border edge -> button -- panel, button ↔↕
 RESTORE_TEXT_TRIM = -2  # spacing: button -> button -- button, button ↕
 
-# The switch under Window Size, and what it says when hovered.
-FOLLOW_TEXT = "Update unchanged settings\nto new defaults automatically"
-FOLLOW_TIP = (
-    "Unchanged (default) settings will be automatically updated if changed "
-    "in a new version.\n"
-    "Settings affected: Gear Score presets, assigned presets, Combatant "
-    "settings and the settings file. Settings you changed are always kept.\n"
-    "Old settings are backed up.")
-
 # The first column of Restore Defaults against the second. The first
 # column's own width is its widest explanation, so this is the whole of
 # the distance between the two.
@@ -153,13 +156,6 @@ SHARE_PANEL_PAD = 2     # spacing: content frame -> content frame -- frame, fram
 # gap. `check_tabs_build` holds the panel to that, so a longer note
 # says so there rather than on screen.
 SHARE_NOTE_TRIM = -2    # spacing: border edge -> first non-button element -- panel, label ↕
-SHARE_NOTE = (
-    "Saves game facts you have that the program does not. Please share "
-    "them with me so the next release passes them on to everyone: the "
-    "game doesn't store them forever, so players who start later lack them.\n"
-    "Instructions: Press Export Facts and save the file. A popup will "
-    "lead you to GitHub. Attach the file to the new issue. Write something "
-    "cute in the title! Press Create. Nothing about your account is shared.")
 SHARE_ISSUE_URL = f"https://github.com/{GITHUB_REPO}/issues/new"
 
 # Setup Status' second column, the game client's line, against the
@@ -169,11 +165,9 @@ STATUS_COLUMN_GAP = 16  # spacing: control group ↔ control group -- label, lab
 # Client Status, between Update Status and Share Game Data: where the
 # game client is, and a button to say where it is. Its inset is Share
 # Game Data's, the button rule, and the path wraps after each `/` to
-# the width the panel has (`_wrap_path`).
+# the width the panel has (`views.setup.wrap_path`).
 CLIENT_EDGE_PAD = 3     # spacing: border edge -> button -- panel, button ↔↕
 CLIENT_LABEL_GAP = 2    # spacing: label ↔ its element -- label, label ↔
-CLIENT_BUTTON = "Browse..."
-CLIENT_NOT_FOUND = "Not found"
 
 # The certificate's removal, at the right end of the button row whose
 # Generate & Install Cert installs it. Its note sits across the divide,
@@ -181,17 +175,6 @@ CLIENT_NOT_FOUND = "Not found"
 # instructions and has no room for it. The note is trimmed to its lines
 # and centred on the button, as Restore Defaults' explanations are --
 # there by grid, here by `align_columns`, across the two columns.
-CERT_DANGER = "DANGER:"
-CERT_DELETE = "Delete Certificate"
-CERT_NOTE = ("If the certificate's key is obtained by a foe, they may be able "
-             "to use it against you.\nOnce you no longer need this program, "
-             "consider deleting the certificate and its key.")
-# What `DANGER:` says when hovered.
-CERT_DANGER_TIP = (
-    "Anyone who gets a copy of %USERPROFILE%\\.mitmproxy, and can get "
-    "between you and the internet, could read and alter your secure "
-    "connections.\nOnce you no longer need this program, consider "
-    "deleting the certificate.")
 CERT_LABEL_GAP = 3      # spacing: label ↔ its element -- label, button ↔
 # The button's right pad and the note's left pad together make the gap
 # across the divide. The button's also puts its edge on the panels'
@@ -237,16 +220,6 @@ SETTINGS_COLUMN_GAP = 16  # spacing: unique -- the settings panel's two columns 
 # and begin them. MEASURED off an audit, like `INSTRUCTIONS_CHROME`.
 ARCHIVE_PAIR_CHROME = 5
 ARCHIVE_SIZE_GAP = 8 - ARCHIVE_PAIR_CHROME  # spacing: element and its label ↔ element and its label -- label, label ↔
-
-# The Compression dropdown's words, against what the setting stores.
-# `Off` is a state of the same control rather than a separate switch:
-# it is the same question, answered with "not at all".
-ARCHIVE_WORDS = {
-    "off": "Off",
-    "balanced": "Balanced",
-    "strongest": "Strongest",
-}
-ARCHIVE_NOTE = "Archives old captures. Applies on the next launch."
 # The panel's own bottom pad is 0 and `SETTINGS_LAST_TRIM` gives the
 # left column's last LABEL its gap back. The button is the lowest thing
 # in the panel, so it carries its own rule's distance here.
@@ -254,17 +227,6 @@ ARCHIVE_BUTTON_EDGE = 3  # spacing: border edge -> button -- panel, button ↕
 # How often the UI thread looks for the archive count its worker is
 # making. See `_count_archive`.
 ARCHIVE_COUNT_POLL_MS = 100
-
-
-def _megabytes(count: int) -> str:
-    """A byte count as the reader would say it, never as `0.0 MB`."""
-    if count >= 1e9:
-        return "%.1f GB" % (count / 1e9)
-    if count >= 1e6:
-        return "%.1f MB" % (count / 1e6)
-    if count:
-        return "%.0f KB" % max(1, count / 1e3)
-    return "none"
 
 # What the LAST line in the panel gives back to its own bottom gap. A
 # `ttk.Label` carries about two pixels of inset below its glyphs, and a
@@ -323,59 +285,6 @@ def _bottom_pady():
 # spacing: unique -- the Application Information stack is centred in its panel -- label, label ↕
 APP_INFO_FLOOR = 4
 APP_INFO_LINE_GAP = 5
-
-# What the scale dropdown is worth, and what a change to it needs.
-SCALE_NOTE = "Applies on the next launch."
-
-# The instructions, as a module constant: the LEFT COLUMN's width is
-# computed from their widest line before any widget exists, so they
-# cannot be built inside the function that lays them out.
-INSTRUCTIONS = """STEP 1: Install Certificate
-  - Click "Generate & Install Cert". When the certificate menu opens:
-    1. Click "Install Certificate"
-    2. Select "Local Machine"!
-    3. Click Next. Click Yes in the UAC popup
-    4. Select "Place all certificates in the following store"!
-    5. Click Browse -> Select "Trusted Root Certification Authorities"!
-    6. Click OK, Next, then Finish
-
-STEP 2: Verify setup
-  - Click "Check Status" to verify all components are ready
-  - All items should show green checkmarks [OK]"""
-
-# The optimizer's worker count. `Auto` is 0 in settings and `Off` is 1
-# -- the optimizer takes the sequential path at one worker -- so the
-# dropdown's words are mapped rather than parsed.
-WORKERS_AUTO = "Auto"
-WORKERS_OFF = "Off"
-WORKERS_WARNING = (
-    "Leave this on Auto unless you know what you are doing.\n"
-    "Turning it Off makes the Optimizer MUCH slower."
-)
-
-
-# -------- per-kind metadata for the generalized restore dialog --------
-
-_RESTORE_KIND_META = {
-    "presets": {
-        "dialog_title": "Restore Default Presets",
-        "filename": "presets.json",
-        "show_rename": True,
-        "missing_label": "Restores all checked Gear Score presets to user file.",
-    },
-    "character_preset": {
-        "dialog_title": "Restore Default Combatant Presets",
-        "filename": "character_preset.json",
-        "show_rename": False,
-        "missing_label": "Restores default per-combatant preset assignments.",
-    },
-    "optimizer_settings": {
-        "dialog_title": "Restore Default Combatant Settings",
-        "filename": "optimizer_settings.json",
-        "show_rename": False,
-        "missing_label": "Restores default Optimizer-tab settings per Combatant.",
-    },
-}
 
 
 class SetupTab(BaseTab):
@@ -792,8 +701,8 @@ class SetupTab(BaseTab):
         top.grid_columnconfigure(1, weight=1)
         title = ttk.Label(top, text="Client Path:")
         title.grid(row=0, column=0, sticky="nw")
-        # Filled by `_apply_status`, wrapped by `_wrap_path`. Empty until
-        # then: a path laid out on one line would ask the row for its
+        # Filled by `_apply_status`, wrapped by `view.wrap_path`. Empty
+        # until then: a path laid out on one line would ask the row for its
         # whole length, and the row would hand it Share Game Data's.
         self._client_path = ttk.Label(top, text="", justify=tk.LEFT)
         # spacing: label ↔ its element -- label, label ↔
@@ -819,29 +728,6 @@ class SetupTab(BaseTab):
             self._client_path_room = width
             self._show_client_path()
 
-    @staticmethod
-    def _wrap_path(path, font, width):
-        """`path`'s lines at `width` pixels, each broken after a `/`. A
-        part with no `/` in reach is broken where the width runs out
-        rather than left to stick past it."""
-        parts = path.replace("\\", "/").split("/")
-        pieces = [part + "/" for part in parts[:-1]] + [parts[-1]]
-        lines, line = [], ""
-        for piece in pieces:
-            if line and font.measure(line + piece) > width:
-                lines.append(line)
-                line = ""
-            while font.measure(piece) > width and len(piece) > 1:
-                cut = len(piece)
-                while cut > 1 and font.measure(piece[:cut]) > width:
-                    cut -= 1
-                lines.append(piece[:cut])
-                piece = piece[cut:]
-            line += piece
-        if line:
-            lines.append(line)
-        return "\n".join(lines)
-
     def _show_client_path(self):
         """Paint the client's path, or that there is none, at the width
         the panel has."""
@@ -854,8 +740,8 @@ class SetupTab(BaseTab):
             return
         spec = str(self._client_path.cget("font")) or "TkDefaultFont"
         self._client_path.configure(
-            text=self._wrap_path(path, tkfont.Font(font=spec),
-                                 self._client_path_room),
+            text=view.wrap_path(path, tkfont.Font(font=spec).measure,
+                                self._client_path_room),
             foreground=self.colors["fg"])
 
     def _browse_client(self):
@@ -943,21 +829,14 @@ class SetupTab(BaseTab):
         # A file too broken to read must cost this line, not the tab:
         # anything raised here would leave it saying the last answer.
         except Exception as exc:                            # noqa: BLE001
-            self._share_status.configure(
-                text="Could not read your captures: %s" % exc,
-                foreground=self.colors["red"])
+            text, colour = view.share_unreadable(exc)
+            self._share_status.configure(text=text,
+                                         foreground=self.colors[colour])
             return
-        count = sum(shared_facts.tally(facts).values())
-        if count:
-            self._share_status.configure(
-                text="Not in the program yet: %d fact%s"
-                     % (count, "" if count == 1 else "s"),
-                foreground=self.colors["yellow"])
-        else:
-            self._share_status.configure(
-                text="Nothing new: the program already has every fact "
-                     "your captures hold.",
-                foreground=self.colors["green"])
+        text, colour = view.share_status(
+            sum(shared_facts.tally(facts).values()))
+        self._share_status.configure(text=text,
+                                     foreground=self.colors[colour])
 
     def _export_facts(self):
         """Save what the program does not have yet, and offer to open a
@@ -1052,9 +931,9 @@ class SetupTab(BaseTab):
         ttk.Label(workers_row, text="Optimizer cores:",
                   foreground=self.colors["red"]).pack(side=tk.LEFT)
         self.workers_var = tk.StringVar(
-            value=self._workers_word(sm.get("optimizer_workers", 0)
-                                     if sm is not None else 0))
-        choices = self._workers_choices()
+            value=view.workers_word(sm.get("optimizer_workers", 0)
+                                    if sm is not None else 0))
+        choices = view.workers_choices(os.cpu_count())
         workers_box = ttk.Combobox(
             workers_row, textvariable=self.workers_var, state="readonly",
             values=choices, width=max(len(word) for word in choices) + 1)
@@ -1083,7 +962,7 @@ class SetupTab(BaseTab):
         top.pack(fill=tk.X, anchor=tk.W)
         ttk.Label(top, text="Compression:").pack(side=tk.LEFT)
         self.archive_var = tk.StringVar(
-            value=self._archive_word(self.context.config.capture_archive))
+            value=view.archive_word(self.context.config.capture_archive))
         choices = list(ARCHIVE_WORDS.values())
         box = ttk.Combobox(top, textvariable=self.archive_var,
                            state="readonly", values=choices,
@@ -1134,16 +1013,10 @@ class SetupTab(BaseTab):
         # the user is looking at another tab.
         self.when_shown(self._refresh_archive_sizes)
 
-    @staticmethod
-    def _archive_word(value):
-        return ARCHIVE_WORDS.get(str(value).lower(), ARCHIVE_WORDS["balanced"])
-
     def _save_archive(self):
-        chosen = self.archive_var.get()
-        for key, word in ARCHIVE_WORDS.items():
-            if word == chosen:
-                self.context.config.capture_archive = key
-                return
+        key = view.archive_setting(self.archive_var.get())
+        if key is not None:
+            self.context.config.capture_archive = key
 
     def _archive_folder(self):
         manager = getattr(self.context, "capture_manager", None)
@@ -1169,10 +1042,9 @@ class SetupTab(BaseTab):
                         loose += path.stat().st_size
                     except OSError:
                         pass
-        self._archive_size_label.configure(
-            text="Archive: %s" % _megabytes(packed))
-        self._folder_size_label.configure(
-            text="Loose: %s" % _megabytes(loose))
+        packed_text, loose_text = view.archive_sizes(packed, loose)
+        self._archive_size_label.configure(text=packed_text)
+        self._folder_size_label.configure(text=loose_text)
         state = tk.NORMAL if packed else tk.DISABLED
         self._delete_archive_button.configure(state=state)
         self._archive_current = key if packed else None
@@ -1247,17 +1119,9 @@ class SetupTab(BaseTab):
 
     def _archive_tip_text(self):
         """What the archive holds, as far as it has been counted."""
-        if self._archive_current is None:
-            return "Nothing archived yet."
-        if self._archive_counted != self._archive_current:
-            return "Counting the archived captures..."
-        if self._archive_error is not None:
-            return "The archive could not be read: %s" % self._archive_error
-        count, inside = self._archive_held
-        if not count:
-            return "Nothing archived yet."
-        return ("%d archived capture%s, %s of captures inside."
-                % (count, "" if count == 1 else "s", _megabytes(inside)))
+        return view.archive_tip(self._archive_current,
+                                self._archive_counted, self._archive_error,
+                                self._archive_held)
 
     def _delete_archive(self):
         """Delete the archive, to the Recycle Bin where there is one.
@@ -1286,10 +1150,8 @@ class SetupTab(BaseTab):
             count, inside = len(held), sum(s for _n, s in held)
         if not messagebox.askyesno(
                 "Delete Archive",
-                "Delete %d archived capture%s (%s of history, %s on disk)?\n\n"
-                "This cannot be undone from inside the program."
-                % (count, "" if count == 1 else "s", _megabytes(inside),
-                   _megabytes(book.stat().st_size)),
+                view.delete_archive_prompt(count, inside,
+                                           book.stat().st_size),
                 icon="warning", default=messagebox.NO):
             return
         if recycle(book):
@@ -1544,45 +1406,11 @@ class SetupTab(BaseTab):
                     pady=(px(BOTTOM_ROW_GAP) + lowest - top, px(2)))
             self.frame.update_idletasks()
 
-    @staticmethod
-    def _workers_choices():
-        """`Auto`, `Off`, then every core count worth picking.
-
-        **`1` is not offered**: the optimizer takes its sequential path
-        at one worker, which is what `Off` already says, and two words
-        for one behaviour is a question a user should not have to
-        answer.
-        """
-        import os
-        cores = os.cpu_count() or 1
-        return [WORKERS_AUTO, WORKERS_OFF] + [str(n)
-                                              for n in range(2, cores + 1)]
-
-    @staticmethod
-    def _workers_word(stored):
-        """The dropdown word for a stored `optimizer_workers` value."""
-        try:
-            value = int(stored)
-        except (TypeError, ValueError):
-            return WORKERS_AUTO
-        if value <= 0:
-            return WORKERS_AUTO
-        if value == 1:
-            return WORKERS_OFF
-        return str(value)
-
     def _save_workers(self):
         """Persist the dropdown's word as the number it means."""
-        word = self.workers_var.get()
-        if word == WORKERS_AUTO:
-            self._save_setting("optimizer_workers", 0)
-        elif word == WORKERS_OFF:
-            self._save_setting("optimizer_workers", 1)
-        else:
-            try:
-                self._save_setting("optimizer_workers", int(word))
-            except ValueError:
-                return
+        value = view.workers_setting(self.workers_var.get())
+        if value is not None:
+            self._save_setting("optimizer_workers", value)
 
     def _save_setting(self, key, value):
         """Write one setting, where there is a manager to write to."""
@@ -1598,7 +1426,7 @@ class SetupTab(BaseTab):
         to external programs, and a blocked `after()` callback stops Tk
         processing events at all, so the whole program locks up with a
         painted but dead window. `python --version` can block forever
-        (see `_run_version`), and this check is scheduled a second after
+        (see `views.setup.run_version`), and this check is scheduled a second after
         the tab is built -- so probing inline takes the app down on
         every launch that hits it, before the user has touched
         anything.
@@ -1607,15 +1435,10 @@ class SetupTab(BaseTab):
             return
         self._checking = True
         self._probe_result = None
-        for label, text in (
-            (self.python_status, "Checking Python..."),
-            (self.mitmproxy_status, "Checking mitmproxy..."),
-            (self.cert_status, "Checking certificate..."),
-            (self.admin_status, "Checking admin rights..."),
-            (self.client_status, "Checking game client..."),
-        ):
+        for key, text in view.CHECKING:
             try:
-                label.config(text=text, foreground=self.colors["fg_dim"])
+                self._status_label(key).config(
+                    text=text, foreground=self.colors["fg_dim"])
             except (AttributeError, tk.TclError):
                 pass
         threading.Thread(target=self._probe_prerequisites, daemon=True).start()
@@ -1641,104 +1464,32 @@ class SetupTab(BaseTab):
             return
         self._apply_status(self._probe_result)
 
-    @staticmethod
-    def _run_version(cmd) -> str:
-        """Run `cmd` and return its version output, or "" if it can't be
-        established.
-
-        Bounded and pipe-safe deliberately. On Windows a bare `python`
-        usually resolves to the Microsoft Store's app-execution alias,
-        which opens the Store instead of an interpreter and never closes
-        the stdout pipe it inherited -- `communicate()` then waits on
-        that pipe forever, with no timeout to stop it. So: stdin is
-        closed so nothing can block waiting for input, a timeout caps
-        the wait, and CREATE_NO_WINDOW keeps a console from flashing
-        over the UI. The worker thread is the real backstop, since a
-        killed child's grandchildren can still hold the pipe open past
-        the timeout.
-        """
-        kwargs = {}
-        if sys.platform == "win32":
-            kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        try:
-            result = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=5,
-                stdin=subprocess.DEVNULL, **kwargs,
-                check=False,
-            )
-        except (OSError, subprocess.SubprocessError):
-            return ""
-        if result.returncode != 0:
-            return ""
-        # Older Pythons report their version on stderr, not stdout.
-        return ((result.stdout or "").strip()
-                or (result.stderr or "").strip())
-
     def _probe_prerequisites(self):
         """Worker body for check_status: gather every status string off
         the UI thread, then publish them for _poll_probe. Touches no
         widgets and makes no Tk calls -- see _poll_probe for why."""
-        status = {}
-
-        version = self._run_version(["python", "--version"])
-        status["python"] = ((f"[OK] {version}", "green") if version
-                            else ("[X] Python not found", "red"))
-
-        mitmdump_path = find_mitmdump()
-        if not mitmdump_path:
-            status["mitmproxy"] = ("[X] mitmproxy not found", "red")
-        else:
-            version = self._run_version([mitmdump_path, "--version"])
-            parts = version.split()
-            if len(parts) >= 2:
-                status["mitmproxy"] = (f"[OK] mitmproxy {parts[1]}", "green")
-            elif version:
-                status["mitmproxy"] = ("[OK] mitmproxy installed", "green")
-            else:
-                status["mitmproxy"] = ("[X] mitmproxy not working", "red")
-
-        cert_path = Path.home() / ".mitmproxy" / "mitmproxy-ca-cert.cer"
-        status["cert"] = (("[OK] Certificate exists", "green")
-                          if cert_path.exists()
-                          else ("[X] Certificate not generated", "red"))
-
-        try:
-            if ctypes.windll.shell32.IsUserAnAdmin():
-                status["admin"] = ("[OK] Running as Administrator", "green")
-            else:
-                status["admin"] = ("[!] Not running as Administrator", "yellow")
-        except Exception:
-            status["admin"] = ("? Could not check admin status", "yellow")
-
-        import game_client
-        try:
-            install = game_client.find_install(
-                self.context.settings_manager.get("game_client_dir", "")
-                or None)
-        except Exception:
-            install = None
-        status["client"] = (("[OK] Client found", "green") if install
-                            else ("[!] Client not found", "yellow"))
-        status["client_path"] = str(install) if install else None
-
         # Publish for the UI thread's poll. Assignment is atomic enough:
         # _poll_probe only ever tests for None.
-        self._probe_result = status
+        self._probe_result = view.prerequisites(
+            self.context.settings_manager)
+
+    def _status_label(self, key):
+        """Setup Status' label for one of `view.CHECKING`'s keys."""
+        return {"python": self.python_status,
+                "mitmproxy": self.mitmproxy_status,
+                "cert": self.cert_status,
+                "admin": self.admin_status,
+                "client": self.client_status}[key]
 
     def _apply_status(self, status: dict):
         """Paint the worker's findings onto the status labels. Runs on
         the UI thread."""
         self._checking = False
-        for key, label in (
-            ("python", self.python_status),
-            ("mitmproxy", self.mitmproxy_status),
-            ("cert", self.cert_status),
-            ("admin", self.admin_status),
-            ("client", self.client_status),
-        ):
-            text, color = status.get(key, ("? Unknown", "yellow"))
+        for key, _checking in view.CHECKING:
+            text, color = status.get(key, view.UNKNOWN)
             try:
-                label.config(text=text, foreground=self.colors[color])
+                self._status_label(key).config(
+                    text=text, foreground=self.colors[color])
             except (AttributeError, tk.TclError):
                 pass
         self._client_path_text = status.get("client_path")
@@ -1808,20 +1559,11 @@ class SetupTab(BaseTab):
             self.root.after(100, self._poll_removal)
             return
         done, self._removing = self._removal, False
-        lines = []
-        if done.stores:
-            lines.append("Removed from the trusted certificates of: "
-                         + ", ".join(done.stores) + ".")
-        if done.files:
-            lines.append("Deleted from %USERPROFILE%\\.mitmproxy: "
-                         + ", ".join(done.files) + ".")
-        if done.failures:
-            lines.append("Not done:\n" + "\n".join(
-                "%s: %s" % failure for failure in done.failures))
-            messagebox.showwarning(CERT_DELETE, "\n\n".join(lines))
+        report, failed = view.removal_report(done)
+        if failed:
+            messagebox.showwarning(CERT_DELETE, report)
         else:
-            messagebox.showinfo(CERT_DELETE, "\n\n".join(
-                lines or ["No mitmproxy certificate was found."]))
+            messagebox.showinfo(CERT_DELETE, report)
         self.check_status()
 
     # ====================================================================
@@ -1832,9 +1574,9 @@ class SetupTab(BaseTab):
         """Open the modal Restore Defaults dialog for the given kind.
 
         kind: one of "presets", "character_preset", "optimizer_settings".
-        See `_RESTORE_KIND_META` for per-kind switches.
+        See `RESTORE_KINDS` for per-kind switches.
         """
-        meta = _RESTORE_KIND_META.get(kind)
+        meta = RESTORE_KINDS.get(kind)
         if meta is None:
             return  # bad kind -- caller bug
 
@@ -1865,7 +1607,7 @@ class SetupTab(BaseTab):
             )
             return
 
-        missing, changed = self._compute_diffs(kind, mgr, defaults_path)
+        missing, changed = view.diffs(kind, mgr, defaults_path)
         if not missing and not changed:
             messagebox.showinfo(
                 meta["dialog_title"],
@@ -2176,7 +1918,7 @@ class SetupTab(BaseTab):
             width=26,
         )
         rename_entry.grid(row=grid_row, column=3, sticky="w", pady=px(pitch))
-        rename_text_var.set(_RENAME_PLACEHOLDER)
+        rename_text_var.set(RENAME_PLACEHOLDER)
         # Hide via grid_remove (NOT grid_forget / pack): grid_remove
         # preserves the cell's grid options so a later grid() call
         # re-shows the entry in the exact same spot. Pack-based
@@ -2185,7 +1927,7 @@ class SetupTab(BaseTab):
         rename_entry.grid_remove()
 
         def on_entry_focus_in(_e):
-            if rename_text_var.get() == _RENAME_PLACEHOLDER:
+            if rename_text_var.get() == RENAME_PLACEHOLDER:
                 rename_text_var.set("")
                 try:
                     rename_entry.configure(fg=self.colors["fg"])
@@ -2194,7 +1936,7 @@ class SetupTab(BaseTab):
 
         def on_entry_focus_out(_e):
             if not rename_text_var.get():
-                rename_text_var.set(_RENAME_PLACEHOLDER)
+                rename_text_var.set(RENAME_PLACEHOLDER)
                 try:
                     rename_entry.configure(fg=self.colors["fg_dim"])
                 except tk.TclError:
@@ -2276,159 +2018,6 @@ class SetupTab(BaseTab):
         defaults_dir = resolve_defaults_dir(base)
         return defaults_dir / filename
 
-    def _compute_diffs(self, kind: str, mgr, defaults_path: Path):
-        """Compute (missing, changed) for the given kind. Returns lists
-        of (key, display_name) tuples, sorted by display name."""
-        if kind == "presets":
-            return self._diff_presets(mgr, defaults_path)
-        if kind == "character_preset":
-            return self._diff_character_preset(mgr, defaults_path)
-        if kind == "optimizer_settings":
-            return self._diff_optimizer_settings(mgr, defaults_path)
-        return [], []
-
-    def _diff_presets(self, preset_mgr, defaults_path):
-        """presets.json diff: by NAME. Missing = in defaults, not in user.
-        Changed = in both, weights differ.
-        Tombstoned defaults ARE included in missing -- this dialog is the
-        intended way to bring them back, overriding the tombstone."""
-        try:
-            with open(defaults_path, encoding="utf-8") as f:
-                default_data = json.load(f)
-        except Exception:
-            return [], []
-        default_presets = default_data.get("presets", {})
-        if not isinstance(default_presets, dict):
-            return [], []
-        # The shipped presets as this launch has them: re-worked where
-        # the game client's max rolls moved them (`presets_follow`).
-        default_presets = effective_presets(default_presets)
-
-        user_presets = preset_mgr.presets
-        missing, changed = [], []
-        for name, default_weights in default_presets.items():
-            if not isinstance(default_weights, dict):
-                continue
-            if name not in user_presets:
-                missing.append((name, name))
-                continue
-            if not self._preset_weights_equal(default_weights, user_presets[name]):
-                changed.append((name, name))
-        missing.sort(key=lambda x: x[1].lower())
-        changed.sort(key=lambda x: x[1].lower())
-        return missing, changed
-
-    def _diff_character_preset(self, char_preset_mgr, defaults_path):
-        """character_preset.json diff: by RES_ID (v2 schema).
-
-        `None` (no preset assigned, i.e. the "Default Preset" UI state)
-        is treated as a non-opinion on BOTH sides. Bucket rules:
-          - defaults' value is None   -> skip (nothing to offer)
-          - user's value is None/missing, defaults' non-null -> Missing
-          - both non-null and differ  -> Changed
-          - both non-null and match   -> skip
-
-        Do NOT flag user=None vs default=non-null as "Changed": a user
-        who resets an assignment to Default Preset would then see that
-        character pop up in Replace Changed, which reads as noise.
-
-        Both files are normalized to v2 first so mixed-version files
-        compare correctly.
-        """
-        try:
-            with open(defaults_path, encoding="utf-8") as f:
-                default_raw = json.load(f)
-        except Exception:
-            return [], []
-
-        try:
-            from character_preset_manager import normalize_to_v2
-        except ImportError:
-            return [], []
-        default_v2 = normalize_to_v2(default_raw)
-        default_assignments = default_v2.get("assignments", {})
-        default_name_hints = default_v2.get("name_hints", {})
-
-        user_assignments = char_preset_mgr.assignments_by_id
-        user_name_hints = char_preset_mgr.name_hints
-
-        missing, changed = [], []
-        for rid, default_preset in default_assignments.items():
-            # Defaults have nothing meaningful to offer -> never flag.
-            if default_preset is None:
-                continue
-            display = (
-                default_name_hints.get(rid)
-                or user_name_hints.get(rid)
-                or rid
-            )
-            # .get returns None for absent keys -- the two paths
-            # ("key missing" and "key present with None value") collapse
-            # into the same Missing bucket below, which matches the user's
-            # mental model that "Default Preset assigned" == "no opinion".
-            user_preset = user_assignments.get(rid)
-            if user_preset is None:
-                missing.append((rid, display))
-                continue
-            if user_preset != default_preset:
-                changed.append((rid, display))
-        missing.sort(key=lambda x: x[1].lower())
-        changed.sort(key=lambda x: x[1].lower())
-        return missing, changed
-
-    def _diff_optimizer_settings(self, opt_settings_mgr, defaults_path):
-        """optimizer_settings.json diff: by RES_ID.
-        Missing = in defaults, not in user. Changed = in both, the
-        per-char settings dict differs (name_hint excluded from the
-        comparison since it's cosmetic).
-        """
-        try:
-            with open(defaults_path, encoding="utf-8") as f:
-                default_raw = json.load(f)
-        except Exception:
-            return [], []
-        default_chars = default_raw.get("characters", {})
-        if not isinstance(default_chars, dict):
-            return [], []
-
-        user_chars = opt_settings_mgr.data.get("characters", {})
-        if not isinstance(user_chars, dict):
-            user_chars = {}
-
-        missing, changed = [], []
-        for rid, default_entry in default_chars.items():
-            if not isinstance(default_entry, dict):
-                continue
-            display = default_entry.get("name_hint") or rid
-            user_entry = user_chars.get(rid)
-            if user_entry is None:
-                missing.append((rid, display))
-                continue
-            if not self._dict_equal_excluding_keys(
-                default_entry, user_entry, ("name_hint",),
-            ):
-                changed.append((rid, display))
-        missing.sort(key=lambda x: x[1].lower())
-        changed.sort(key=lambda x: x[1].lower())
-        return missing, changed
-
-    @staticmethod
-    def _preset_weights_equal(a: dict, b: dict) -> bool:
-        """Compare two preset weight dicts as float maps. Missing keys
-        on either side default to 1.0 (PresetManager pad behavior)."""
-        from preset_manager import weights_equal
-        return weights_equal(a, b)
-
-    @staticmethod
-    def _dict_equal_excluding_keys(a: dict, b: dict, exclude_keys) -> bool:
-        """Deep-equality test excluding given top-level keys (e.g.
-        "name_hint" for the optimizer_settings per-char dicts).
-        Recurses into nested dicts via Python's `==`."""
-        exclude_set = set(exclude_keys)
-        a_clean = {k: v for k, v in a.items() if k not in exclude_set}
-        b_clean = {k: v for k, v in b.items() if k not in exclude_set}
-        return a_clean == b_clean
-
     # ----- apply -----
 
     def _apply_restore_changes(
@@ -2436,13 +2025,20 @@ class SetupTab(BaseTab):
     ):
         """Dispatch to the kind-specific apply routine after validating
         rename inputs (presets only)."""
-        meta = _RESTORE_KIND_META.get(kind)
+        meta = RESTORE_KINDS.get(kind)
         if meta is None:
             return
 
         # Validate rename inputs for the presets kind.
         if meta["show_rename"]:
-            err = self._validate_rename_inputs(missing_data, changed_data, mgr)
+            err = view.rename_error(
+                [name for name, e in missing_data.items()
+                 if e["restore"].get()],
+                {name: e["rename_text"].get()
+                 for name, e in changed_data.items()
+                 if e["replace"].get() and e.get("rename")
+                 and e["rename"].get()},
+                set(mgr.presets.keys()))
             if err:
                 messagebox.showerror(meta["dialog_title"], err, parent=dlg)
                 return
@@ -2496,55 +2092,12 @@ class SetupTab(BaseTab):
         messagebox.showinfo(meta["dialog_title"], summary)
         self._refresh_dependent_tabs(kind)
 
-    def _validate_rename_inputs(self, missing_data, changed_data, preset_mgr):
-        """Return an error message (str) or None. Checks empty / collision
-        on rename targets for the presets kind."""
-        rename_targets = {}
-        for name, entry in changed_data.items():
-            if not entry["replace"].get():
-                continue
-            if not entry.get("rename") or not entry["rename"].get():
-                continue
-            new_name = entry["rename_text"].get().strip()
-            if new_name == _RENAME_PLACEHOLDER:
-                new_name = ""
-            if not new_name:
-                return (
-                    f"Preset '{name}': Rename is checked but the new name "
-                    f"is empty. Either fill in a new name or uncheck "
-                    f"'Also Rename and Keep Current'."
-                )
-            rename_targets[name] = new_name
-
-        seen_new = set()
-        existing = set(preset_mgr.presets.keys())
-        for orig, new_name in rename_targets.items():
-            if new_name in existing and new_name != orig:
-                return (
-                    f"Preset '{orig}': new name '{new_name}' already "
-                    f"exists. Pick a different name."
-                )
-            if new_name in seen_new:
-                return (
-                    f"Preset '{orig}': new name '{new_name}' is also "
-                    f"used by another rename. Names must be unique."
-                )
-            seen_new.add(new_name)
-
-        for name, entry in missing_data.items():
-            if entry["restore"].get() and name in seen_new:
-                return (
-                    f"Preset '{name}' is being restored AND used as a "
-                    f"rename target. Pick a different rename name."
-                )
-        return None
-
     def _apply_presets(self, preset_mgr, default_raw, missing_data, changed_data):
         """Apply restore for the Gear Score presets kind."""
         default_presets = default_raw.get("presets", {})
         if not isinstance(default_presets, dict):
             raise ValueError("Bundled defaults file is structurally invalid.")
-        # As `_diff_presets` offered them: re-worked for the game
+        # As `view.diff_presets` offered them: re-worked for the game
         # client's max rolls where those moved.
         default_presets = effective_presets(default_presets)
 
@@ -2555,9 +2108,7 @@ class SetupTab(BaseTab):
             if not entry["replace"].get():
                 continue
             if entry.get("rename") and entry["rename"].get():
-                new_name = entry["rename_text"].get().strip()
-                if new_name == _RENAME_PLACEHOLDER:
-                    new_name = ""
+                new_name = view.rename_target(entry["rename_text"].get())
                 if new_name:
                     rename_targets[name] = new_name
                     continue
@@ -2586,15 +2137,10 @@ class SetupTab(BaseTab):
                 continue
             preset_mgr.save_preset(name, dict(dw), set_selected=False)
 
-        parts = []
-        if restore_missing:
-            parts.append(f"{len(restore_missing)} restored")
-        if rename_targets:
-            parts.append(f"{len(rename_targets)} renamed + replaced")
-        if replace_only:
-            parts.append(f"{len(replace_only)} replaced")
-        return ("Done: " + ", ".join(parts) + ".\n\n"
-                "The Gear Score tab has been refreshed.")
+        return view.restore_summary(
+            [(len(restore_missing), "restored"),
+             (len(rename_targets), "renamed + replaced"),
+             (len(replace_only), "replaced")], "Gear Score")
 
     def _apply_character_preset(
         self, char_preset_mgr, default_raw, missing_data, changed_data,
@@ -2625,13 +2171,8 @@ class SetupTab(BaseTab):
             char_preset_mgr.set_preset_by_id(rid, preset, name_hint=hint)
             replaced += 1
 
-        parts = []
-        if restored:
-            parts.append(f"{restored} restored")
-        if replaced:
-            parts.append(f"{replaced} replaced")
-        return ("Done: " + ", ".join(parts) + ".\n\n"
-                "The Combatants tab has been refreshed.")
+        return view.restore_summary(
+            [(restored, "restored"), (replaced, "replaced")], "Combatants")
 
     def _apply_optimizer_settings(
         self, opt_settings_mgr, default_raw, missing_data, changed_data,
@@ -2666,13 +2207,8 @@ class SetupTab(BaseTab):
         # Single write at the end.
         opt_settings_mgr._write()
 
-        parts = []
-        if restored:
-            parts.append(f"{restored} restored")
-        if replaced:
-            parts.append(f"{replaced} replaced")
-        return ("Done: " + ", ".join(parts) + ".\n\n"
-                "The Optimizer tab has been refreshed.")
+        return view.restore_summary(
+            [(restored, "restored"), (replaced, "replaced")], "Optimizer")
 
     def _refresh_dependent_tabs(self, kind: str):
         """Refresh the tabs whose displayed state depends on the file

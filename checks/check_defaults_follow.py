@@ -751,7 +751,7 @@ def _notice_says():
     fields in the tab's words, the backup, and the switch."""
     import defaults_sync
     from ui import defaults_notice
-    from ui.tabs import setup_tab
+    from views import setup as setup_tab
     out = []
     if defaults_notice.notice_text(defaults_sync.Report()) != "":
         out.append("a launch that changed nothing would show a notice.")

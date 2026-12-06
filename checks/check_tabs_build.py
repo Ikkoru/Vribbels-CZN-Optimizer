@@ -3725,7 +3725,8 @@ def _setup_columns_hold_their_shape(tab):
     configured width, the propagation flag, and which panels sit in
     which column. Returns a list of complaints.
     """
-    from ui.tabs.setup_tab import INSTRUCTIONS, SetupTab
+    from ui.tabs.setup_tab import SetupTab
+    from views.setup import INSTRUCTIONS
 
     out = []
 
@@ -3902,7 +3903,7 @@ def _share_panel_lines_up(tab):
         if client.winfo_width() != before:
             out.append(
                 f"A long client path widens Client Status from {before}px "
-                f"to {client.winfo_width()}px. `_wrap_path` breaks it "
+                f"to {client.winfo_width()}px. `views.setup.wrap_path` breaks it "
                 f"after each `/` to fit.")
         tallest = max(status.winfo_reqheight(), share.winfo_reqheight())
         if client.winfo_reqheight() > tallest:
@@ -3943,7 +3944,7 @@ def _certificate_note_crosses_the_divide(tab):
     """
     import tkinter as tk
     from ui.scaling import px, WINDOW_H, WINDOW_W
-    from ui.tabs.setup_tab import CERT_DANGER_TIP, CERT_DELETE
+    from views.setup import CERT_DANGER_TIP, CERT_DELETE
 
     root = tab.frame.winfo_toplevel()
     notebook = tab.frame.master
@@ -6212,7 +6213,7 @@ def _default_word(node):
     Parsed rather than matched: the call spans lines and holds nested
     calls of its own, and a regex that walks parens is wrong the moment
     an argument carries two levels of them -- which the delete
-    confirmation's `_megabytes(book.stat().st_size)` does.
+    confirmation's `megabytes(book.stat().st_size)` does.
     """
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return node.value.lower()
