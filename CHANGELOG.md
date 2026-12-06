@@ -18,6 +18,7 @@ This fork was branched from [Vorbroker/Vribbels-CZN-Optimizer](https://github.co
 - Checklist: the season 5 estimate counts part 2's achievements and Great Rift records.
 - Checklist: the Integrated Supply Exchange's weekly shop is named Operation Records, as the game now names it.
 - Partner Ego texts follow the 2026.12.02 patch where it changed what they do: Eloise, Itsuku, Sophia, Erica, Eunie, Sig and Vivian.
+- Memory Fragments tab: a Units shortfall reads in runs of Growth - Unit - Difficulty 10, the patch's new top difficulty (48,000 Units a drop).
 
 ### Fixed
 

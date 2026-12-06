@@ -676,7 +676,7 @@ LIMITS = {
     'simulation': {
         'content_boss': 3,
     },
-    'unit_drop': 32000,
+    'unit_drop': 48000,
     'visit_research': {
         '126': [1],
         '149': [1],

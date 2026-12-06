@@ -77,7 +77,7 @@ GAMERES = Path("bin") / "appdata" / "cznlive" / "gameres"
 # reader that changes what it reads raises this: every install then
 # reads its client again once, rather than at the next patch.
 CACHE_FILE = "game_client.json"
-CACHE_FORMAT = 32
+CACHE_FORMAT = 33
 
 # The manifest layout this reads. A different version is a different
 # layout until shown otherwise.
@@ -426,11 +426,11 @@ PIECE_RARITIES = {"common": 1, "uncommon": 2, "rare": 3, "legend": 4,
 # top level's row): up to four materials, each an id and a count.
 PIECE_LEVEL_ITEMS = 4
 CORE_OF_MEMORY = 3200002
-# What one drop of Growth - Unit - Difficulty 6 pays: a row of the drop
+# What one drop of Growth - Unit - Difficulty 10 pays: a row of the drop
 # table by content and difficulty, its least and most.
 DROP_TABLE = "drop_item_grade@drop_item_grade"
 UNIT_DROP_CONTENT = "[CONTENT_GROWTH_GOLD]"
-UNIT_DROP_DIFFICULTY = "DIFFICULTY_LEVEL_6"
+UNIT_DROP_DIFFICULTY = "DIFFICULTY_LEVEL_10"
 # The classes, a row each in the game's order, `class_name` the text
 # id of its English name; `CLASS_NAMES` stands in where the text holds
 # none.
@@ -1147,7 +1147,7 @@ def limits(client):
       town research;
     * `visit_research`: {research node: [what the node adds at level
       1, 2, ...]};
-    * `unit_drop`: the Units one drop of Growth - Unit - Difficulty 6
+    * `unit_drop`: the Units one drop of Growth - Unit - Difficulty 10
       pays, the middle of its least and most.
     """
     readers = {

@@ -138,7 +138,7 @@ Each level-up takes Units and Particles of Memory, and from level 3 on Cores of 
 - **Then the Cores held**, spent where they max the most fragments: the fragments needing fewest first, so one already at level 4 before one at 3, and a fragment under 3 counting as at 3.
 - **What is left short of a whole fragment goes on single levels**, as far as any level can take it. A Core no level can use is left over.
 
-The second row is the Units held less that sum. A shortfall reads in x6 runs of Growth - Unit - Difficulty 6, rounded up: a run is six drops, each paying the middle of `drop_item_grade`'s `drop_min_count` and `drop_max_count` for that stage, which are equal. An Overclock's doubled runs are not counted.
+The second row is the Units held less that sum. A shortfall reads in x6 runs of Growth - Unit - Difficulty 10, rounded up: a run is six drops, each paying the middle of `drop_item_grade`'s `drop_min_count` and `drop_max_count` for that stage, which are equal. An Overclock's doubled runs are not counted.
 
 ## 3. Damage formulas
 

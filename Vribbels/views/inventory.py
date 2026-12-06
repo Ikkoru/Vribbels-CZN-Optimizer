@@ -20,7 +20,7 @@ UNITS_CORE_RARITY = 3
 UNITS_SPARE_WORDS = "Units to spare"
 UNITS_SHORT_WORDS = "Units needed."
 UNITS_RUNS_WORDS = ("Units needed. Equal to %s x6 runs of "
-                    "Growth - Unit - Difficulty 6.")
+                    "Growth - Unit - Difficulty 10.")
 
 # The Level filter: one level, or every level. The levels run from 0 to
 # the highest any rarity reaches, so a rarity capped lower simply has no

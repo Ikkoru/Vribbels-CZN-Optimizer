@@ -64,7 +64,7 @@ def run():
                    f"levels, the first three taking no Core. "
                    f"`game_client.fragment_stats`")
     if not game_client.known_limits().get("unit_drop"):
-        out.append("no figure for a Growth - Unit - Difficulty 6 drop: the "
+        out.append("no figure for a Growth - Unit - Difficulty 10 drop: the "
                    "shortfall's row names no runs. "
                    "`game_client.limits`' `unit_drop`")
     return out
