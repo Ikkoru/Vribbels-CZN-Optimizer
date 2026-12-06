@@ -417,6 +417,25 @@ def _fold_achievement(rows, row, group_field, group):
     rows[key] = held
 
 
+def _by_operation(table):
+    """The Joint Operations' table as kept, {operation: {res_id: row}},
+    from the login's, which is flat, {res_id: row}, each row naming its
+    operation in `multiplay_id`. A table already grouped (a snapshot's)
+    passes through, so one written flat is regrouped when read back."""
+    grouped = {}
+    for key, value in table.items():
+        if not isinstance(value, dict):
+            continue
+        if "res_id" not in value:
+            grouped.setdefault(str(key), {}).update(value)
+            continue
+        operation = value.get("multiplay_id")
+        if isinstance(operation, str):
+            grouped.setdefault(operation, {})[str(value["res_id"])] = \
+                dict(value)
+    return grouped
+
+
 class Addon:
     """mitmproxy addon that intercepts WebSocket messages and extracts game data."""
 
@@ -867,7 +886,7 @@ class Addon:
             self.disaster_achievements = held
         held = previous.get(MULTIPLAY_FIELD)
         if isinstance(held, dict):
-            self.multiplay_achievements = held
+            self.multiplay_achievements = _by_operation(held)
         held = previous.get("chaos_archive_entities")
         if isinstance(held, dict):
             self.chaos_codex = held
@@ -4028,8 +4047,8 @@ class Addon:
         weekly Operation Points row: `MULTIPLAY_FIELD`, {operation:
         {res_id: row}}, kept as `_note_challenges` keeps a season's.
 
-        The login's `event/get_list` sends the table whole, and it
-        replaces. A claim (`achievement/acquire_multiplay_achievement_
+        The login's `event/get_list` sends the table whole, flat, and
+        it replaces, grouped by `_by_operation`. A claim (`achievement/acquire_multiplay_achievement_
         reward`) answers `achievement_entities`, the rows it claimed
         with their `multiplay_id`; progress made answers the reply's
         `mission_condition.condition.multiplay_achievement`, the
@@ -4037,10 +4056,7 @@ class Addon:
         """
         table = data.get(MULTIPLAY_FIELD)
         if isinstance(table, dict):
-            self.multiplay_achievements = {
-                str(operation): dict(rows)
-                for operation, rows in table.items()
-                if isinstance(rows, dict)}
+            self.multiplay_achievements = _by_operation(table)
             self._save_pending = True
         moving = data.get("mission_condition")
         moving = moving.get("condition") if isinstance(moving, dict) \

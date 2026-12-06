@@ -42,6 +42,12 @@ def _tier(n, score, issued):
             "issued_time": issued, "complete_time": 0}
 
 
+def _flat(rows):
+    """The table as the login sends it: {res_id: row}, each row naming
+    its operation."""
+    return {row["res_id"]: dict(row, multiplay_id=OPERATION) for row in rows}
+
+
 def _snapshot(rows=None, window=True):
     raw = {"event_schedules": {"MULTIPLAY_SEASON": {
         OPERATION: WINDOW if window else {
@@ -92,6 +98,10 @@ def _readings():
                     _tier(9, 120000, this_week)]),
          [("2000/5000", TODO)],
          "2000 points and another achievement of the operation at 120000"),
+        (dict(_snapshot(), multiplay_achievement_entities=_flat(
+            [_tier(n, 5000, this_week) for n in range(1, 6)])),
+         [("5000/5000", DONE)],
+         "5000 points this week in a table saved flat, as the login's"),
         (_snapshot([_tier(1, 5000, this_week)], window=False),
          [(DISASTER_NOT_OPEN, MUTED)], "no operation running"),
     )
@@ -144,6 +154,18 @@ def _capture():
             f"Operation's table holds {addon.multiplay_achievements!r} "
             f"before the login restates it: every save in between writes "
             f"none, and the Core Break row reads no data.")
+    flat = folder / "flat"
+    flat.mkdir()
+    (flat / "memory_fragments_20261201_000000.json").write_text(
+        json.dumps({"multiplay_achievement_entities": _flat(
+            [_tier(1, 1000, started + 60)])}), encoding="utf-8")
+    seeded = Addon(flat, log_callback=lambda *a, **k: None)
+    if list(seeded.multiplay_achievements or {}) != [OPERATION]:
+        failures.append(
+            f"a capture started beside a snapshot holding the table flat "
+            f"holds operations {list(seeded.multiplay_achievements or {})}"
+            f", not [{OPERATION!r}]: a snapshot written flat is regrouped "
+            f"by `multiplay_id` when read back (`_by_operation`).")
     addon.inventory_data = {"memory_fragments": []}
 
     def saved_row():
@@ -203,7 +225,20 @@ def _capture():
             f"a tier issued anew the next week holds last week's claim "
             f"({row!r}): a row issued anew starts unclaimed.")
 
-    _reply(addon, 6, multiplay_achievement_entities={})
+    _reply(addon, 6, multiplay_achievement_entities=_flat(
+        [_tier(n, 5000, issued) for n in range(1, 6)]))
+    saved, got = saved_row()
+    if got != [("5000/5000", DONE)] or list(
+            saved.get("multiplay_achievement_entities") or {}) != [OPERATION]:
+        failures.append(
+            f"after a login sending 5000 points flat, {{res_id: row}} "
+            f"(websocket_debug_20261206_125606), the row reads {got!r} and "
+            f"the saved table's keys are "
+            f"{list(saved.get('multiplay_achievement_entities') or {})[:3]}"
+            f": the login's rows are grouped by their `multiplay_id` "
+            f"(`_by_operation`).")
+
+    _reply(addon, 7, multiplay_achievement_entities={})
     _saved, got = saved_row()
     if got != [("0/5000", TODO)]:
         failures.append(
@@ -249,10 +284,19 @@ FAULTS = [
      "        held = previous.get(MULTIPLAY_FIELD)",
      "        held = None", "before the login restates"),
     ("a login's table not replacing", "capture.addon:Addon",
-     "            self.multiplay_achievements = {\n"
-     "                str(operation): dict(rows)",
+     "            self.multiplay_achievements = _by_operation(table)",
      "            self.multiplay_achievements = (\n"
-     "                self.multiplay_achievements or {}) | {\n"
-     "                str(operation): dict(rows)",
+     "                self.multiplay_achievements or {}) | _by_operation(\n"
+     "                table)",
      "replaces the capture's whole"),
+    ("the login's rows taken as operations", "capture.addon:_by_operation",
+     '        if "res_id" not in value:',
+     "        if True:", "grouped by their `multiplay_id`"),
+    ("a flat snapshot seeded as is", "capture.addon:Addon",
+     "            self.multiplay_achievements = _by_operation(held)",
+     "            self.multiplay_achievements = held",
+     "regrouped by `multiplay_id`"),
+    ("a flat snapshot not read", "views.checklist:_operation_points",
+     '                if isinstance(row, dict) and row.get("multiplay_id") == live}',
+     "                if False}", "saved flat"),
 ]

@@ -4816,7 +4816,11 @@ def _operation_points(raw, now):
     if not isinstance(table, dict):
         return None, full
     rows = table.get(live)
-    rows = rows if isinstance(rows, dict) else {}
+    if not isinstance(rows, dict):
+        # A snapshot may hold the login's table as the wire sends it,
+        # flat, {res_id: row}, each row naming its operation.
+        rows = {res_id: row for res_id, row in table.items()
+                if isinstance(row, dict) and row.get("multiplay_id") == live}
     started = shop_stock.period_start("weekly", raw, now)
     points = 0
     for res_id, row in rows.items():
