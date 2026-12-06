@@ -25,8 +25,12 @@ from views import shell
 from . import spacing, theme
 
 
-def _caption(level, words, parent):
-    label = QLabel(f"{level.name} -- {words}: {level.px}px", parent)
+def _caption(level, words, parent, *more):
+    """`LEVEL -- words: Npx`, then each of `more` (level, words) the
+    same way, joined by "; "."""
+    parts = [(level, words), *more]
+    label = QLabel("; ".join(f"{lv.name} -- {w}: {lv.px}px"
+                             for lv, w in parts), parent)
     label.setFont(theme.font("body"))
     return label
 
@@ -85,10 +89,9 @@ class LevelsPanel(QWidget):
         # Rows of a set, a block to its buttons, inside a panel's edge.
         block = spacing.vbox(None, spacing.ROWS)
         block.addWidget(_caption(
-            spacing.ROWS, f"rows of a set; {spacing.BLOCK.name} "
-            f"{spacing.BLOCK.px}px to the block's buttons; "
-            f"{spacing.EDGE.name} {spacing.EDGE.px}px inside the panel",
-            self))
+            spacing.ROWS, "rows of a set", self,
+            (spacing.BLOCK, "to the block's buttons"),
+            (spacing.EDGE, "inside the panel")))
         panel = QFrame(self)
         panel.setObjectName("panel")
         panel.setFrameShape(QFrame.StyledPanel)
@@ -107,9 +110,8 @@ class LevelsPanel(QWidget):
 
         # A grid: label-field pairs.
         block = spacing.vbox(None, spacing.ROWS)
-        block.addWidget(_caption(spacing.CONTROL,
-                                 "a grid's columns; ROWS between its rows",
-                                 self))
+        block.addWidget(_caption(spacing.CONTROL, "a grid's columns", self,
+                                 (spacing.ROWS, "its rows")))
         table = spacing.grid(None, spacing.CONTROL, spacing.ROWS)
         for r, (name, value) in enumerate((("Extra share", "20"),
                                            ("Agony share", "0"))):
