@@ -2,7 +2,7 @@
 
     python build_tools/colour_output.py COMMAND [ARG ...]
 
-What `zCreate exe.bat` runs every step through. The exit code is the
+What `build_exe.py` runs every step through. The exit code is the
 command's own, so a failed step still stops the build.
 
 A line is judged by what it says, first match winning: `RULES` below.

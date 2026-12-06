@@ -47,8 +47,8 @@ def run():
     module = _load_normalizer()
 
     # It resolves its own target relative to its file, so a move breaks
-    # it -- and the build then either aborts or, without the bat's
-    # guard, ships whatever was already there.
+    # it -- and the build then either aborts or, without build_exe.py's
+    # stop on a failed step, ships whatever was already there.
     if module.TARGET != SHIPPED:
         failures.append(
             f"The normalizer targets {module.TARGET}, but the shipped "

@@ -24,7 +24,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from ._harness import SOURCE_ROOT, add_source_to_path
+from ._harness import add_source_to_path
 
 NAME = "capture addon: imports, generated script, saves, markers"
 
@@ -116,18 +116,15 @@ def _generated_compiles(failures):
 
 
 def _bundled_where_read(failures):
-    """`zCreate exe.bat` ships the addon as data to the folder a frozen
-    build reads it from. Nothing imports it, so PyInstaller carries it
-    only by that line: without it, or with another destination, the exe
-    builds and every capture fails as it starts."""
+    """The build ships the addon as data (`exe_contents.DATAS`) to the
+    folder a frozen build reads it from. Nothing imports it, so
+    PyInstaller carries it only by that entry: without it, or with
+    another destination, the exe builds and every capture fails as it
+    starts."""
+    from build_tools import exe_contents
     from capture import manager
-    bat = SOURCE_ROOT.parent / "zCreate exe.bat"
-    pairs = []
-    for line in bat.read_text(encoding="utf-8").splitlines():
-        if "--add-data" in line and "addon.py" in line:
-            source, _, dest = line.split('"')[1].partition(";")
-            pairs.append((source.replace("\\", "/"),
-                          dest.replace("\\", "/")))
+    pairs = [(source, dest) for source, dest in exe_contents.DATAS
+             if source.endswith("addon.py")]
     bundle = Path(tempfile.gettempdir()) / "bundle"
     sys._MEIPASS = str(bundle)
     try:
@@ -138,7 +135,8 @@ def _bundled_where_read(failures):
             frozen.parent.relative_to(bundle).as_posix())
     if pairs != [want]:
         failures.append(
-            f"zCreate exe.bat bundles the capture addon as {pairs}, not "
+            f"build_tools/exe_contents.py bundles the capture addon as "
+            f"{pairs}, not "
             f"once as {want}, where a frozen build reads it. The exe "
             f"would build, and every capture would fail as it starts.")
 
@@ -224,6 +222,10 @@ FAULTS = [
      "does not parse"),
     ("the addon read from elsewhere when frozen", "capture.manager:_addon_path",
      'Path(bundle) / "capture"', 'Path(bundle) / "addon"',
+     "where a frozen build reads it"),
+    ("the addon bundled to another folder",
+     "build_tools.exe_contents:DATAS",
+     '("capture/addon.py", "capture"),', '("capture/addon.py", "."),',
      "where a frozen build reads it"),
     ("appended constants that do not compile", _broken_constants,
      None, None, "the generated addon script does not compile"),

@@ -64,10 +64,11 @@ RELEASE_NOTES.md
 .worktrees/
 
 # Build ARTEFACTS. `build/` and `dist/` are covered by the Python block
-# above. The .spec belongs here because `zCreate exe.bat` passes
-# `--add-data` on the command line and overwrites it every run -- the
-# bat is the build DEFINITION and is tracked, the .spec is its output.
+# above. A .spec is what PyInstaller writes when given its options on
+# the command line; the build's own spec is written by hand, tracked,
+# and the one exception.
 *.spec
+!Vribbels/build_tools/vribbels.spec
 
 # Tcl/Tk's library, unpacked out of the interpreter's own zips by
 # `build_tcl/prepare_tcl_data.py` so PyInstaller can bundle it. A copy

@@ -16,8 +16,9 @@ The topic docs are NOT loaded; read them on demand.
 
 ## Commands
 
-- **Build: `zCreate exe.bat`** (PyInstaller, onefile).
-  - **Edit the bat, never the spec.** `--add-data` is passed on the command line, so `Vribbels_CZN_Optimizer_Ikkoru.spec` is an artifact the build overwrites.
+- **Build: `zCreate exe.bat`** (PyInstaller, onefile), which runs `Vribbels/build_tools/build_exe.py`: the steps below, then PyInstaller on `build_tools/vribbels.spec`.
+  - **What the exe holds is `build_tools/exe_contents.py`**: data files, exclusions, hidden imports, and `DROP` for files a hook collects that the program never uses. Edit it there, never as a command-line option; the spec only hands it to PyInstaller, and `check_exe_contents` holds that.
+  - **A scratch build of a commit**: `git archive` it, then `python build_tools/build_exe.py --bundle-only --dist DIR --work DIR` in the archive's `Vribbels/`. `--bundle-only` skips the steps that rewrite tracked files.
   - Four scripts run first, and any failing stops the build: `normalize_defaults.py`, `fold_shared_facts.py` and `defaults_history.py` in `Vribbels/default_settings/normalize/` (workflow: `docs/how_to_maintain_default_settings.md`), and `Vribbels/build_tcl/prepare_tcl_data.py`. `docs/client_tables.py --ship` runs among them, then `docs/chaos_runs.py --ship`; neither stops the build when it cannot run.
   - **The two `--ship` steps write the live season's estimate**: `chaos_estimate.SHIPPED` and `views.checklist.SEASON_ESTIMATE`, between `# chaos-runs block` and `# client-season block` markers (`docs/marked_block.py`). Commit what they wrote like any of the maintainer's edits.
   - **`--ship` writes into `game_data/` on its own**, at the build and at a launch from source when the client is a newer build than the shipped copy. Lines marked `# client-based` or between `# client-based block start` / `# client-based block end` are the client's (`docs/client_data.md`, *game_data kept level with the client*). Commit what it wrote at the start of a turn like any of the maintainer's edits.

@@ -14,15 +14,15 @@ the worst place for this to surface.
 
 The files themselves are on disk, as `tcl/libtcl9.*.zip` and
 `tcl/libtk9.*.zip` beside the interpreter. This unpacks them to the two
-directory names the runtime hook looks for, and `zCreate exe.bat` adds
-them to the bundle.
+directory names the runtime hook looks for, and the build adds them to
+the bundle (`build_tools/exe_contents.TCL_DATAS`).
 
 **It does nothing when PyInstaller can collect them itself.** A newer
 PyInstaller, or an older Python whose Tcl 8.6 keeps its library in a
 real directory, needs no help -- and adding a second copy on top of the
 one PyInstaller found would be two sources writing one destination. So
-the output directories are REMOVED in that case, and the bat's `if
-exist` is what reads the answer.
+the output directories are REMOVED in that case, and
+`build_tools/exe_contents.datas` adds them only where they exist.
 """
 
 import shutil

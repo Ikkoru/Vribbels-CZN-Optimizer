@@ -385,22 +385,18 @@ def _fold_script(sf):
 
 
 def _bundled_where_read(sf):
-    """`zCreate exe.bat` bundles the shipped file to the folder the
-    frozen build reads it from. A destination that differs builds
-    cleanly, and the exe then reads no shared facts at all: every player
-    without captures of their own sees empty rates and fields, and
-    nothing reports it."""
-    bat = SOURCE_ROOT.parent / "zCreate exe.bat"
+    """The build bundles the shipped file (`exe_contents.DATAS`) to the
+    folder the frozen build reads it from. A destination that differs
+    builds cleanly, and the exe then reads no shared facts at all: every
+    player without captures of their own sees empty rates and fields,
+    and nothing reports it."""
+    from build_tools import exe_contents
     want = sf.shipped_path(Path("default_settings"))
-    pairs = []
-    for line in bat.read_text(encoding="utf-8").splitlines():
-        if "--add-data" in line and sf.FILE_NAME in line:
-            spec = line.split('"')[1]
-            source, _, dest = spec.partition(";")
-            pairs.append((Path(source.replace("\\", "/")),
-                          Path(dest.replace("\\", "/"))))
+    pairs = [(Path(source), Path(dest))
+             for source, dest in exe_contents.DATAS
+             if source.endswith(sf.FILE_NAME)]
     if pairs != [(want, want.parent)]:
-        return [f"zCreate exe.bat bundles {sf.FILE_NAME} as "
+        return [f"build_tools/exe_contents.py bundles {sf.FILE_NAME} as "
                 f"{[(str(s), str(d)) for s, d in pairs]}, not once from "
                 f"and to where `shipped_path` reads it ({want}). The exe "
                 f"would build and ship without its shared facts."]
@@ -653,4 +649,9 @@ FAULTS = [
      '    history.rates.update(own if isinstance(own, dict) else {})',
      '    pass',
      "keeps its own rates"),
+    ("the shipped file bundled to another folder",
+     "build_tools.exe_contents:DATAS",
+     '     "default_settings/shared_facts"),',
+     '     "default_settings"),',
+     "would build and ship without its shared facts"),
 ]

@@ -41,6 +41,7 @@ for _stream in (sys.stdout, sys.stderr):
 from checks._harness import Skip, pending_timers, take_notes  # noqa: E402
 from checks import (                                    # noqa: E402
     check_addon_template,
+    check_exe_contents,
     check_archive,
     check_audit_states,
     check_bmp_glyphs,
@@ -164,6 +165,7 @@ CHECKS = [
     check_fringe_lightness,
     check_capital_band,
     check_addon_template,
+    check_exe_contents,
     check_capture_batching,
     check_capture_coffee,
     check_capture_always_on,

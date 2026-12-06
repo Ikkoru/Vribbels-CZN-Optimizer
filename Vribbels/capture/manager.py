@@ -113,7 +113,8 @@ MAINTAINER_ENV = "VRIBBELS_DEV"
 
 def _addon_path():
     """Beside this file from source; under the bundle's `capture/` when
-    frozen, where `zCreate exe.bat` ships it as data, since nothing
+    frozen, where the build ships it as data (`build_tools/
+    exe_contents.DATAS`), since nothing
     imports it for PyInstaller to find."""
     bundle = getattr(sys, "_MEIPASS", None)
     folder = Path(bundle) / "capture" if bundle else Path(__file__).parent
