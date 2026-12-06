@@ -116,16 +116,16 @@ SHIPPED = {
                   "b1+k5": (48, 0.07)},
     },
     # chaos-runs block start disaster_s05
-    # Written by docs/chaos_runs.py --ship over 29 whole run(s).
+    # Written by docs/chaos_runs.py --ship over 50 whole run(s).
     "disaster_s05": {
-        "bosses": {1: {1: 144, 2: 144, 3: 60}, 2: {1: 144, 2: 144, 3: 60}},
+        "bosses": {1: {1: 144, 2: 144, 3: 60}, 2: {1: 144, 2: 144, 3: 60}, 3: {1: 144, 2: 144, 3: 60}},
         "flat": (3,),
-        "nodes": (13, 19),
+        "nodes": (13, 19, 25),
         "marks": {
-            "b1": (0, 0.51),
+            "b1": (0, 0.53),
             "b1+k5": (48, 0.1),
             "e": (72, 0.1),
-            "k5": (48, 1.34),
+            "k5": (48, 1.32),
         },
     },
     # chaos-runs block end disaster_s05
