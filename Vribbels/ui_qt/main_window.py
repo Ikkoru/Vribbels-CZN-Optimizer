@@ -120,6 +120,7 @@ class MainWindow(QMainWindow):
         self.quiet = quiet
         self.notices = []
         self.setWindowTitle(shell.WINDOW_TITLE)
+        self._fitted = False
         self._size_to_screen()
         self.tabs = QTabWidget(self)
         self.tabs.setObjectName("tabs")
@@ -167,7 +168,8 @@ class MainWindow(QMainWindow):
 
     def _size_to_screen(self):
         """The default size and the minimum, each no larger than the
-        screen's working area, and the window centred in it.
+        screen's working area, and the window centred across it with
+        its title bar at the area's top.
 
         The sizes are logical pixels, which a scaled display or a UI
         scale make larger on the glass than a smaller screen can hold.
@@ -187,8 +189,39 @@ class MainWindow(QMainWindow):
         width, height = fit(shell.WINDOW_W, shell.WINDOW_H)
         self.resize(width, height)
         if room is not None:
-            self.move(room.x() + (room.width() - width) // 2,
-                      room.y() + (room.height() - height) // 2)
+            # A top-level widget's `move` places its frame, title bar
+            # included, so this puts the title bar's top row on the
+            # area's first.
+            self.move(room.x() + (room.width() - width) // 2, room.y())
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self._fitted:
+            self._fitted = True
+            self._fit_frame()
+
+    def _fit_frame(self):
+        """The height held so the frame, title bar included, ends inside
+        the working area. `_size_to_screen` can only hold the client
+        area to it: the title bar's height is known once the window
+        exists. Without this, a window whose height was clamped runs
+        its title bar's height past the area's bottom, over the
+        taskbar."""
+        screen = self.screen()
+        if screen is None:
+            return
+        room = screen.availableGeometry()
+        # More than once: at a fractional scale the frame's logical
+        # height is rounded apart from the client's, and one pass can
+        # leave it a pixel over.
+        for _attempt in range(3):
+            over = self.frameGeometry().bottom() - room.bottom()
+            if over <= 0:
+                return
+            height = self.height() - over
+            if self.minimumHeight() > height:
+                self.setMinimumHeight(height)
+            self.resize(self.width(), height)
 
     # ------------------------------------------------------------ tabs
 

@@ -44,25 +44,47 @@ def _size():
     window.show()
     pump()
     room = window.screen().availableGeometry()
+    frame = window.frameGeometry()
+    # The offscreen platform gives a window a thin frame, as Windows
+    # gives it a title bar; the client area is what is left of the area.
+    extra = frame.height() - window.height()
     want = (min(shell.WINDOW_W, room.width()),
-            min(shell.WINDOW_H, room.height()))
+            min(shell.WINDOW_H, room.height() - extra))
     want_min = (min(shell.WINDOW_MIN_W, room.width()),
-                min(shell.WINDOW_MIN_H, room.height()))
+                min(shell.WINDOW_MIN_H, room.height(), window.height()))
     out = []
     got = (window.width(), window.height())
-    if got != want:
+    # A pixel short is the rounding of a frame of fractional logical
+    # height, which `_fit_frame` takes off the client.
+    if got[0] != want[0] or not want[1] - 1 <= got[1] <= want[1]:
         out.append(f"the window opens at {got[0]}x{got[1]}, not "
                    f"{want[0]}x{want[1]} (the default size held to a "
                    f"{room.width()}x{room.height()} working area): "
                    f"see MainWindow._size_to_screen")
-    centre = (room.x() + (room.width() - want[0]) // 2,
-              room.y() + (room.height() - want[1]) // 2)
-    if (window.x(), window.y()) != centre:
+    if frame.bottom() > room.bottom():
+        out.append(f"the window's frame ends at {frame.bottom()}, past "
+                   f"the working area's {room.bottom()}: the title bar "
+                   f"of a window held to the area runs it over the "
+                   f"taskbar (MainWindow._fit_frame)")
+    place = (room.x() + (room.width() - want[0]) // 2, room.y())
+    if (window.x(), window.y()) != place:
         out.append(f"the window opens at {window.x()},{window.y()}, not "
-                   f"centred in its screen's working area at {centre}: "
-                   f"with its position left to Windows, a desktop whose "
-                   f"monitors differ in scale opens it that monitor's "
-                   f"scale times too large (MainWindow._size_to_screen)")
+                   f"centred across its screen's working area with its "
+                   f"top on the area's, at {place}: with its position "
+                   f"left to Windows, a desktop whose monitors differ in "
+                   f"scale opens it that monitor's scale times too large "
+                   f"(MainWindow._size_to_screen)")
+    # The offscreen platform draws no title bar, so the fit is driven
+    # here by a window made taller than the area, which is what a title
+    # bar does to a clamped one on the real platform.
+    window.resize(window.width(), room.height() + 40)
+    window._fit_frame()
+    if window.frameGeometry().bottom() > room.bottom():
+        out.append(f"a window {room.height() + 40} high is left with its "
+                   f"frame's bottom at {window.frameGeometry().bottom()}, "
+                   f"past the working area's {room.bottom()}: the title "
+                   f"bar of a window held to the area runs over the "
+                   f"taskbar (MainWindow._fit_frame)")
     got = (window.minimumWidth(), window.minimumHeight())
     if got != want_min:
         out.append(f"the window's minimum is {got[0]}x{got[1]}, not "
@@ -327,9 +349,20 @@ FAULTS = [
      "the window opens at"),
     ("the window's position left to Windows",
      "ui_qt.main_window:MainWindow._size_to_screen",
-     "        if room is not None:\n            self.move(",
-     "        if False:\n            self.move(",
-     "not centred in its screen"),
+     "            self.move(room.x() + (room.width() - width) // 2, room.y())",
+     "            pass",
+     "not centred across its screen"),
+    ("the window centred down its screen",
+     "ui_qt.main_window:MainWindow._size_to_screen",
+     "(room.width() - width) // 2, room.y())",
+     "(room.width() - width) // 2,\n"
+     "                      room.y() + (room.height() - height) // 2)",
+     "not centred across its screen"),
+    ("the frame not held to the screen",
+     "ui_qt.main_window:MainWindow._fit_frame",
+     "            if over <= 0:\n",
+     "            if True:\n",
+     "past the working area"),
     ("first launch not marked done",
      "ui_qt.main_window:MainWindow._open_first_tab",
      "            settings.set(\"first_launch_done\", True)\n",
