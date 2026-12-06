@@ -20,17 +20,21 @@ Which level? Ask, in order:
 
 `NONE` is flush: two parts drawn as one.
 
-**What a level measures is the widgets' boxes**, not their ink. A
-button's box is its border, a label's box starts a little outside its
-glyphs, so one level reads a pixel or two apart between kinds of
-widget. Where the eye disagrees with a level, the place gets an
-exception, never a new level: `# qt-spacing: exception -- <why>` on the
-line, which `check_qt_spacing_names` reads.
+**What a level measures is the widgets' boxes**, and the boxes are
+held to what the widgets paint, so a level measured to the visible
+pixels reads the same within a pixel or two. A button, a field, a spin
+box and a list paint to their box's edge (their frame line is part of
+them, dark as it is). A checkbox's box is its indicator and its text,
+nothing around them (`theme.TightStyle`). Text is the exception: a
+label's box is its line, about 4 logical px above the capitals and 3
+below the baseline, so a level beside text reads wider by that, and
+letters such as `l` and `k` rise a pixel above the capitals. Where the
+eye disagrees with a level, the place gets an exception, never a new
+level: `# qt-spacing: exception -- <why>` on the line, which
+`check_qt_spacing_names` reads.
 
-The numbers are a first guess, from the Tk program's most used
-distances (`docs/ui_spacing.md`); the maintainer sets each once on the
-first mockups (`plan_qt_port.md`, gate G2). Change the number here and
-every layout follows.
+The maintainer sets each number on the mockups (`plan_qt_port.md`,
+gate G2). Change the number here and every layout follows.
 
 **No literal distance anywhere else.** A number in a `setSpacing`,
 `setContentsMargins`, `addSpacing` or `QSpacerItem` outside this file

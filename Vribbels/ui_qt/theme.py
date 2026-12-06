@@ -18,9 +18,10 @@ points at 96 logical dpi on Windows and scales logical pixels to device
 pixels itself, per monitor, so nothing here knows the UI scale.
 """
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QColor, QFont, QPalette
-from PySide6.QtWidgets import QApplication, QStyleFactory
+from PySide6.QtWidgets import (QApplication, QProxyStyle, QStyle,
+                               QStyleFactory, QStyleOptionButton)
 
 from views.palette import COLORS
 
@@ -130,10 +131,41 @@ QToolTip {{
 """
 
 
+class TightStyle(QProxyStyle):
+    """Fusion, with a checkbox's box no larger than what it paints.
+
+    Fusion sizes a checkbox a few pixels wider than its indicator and
+    text and several taller than its indicator, all empty. A spacing
+    level is held between boxes (`spacing.py`), so that empty margin
+    read as extra distance on a checkbox and on nothing else: one ROWS
+    looked twice as far between checkbox rows as between fields. Here
+    the box is the indicator, the label spacing and the text, as tall as
+    the taller of the indicator and the text's line.
+
+    A size hint rather than a layout-item rectangle, because a widget
+    asks its style for the hint again whenever its text changes, and
+    for the rectangle only once, at construction."""
+
+    def sizeFromContents(self, kind, option, contents, widget=None):
+        size = super().sizeFromContents(kind, option, contents, widget)
+        if kind != QStyle.CT_CheckBox or not isinstance(
+                option, QStyleOptionButton):
+            return size
+        # `contents` is the text's size; the rest is the indicator.
+        width = self.pixelMetric(QStyle.PM_IndicatorWidth, option, widget)
+        if option.text:
+            width += self.pixelMetric(QStyle.PM_CheckBoxLabelSpacing,
+                                      option, widget) + contents.width()
+        height = max(self.pixelMetric(QStyle.PM_IndicatorHeight, option,
+                                      widget), contents.height())
+        return QSize(width, height)
+
+
 def apply(app: QApplication, colors=COLORS):
-    """Fusion, the palette, the body font, the style sheet and the dark
-    colour scheme, on `app`. Once, before the first window."""
-    app.setStyle(QStyleFactory.create("Fusion"))
+    """Fusion (as `TightStyle`), the palette, the body font, the style
+    sheet and the dark colour scheme, on `app`. Once, before the first
+    window."""
+    app.setStyle(TightStyle(QStyleFactory.create("Fusion")))
     app.setPalette(palette(colors))
     app.setFont(font("body"))
     app.setStyleSheet(style_sheet(colors))

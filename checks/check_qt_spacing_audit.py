@@ -7,6 +7,10 @@ each UI scale -- one process per scale, since Qt reads the scale once.
 A clean run says the window is laid out the way its code says; a level
 off by a pixel at one scale only would show here and nowhere else.
 
+The audit measures boxes, so it also holds a checkbox's box to what the
+checkbox paints (`theme.TightStyle`): with Fusion's own sizes the same
+level read several pixels wider at a checkbox than at a field.
+
 The audit is proven on panels built wrong on purpose, each of which
 must draw its own finding: a box with no stretch whose slack spreads
 between its items, a layout made without the helpers, a spacer no
@@ -44,6 +48,67 @@ def _clean():
     out.extend(f"a gap among ROWS: {finding}"
                for finding in spacing_audit.audit(panel))
     panel.close()
+    return out
+
+
+CHECKBOX_TEXTS = ("Force HP on Slot IV", "ATK", "HP", "Agony gyp", "")
+
+
+def _checkbox_slack():
+    """For each of `CHECKBOX_TEXTS`, the empty pixels between a
+    checkbox's box and what it paints (any pixel unlike the ground), on
+    each side: [text, left, top, right, bottom], in device pixels."""
+    from PySide6.QtWidgets import QCheckBox, QWidget
+    from ui_qt import spacing
+    holder = QWidget()
+    column = spacing.vbox(holder, spacing.ROWS)
+    boxes = [QCheckBox(text, holder) for text in CHECKBOX_TEXTS]
+    for box in boxes:
+        # A stretch beside each, so its width is its own size hint.
+        row = spacing.hbox(None, spacing.SET)
+        row.addWidget(box)
+        row.addStretch(1)
+        column.addLayout(row)
+    column.addStretch(1)
+    holder.show()
+    pump()
+    ground = holder.palette().color(holder.backgroundRole()).rgb()
+    out = []
+    for box in boxes:
+        image = box.grab().toImage()
+        xs, ys = [], []
+        for y in range(image.height()):
+            for x in range(image.width()):
+                if image.pixel(x, y) != ground:
+                    xs.append(x)
+                    ys.append(y)
+        out.append([box.text(), min(xs), min(ys),
+                    image.width() - 1 - max(xs),
+                    image.height() - 1 - max(ys)])
+    holder.close()
+    return out
+
+
+def _slack_findings(scale):
+    """`_checkbox_slack` held to what a checkbox's own drawing leaves:
+    nothing on the left, where the indicator is; at most a logical
+    pixel above and below, the antialiased edge of the indicator's
+    line against the text's; at most two on the right, the last glyph's
+    side bearing. Fusion's own sizes leave three to eleven device
+    pixels on those sides, which is what reads as a level a few pixels
+    wider at a checkbox than anywhere else."""
+    import math
+    limits = {"left": 0, "top": math.ceil(scale),
+              "right": math.ceil(2 * scale), "bottom": math.ceil(scale)}
+    out = []
+    for text, *sides in in_qt("checks.check_qt_spacing_audit:"
+                              "_checkbox_slack", scale=scale):
+        for (side, limit), got in zip(limits.items(), sides, strict=True):
+            if got > limit:
+                out.append(f"the checkbox {text!r} has {got} empty pixels "
+                           f"inside its box on the {side}, more than "
+                           f"{limit}: a level reads that much wider at a "
+                           f"checkbox (ui_qt.theme.TightStyle)")
     return out
 
 
@@ -139,6 +204,8 @@ def run():
                         for finding in in_qt(
                             "checks.check_qt_spacing_audit:_clean",
                             scale=scale))
+        failures.extend(f"at {scale:g}x: {finding}"
+                        for finding in _slack_findings(scale))
     found = in_qt("checks.check_qt_spacing_audit:_bad_panels")
     for name, says in WANTED.items():
         if not any(says in f for f in found.get(name, [])):
@@ -165,7 +232,27 @@ def _placeholder_by_hand():
     main_window.Placeholder = ByHand
 
 
+def _fusion_checkbox_size():
+    """`TightStyle` passing Fusion's checkbox size through. A function,
+    not a text fault: `sizeFromContents` calls `super()`."""
+    from PySide6.QtWidgets import QProxyStyle
+    from ui_qt import theme
+
+    def fusion(self, kind, option, contents, widget=None):
+        return QProxyStyle.sizeFromContents(self, kind, option, contents,
+                                            widget)
+
+    theme.TightStyle.sizeFromContents = fusion
+
+
 FAULTS = [
+    ("the tight style not installed",
+     "ui_qt.theme:apply",
+     "app.setStyle(TightStyle(QStyleFactory.create(\"Fusion\")))",
+     "app.setStyle(QStyleFactory.create(\"Fusion\"))",
+     "empty pixels"),
+    ("Fusion's checkbox size kept", _fusion_checkbox_size,
+     None, None, "empty pixels"),
     ("a layout's spacing off its level",
      "ui_qt.spacing:set_spacing",
      "layout.setSpacing(level.px)",
