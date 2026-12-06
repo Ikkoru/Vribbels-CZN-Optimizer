@@ -47,25 +47,47 @@ from ..utils.panel_title import panel_title_style
 from ..utils.style_once import first_time
 from ..utils.spinbox_clamp import clamp_on_commit, step_on_wheel
 from ..utils.tooltip import Tooltip
-
-# The dropdowns' words, each beside what it stands for.
-MEASURES = (("Gear Score", rj.GEAR), ("Build Score", rj.BUILD))
-MODES = (("One combatant", "one"), ("Several, weighted", "weighted"))
-OWNERS = (("All", "all"), ("Worn by them", "theirs"),
-          ("Unequipped", "unequipped"))
-
-# The settings each control is kept under (`settings_manager.LAYOUT`);
-# the rest, which the work reads too, are `readjust_work`'s.
-OWNER_KEY = "readjust_owner"
-# The Weights list's sort: [column, descending].
-WEIGHTS_SORT_KEY = "readjust_weights_sort"
+from views import readjust as view
+from views.readjust import (
+    COUNT,
+    DEAL_TIPS,
+    DEAL_TITLE,
+    DETAIL_TIPS,
+    DETAIL_TITLE,
+    FAILED,
+    HEAD_TIPS,
+    HELD,
+    LOADING,
+    MEASURES,
+    MODES,
+    NOBODY,
+    NOTE,
+    NOTE_FIRST,
+    NO_BUILD,
+    NO_DATA,
+    NO_DEAL,
+    NO_DETAIL,
+    NO_PRESET,
+    NO_PROGRESS,
+    OWNERS,
+    OWNER_KEY,
+    VERDICT_COLOURS,
+    WEIGHTED_ONLY,
+    WEIGHTS_SORT_KEY,
+    WEIGHT_MAX,
+    _value,
+    _words,
+    best_readings,
+    deal_verdict,
+    held_colour,
+    progress_lines,
+    shared_readings,
+    verdict_parts,
+)
 
 # The Weights panel's style with one combatant chosen: its title
 # greyed (`_show_mode`).
 DIM_PANEL_STYLE = "Dim.Borderless.TLabelframe"
-
-# A combatant's weight runs 0 (left out) to this.
-WEIGHT_MAX = 10
 
 # The list: (column, heading, the widest it holds, anchor). Sized off
 # the heading and the samples in the list's own fonts.
@@ -89,8 +111,6 @@ COLUMNS = (
     ("use", "Use", ("Exclude",), tk.W),
     ("per", "Per Quartz", ("10.00%",), tk.E),
 )
-# Shown with several combatants only.
-WEIGHTED_ONLY = ("for",)
 # A cell's text in from its edges, each side.
 TEXT_INSET = 4
 # The lists' heights are set by `_split_rows`; this is only the least
@@ -102,144 +122,11 @@ WEIGHT_ROWS = 30
 UPPER_SHARE = 3 / 5
 # The Sets panel's columns, as many as the Memory Fragments tab's.
 SET_COLUMNS = 5
-
-# The note beside the filters: how to use the tab. Its first line is
-# words and the colour each takes (None the note's own), naming the two
-# dropdowns in the regular text colour.
-NOTE_FIRST = (("1. Pick a ", None), ("Score", "fg"),
-              (" and who it is ", None), ("For", "fg"), (".", None))
-NOTE = ("2. With several, give each a weight.\n"
-        "3. Narrow the list with Slots, Sets and MFs (optional).\n"
-        "4. Pick an MF to see who it helps or hurts (in Details).\n"
-        "5. With a capture running, readjust the MF in game (as Use says).\n"
-        "6. Before / After says which to keep.\n\n"
-        "Hover a heading to see what its column means.")
-LOADING = "Loading..."
-NO_BUILD = "The Optimizer finds no build for %s under their settings."
-NO_DATA = "No capture loaded: log in with the capture running."
-NOBODY = "Give a combatant a weight above 0."
-NO_PRESET = "%s has no Gear Score preset: assign one on the Combatants tab."
-FAILED = "Could not work it out: %s"
-HELD = "%d Shuffling Quartz"
-COUNT = "%d MFs"
-# The Quartz count's colour by how many readjustments it pays for: the
-# palette's, red at none up to green past an exclusion's two.
-HELD_COLOURS = ((0, "red"), (1, "orange"), (2, "yellow"))
-HELD_PLENTY = "green"
-
-# The progress under the counts (`progress_lines`).
-WORKING = "Loading..."
-SPEEDS = {rj.BACKGROUND: "(background)", rj.FULL: "(full speed)"}
-DONE = "Done"
-GROUPS = (("one", "For one:"), ("weighted", "For weighted:"),
-          ("all", "For all:"))
-OUT_OF = "%d out of %d"
-COMPLETE = "Complete %d"
-NONE_WEIGHTED = "None weighted"
-# For one, with several weighted.
-NOT_ONE = "N/A"
-NO_PROGRESS = "No data"
 # How long the weight spinbox has to hold still before a new reading.
 SETTLE_MS = 400
 
 # Between the stacked dropdowns' rows.
 DROPDOWN_ROW_GAP = 4   # spacing: TBD -- the Substat Readjustment tab's stacked dropdowns
-
-
-def _words(pairs, value):
-    return next((word for word, v in pairs if v == value), pairs[0][0])
-
-
-def _value(pairs, word):
-    return next((v for w, v in pairs if w == word), pairs[0][1])
-
-
-def held_colour(count):
-    """The palette key the Quartz count is drawn in."""
-    for most, colour in HELD_COLOURS:
-        if count <= most:
-            return colour
-    return HELD_PLENTY
-
-
-def substat_words(fragment):
-    """`CDmg 12.4 (+3)  DoT% 3.2`: each substat, its upgrades counted."""
-    out = []
-    for sub in fragment.substats:
-        ups = len(sub.upgrade_values)
-        out.append("%s %s%s" % (sub.name, sub.format_value(),
-                                " (+%d)" % ups if ups else ""))
-    return "  ".join(out)
-
-
-def figures(measure):
-    """(gain, now) formats for `measure`: GS points, or per cent."""
-    if measure == rj.BUILD:
-        return "+%.2f%%", "%+.2f%%"
-    return "+%.1f", "%.1f"
-
-
-def row_values(reading, measure):
-    """The list's cells for one Reading, in `COLUMNS` order."""
-    gain, now = figures(measure)
-    f = reading.fragment
-    plain, exclude, best = reading.plain, reading.exclude, reading.best
-    per = best.per_quartz
-    return (
-        EQUIPMENT_SLOTS.get(f.slot_num, str(f.slot_num)).split()[0],
-        f.set_name,
-        f.main_stat.name if f.main_stat else "",
-        f.equipped_to or "",
-        substat_words(f),
-        reading.combatant,
-        "" if reading.now is None else now % reading.now,
-        "" if plain.avg is None else now % plain.avg,
-        gain % plain.mean,
-        "%d%%" % round(plain.chance * 100),
-        exclude.excluded or "",
-        gain % exclude.mean,
-        "%d%%" % round(exclude.chance * 100),
-        gain % max(plain.best, exclude.best),
-        "Exclude" if best is exclude else "Reroll",
-        (gain % per)[1:],
-    )
-
-
-def progress_lines(groups, statuses, speed):
-    """The progress under the counts, a line each: Loading... and the
-    speed under it, or Done; then, for each group of combatants `groups` names
-    (`ReadjustWork.groups`, "one" None with several weighted), its title
-    and how many of its readings are in, counted over its combatants'
-    `statuses` -- or Complete and how many; For one reads N/A with
-    several weighted."""
-    lines = []
-    for key, title in GROUPS:
-        names = groups.get(key)
-        if names is None:
-            lines += [title, NOT_ONE]
-            continue
-        got = [statuses[n] for n in names if n in statuses]
-        done = sum(s.done for s in got)
-        total = sum(s.total for s in got) if len(got) == len(names) \
-            else None
-        lines.append(title)
-        if not names and key == "weighted":
-            lines.append(NONE_WEIGHTED)
-        elif total is not None and done >= total:
-            lines.append(COMPLETE % total)
-        else:
-            lines.append(OUT_OF % (done, total if total is not None
-                                   else done))
-    every = groups.get("all") or []
-    finished = every and all(n in statuses and statuses[n].complete
-                             for n in every)
-    return ([DONE] if finished else [WORKING, SPEEDS[speed]]) + lines
-
-
-# The Before / After panel: a readjustment the game has dealt, read for
-# every combatant (`readjust_work.ReadjustWork.set_deal`). Each column's
-# figure is per cent of the combatant's Top build.
-DEAL_TITLE = "Before / After"
 DEAL_COLUMNS = (
     ("name", "Combatant", ("Heidemarie",), tk.W),
     ("weight", "Weight", ("10",), tk.E),
@@ -253,17 +140,6 @@ DEAL_COLUMNS = (
 )
 # The least it asks for: `_split_rows` sets its height.
 DEAL_ROWS = 1
-NO_DEAL = ("No readjustment waiting. With a capture running, one shows "
-           "here as the game deals it, its Before and After read for "
-           "every combatant.")
-DEAL_WORKING = "Working out Before and After: %d of %d combatants"
-# A change smaller than this, in per cent of a Top build, is none.
-DEAL_EPS = 0.005
-
-# The Details panel: the picked MF's readjustment, by the option the
-# list says to use, read for every combatant worked out under the
-# shared choice (`readjust.details`).
-DETAIL_TITLE = "Details"
 DETAIL_COLUMNS = (
     ("name", "Combatant", ("Heidemarie",), tk.W),
     ("weight", "Weight", ("10",), tk.E),
@@ -273,7 +149,6 @@ DETAIL_COLUMNS = (
 )
 # The least it asks for: `_split_rows` sets its height.
 DETAIL_ROWS = 1
-NO_DETAIL = "Pick an MF in the list."
 # The Details line's gaps, in order: title -> slot, slot -> set,
 # set -> For, For -> option.
 DETAIL_GAPS = (8, 4, 8, 8)
@@ -288,151 +163,6 @@ BEARINGS = 1
 def text_pad(gap):
     """The pad that puts two labels' ink `gap` apart."""
     return px(gap - BEARINGS)
-
-# What each heading means, on hover, by list.
-HEAD_TIPS = {
-    "for": "The combatant this MF's readjustment helps most (weighted).",
-    "now": "The MF's current score.\n"
-           "Gear Score: its GS using the combatant's preset.\n"
-           "Build Score: the best build wearing it, in percent "
-           "over the combatant's current Top build.\n"
-           "With several: For's GS or BS (Build Score).",
-    "avg": "Now's average GS/BS after a Reroll.\n"
-           "With several: For's average GS/BS.",
-    "gain": "A Reroll’s average improvement (Build Score: past the Top build).\n"
-            "With several: each result’s changes averaged by weight, "
-            "counted only when above 0.",
-    "chance": "The chance a Reroll results in an improvement.",
-    "excl": "Excluding this substat results in the greatest expected "
-            "improvement to GS/BS.",
-    "xgain": "An Exclude's average improvement.",
-    "xchance": "The chance that Exclude results in an improvement.",
-    "best": "The most either option can improve it: all 4 upgrades "
-            "max rolls on one substat.",
-    "use": "The option that improves it more per Quartz.",
-    "per": "That option's average improvement per Quartz.",
-}
-DETAIL_TIPS = {
-    "gain": "The combatant's average change from readjusting this MF "
-            "as Use says.\n"
-            "Below 0 when After is kept for others and hurts them.",
-    "loss": "The chance After is kept and hurts them.",
-    "weighted": "Gain times the combatant's weight.",
-}
-DEAL_TIPS = {
-    "change": "How much the combatant's best build changes if you keep "
-              "After.\n"
-              "0 when neither version is in it.",
-    "weighted": "Top Δ times the combatant's weight.",
-    "gap_before": "The best build wearing Before, in percent over the "
-                  "Top build.\n"
-                  "The closer to 0, the closer it is to being worn.",
-    "gap_after": "The best build wearing After, in percent over the "
-                 "Top build.",
-    "gs_before": "Before's GS using the combatant's preset.",
-    "gs_after": "After's GS using the combatant's preset.",
-    "in_top": "Which versions the combatant's best build wears.",
-}
-
-
-def deal_verdict(rows, scope, total):
-    """The Before / After panel's verdict. `rows` {combatant:
-    `read_deal`'s answer} in so far, `scope` {combatant: weight} the
-    list is read for, `total` how many combatants there are.
-
-    Keep After where the weighted Top Δ of `scope` comes to more than
-    0, Before where to less; where it comes to none, whichever version
-    stands closer to their Top builds. A Top Δ outside `scope` is named
-    after it."""
-    if len(rows) < total:
-        return DEAL_WORKING % (len(rows), total)
-    read = {n: r for n, r in rows.items() if r is not None}
-    mine = {n: (w, read[n]) for n, w in scope.items() if n in read}
-    total_change = sum(w * r["change"] for w, r in mine.values())
-    if total_change > DEAL_EPS:
-        words = "Keep After: " + ", ".join(
-            "%+.2f%% for %s" % (r["change"], n)
-            for n, (_w, r) in sorted(mine.items(),
-                                     key=lambda i: -i[1][1]["change"])
-            if r["change"] > DEAL_EPS)
-    elif total_change < -DEAL_EPS:
-        words = "Keep Before: After costs " + ", ".join(
-            "%+.2f%% for %s" % (r["change"], n)
-            for n, (_w, r) in sorted(mine.items(),
-                                     key=lambda i: i[1][1]["change"])
-            if r["change"] < -DEAL_EPS)
-    else:
-        closer = sum(w * (r["after"] - r["before"]) for w, r in mine.values()
-                     if r["after"] is not None and r["before"] is not None)
-        if closer > DEAL_EPS:
-            words = "Keep After: no Top build changes, and After stands closer to it"
-        elif closer < -DEAL_EPS:
-            words = "Keep Before: no Top build changes, and After stands further from it"
-        else:
-            words = "Either: no Top build changes, and neither stands closer"
-    elsewhere = sorted(((n, r["change"]) for n, r in read.items()
-                        if n not in scope and abs(r["change"]) > DEAL_EPS),
-                       key=lambda i: -abs(i[1]))
-    if elsewhere:
-        words += ". Elsewhere: " + ", ".join(
-            "%s %+.2f%%" % (n, c) for n, c in elsewhere[:3])
-    return words
-
-
-# The colour of the version a verdict keeps.
-VERDICT_COLOURS = {"After": "green", "Before": "orange"}
-
-
-def verdict_parts(words):
-    """(lead, version, rest) of a verdict, `version` the one it keeps
-    and "" where it keeps neither."""
-    for version in VERDICT_COLOURS:
-        lead = "Keep " + version
-        if words.startswith(lead):
-            return "Keep ", version, words[len(lead):]
-    return words, "", ""
-
-
-def shared_readings(fragments, mixes, readings):
-    """[Reading], best first: each fragment under the shared choice of
-    several weighted, `mixes` {id: `readjust.mixed`'s}, with its For's
-    own Now and Avg from `readings` {combatant: {id: (now, plain,
-    exclude, ...)}}, and none where nobody gains."""
-    from dataclasses import replace
-    out = []
-    for fragment in fragments:
-        got = mixes.get(fragment.id)
-        if got is None:
-            continue
-        plain, exclude, lead = got
-        own = readings.get(lead, {}).get(fragment.id) if lead else None
-        plain = replace(plain, avg=own[1].avg if own else None)
-        out.append(rj.Reading(fragment, lead, own[0] if own else None,
-                              plain, exclude))
-    out.sort(key=lambda r: (-r.value, r.fragment.id))
-    return out
-
-
-def best_readings(fragments, readings, weights):
-    """[Reading], best first: each fragment read for the combatant whose
-    weighted gain per Quartz is highest. `readings` {combatant: {id:
-    (now, plain, exclude)}}, `weights` {combatant: weight}."""
-    out = []
-    for fragment in fragments:
-        best = None
-        for name, weight in weights.items():
-            got = readings.get(name, {}).get(fragment.id)
-            if got is None:
-                continue
-            now, plain, exclude = got[:3]
-            reading = rj.Reading(fragment, name, now, plain, exclude,
-                                 weight=weight)
-            if best is None or reading.value > best.value:
-                best = reading
-        if best is not None:
-            out.append(best)
-    out.sort(key=lambda r: (-r.value, r.fragment.id))
-    return out
 
 
 def register_styles(colors):
@@ -1017,30 +747,14 @@ class ReadjustTab(BaseTab):
         rows = self._detail_memo.get(held)
         if rows is None:
             spreads, still = self._spreads(fragment, key)
-            keep = rj.kept([(w, spreads[n]) for n, w in scope.items()
-                            if n in spreads], key) \
-                if any(n in spreads for n in scope) else []
-            found = rj.details(spreads, key, keep) if keep \
-                else dict.fromkeys(spreads, (0.0, 0.0))
-            found.update(dict.fromkeys(still, (0.0, 0.0)))
-            rows = sorted(((n, weights.get(n, 0), gain, loss)
-                           for n, (gain, loss) in found.items()),
-                          key=lambda r: (r[2] * r[1], r[2], r[0]))
+            rows = view.detail_rows(spreads, still, scope, weights, key)
             if len(self._detail_memo) > 50:
                 self._detail_memo.clear()
             self._detail_memo[held] = rows
-        gain_words = figures(self.measure())[1]
         tree.delete(*tree.get_children())
-        for name, weight, gain, loss in rows:
-            tree.insert("", tk.END, values=(
-                name, weight, gain_words % gain,
-                # + 0.0: a weight of 0 times a loss is -0.0, shown as such.
-                "%d%%" % round(loss * 100), gain_words % (gain * weight + 0.0)))
-        slot = EQUIPMENT_SLOTS.get(fragment.slot_num,
-                                   str(fragment.slot_num)).split()[0]
-        option = "Exclude " + use.excluded if use.excluded else "Reroll"
-        self._show_detail_line((slot, fragment.set_name, reading.combatant,
-                                option))
+        for values in view.detail_values(rows, self.measure()):
+            tree.insert("", tk.END, values=values)
+        self._show_detail_line(view.detail_words(reading))
 
     def _show_detail_line(self, words):
         """The Details line's four columns: each `words` in its own,
@@ -1049,15 +763,10 @@ class ReadjustTab(BaseTab):
         same place for any MF. Measured in the label's font, so it
         carries the scale."""
         from tkinter import font as tkfont
-        from game_data.constants import STATS
         names = tuple(self.work.names())
         if self._detail_widths is None or self._detail_widths[0] != names:
             face = tkfont.nametofont("TkDefaultFont")
-            samples = (
-                [w.split()[0] for w in EQUIPMENT_SLOTS.values()],
-                [set_name_of(i) for i in named_sets()],
-                list(names),
-                ["Reroll"] + ["Exclude " + info[0] for info in STATS.values()])
+            samples = view.detail_samples(names)
             widths = [max([face.measure(s) for s in group if s] or [0])
                       for group in samples]
             self._detail_widths = (names, widths)
@@ -1109,25 +818,11 @@ class ReadjustTab(BaseTab):
         if deal is None:
             self._show_verdict(NO_DEAL)
             return
-        weights = work.weights()
         versions = (deal["before"], deal["after"])
-        rows = [(n, r) for n, r in work.deal_rows.items() if r is not None]
-
-        def gap(r):
-            if r["before"] is None or r["after"] is None:
-                return 0.0
-            return r["after"] - r["before"]
-
-        rows.sort(key=lambda i: (-abs(i[1]["change"]), -gap(i[1]), i[0]))
-        for name, r in rows:
-            weight = weights.get(name, 0)
-            gs = self._gs_of(name, versions)
-            tree.insert("", tk.END, values=(
-                name, weight, "%+.2f%%" % r["change"],
-                "%+.2f%%" % (r["change"] * weight),
-                "" if r["before"] is None else "%+.2f%%" % r["before"],
-                "" if r["after"] is None else "%+.2f%%" % r["after"],
-                "%.1f" % gs[0], "%.1f" % gs[1], r["in_top"]))
+        for values in view.deal_values(
+                work.deal_rows, work.weights(),
+                lambda name: self._gs_of(name, versions)):
+            tree.insert("", tk.END, values=values)
         self._show_verdict(deal_verdict(work.deal_rows, self._combatants(),
                                         len(work.names())))
 
@@ -1475,22 +1170,16 @@ class ReadjustTab(BaseTab):
     def _passing(self, fragments):
         """The fragments the Slots, Sets and MFs filters let
         through."""
-        owner = _value(OWNERS, self.owner_var.get())
-        theirs = set(self._combatants())
-        out = []
-        for f in fragments:
-            if not self.slot_vars.get(f.slot_num, tk.BooleanVar(
-                    value=True)).get():
-                continue
-            var = self.set_vars.get(f.set_name)
-            if var is not None and not var.get():
-                continue
-            if owner == "unequipped" and f.equipped_to:
-                continue
-            if owner == "theirs" and f.equipped_to not in theirs:
-                continue
-            out.append(f)
-        return out
+        def set_on(name):
+            var = self.set_vars.get(name)
+            return None if var is None else var.get()
+
+        return view.passing(
+            fragments,
+            lambda slot: self.slot_vars.get(slot, tk.BooleanVar(
+                value=True)).get(),
+            set_on, _value(OWNERS, self.owner_var.get()),
+            set(self._combatants()))
 
     def _show_status(self, count):
         held = item_amounts.held(getattr(self.optimizer, "raw_data", None)
@@ -1527,26 +1216,8 @@ class ReadjustTab(BaseTab):
         picked = tree.selection()
         tree.delete(*tree.get_children())
         self._shown = readings
-        measure = self.measure()
-        key, down = self._sort
-        ids = [c[0] for c in COLUMNS]
-        rows = [(reading, row_values(reading, measure))
-                for reading in readings or []]
-        low = float("-inf")
-        numbers = {
-            "per": lambda r: r.best.per_quartz,
-            "now": lambda r: low if r.now is None else r.now,
-            "avg": lambda r: low if r.plain.avg is None else r.plain.avg,
-            "gain": lambda r: r.plain.mean,
-            "chance": lambda r: r.plain.chance,
-            "xgain": lambda r: r.exclude.mean,
-            "xchance": lambda r: r.exclude.chance,
-            "best": lambda r: max(r.plain.best, r.exclude.best)}
-        if key in numbers:
-            rows.sort(key=lambda r: numbers[key](r[0]), reverse=down)
-        else:
-            at = ids.index(key)
-            rows.sort(key=lambda r: str(r[1][at]), reverse=not down)
+        rows = view.sorted_rows(readings, self.measure(), self._sort,
+                                [c[0] for c in COLUMNS])
         # Each row by its fragment's id, so the pick outlives a redraw
         # and Details follows it.
         self._by_iid = {}

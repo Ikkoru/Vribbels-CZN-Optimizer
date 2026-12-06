@@ -171,7 +171,8 @@ class _Linear:
 def run():
     add_source_to_path()
     import readjust as rj
-    from ui.tabs.readjust_tab import COLUMNS, row_values
+    from ui.tabs.readjust_tab import COLUMNS
+    from views.readjust import row_values
 
     out = []
     tol = 0.01
@@ -361,7 +362,7 @@ def _the_work_order_cache_and_progress():
 
     import readjust as rj
     import readjust_work as rw
-    from ui.tabs.readjust_tab import COMPLETE, OUT_OF, progress_lines
+    from views.readjust import COMPLETE, OUT_OF, progress_lines
 
     out = []
     names = ["Ann", "Bea", "Cyd", "Dee", "Eve"]
@@ -404,7 +405,7 @@ def _the_work_order_cache_and_progress():
                    "would show the old one's numbers.")
 
     # 19
-    from ui.tabs.readjust_tab import deal_verdict, verdict_parts
+    from views.readjust import deal_verdict, verdict_parts
     rows = {"Ann": {"change": 0.4, "before": -1.0, "after": 0.4},
             "Bea": {"change": -0.3, "before": 0.3, "after": -0.5},
             "Cyd": {"change": 0.0, "before": -3.0, "after": -1.0}}
@@ -791,11 +792,11 @@ FAULTS = [
      'change = best["after"] - best["before"]',
      'change = best["before"] - best["after"]',
      "enters the best build"),
-    ("the verdict blind to the weights", "ui.tabs.readjust_tab:deal_verdict",
+    ("the verdict blind to the weights", "views.readjust:deal_verdict",
      'total_change = sum(w * r["change"] for w, r in mine.values())',
      'total_change = sum(r["change"] for w, r in mine.values())',
      "the weighted Top"),
-    ("the verdict's colour on no version", "ui.tabs.readjust_tab:verdict_parts",
+    ("the verdict's colour on no version", "views.readjust:verdict_parts",
      '            return "Keep ", version, words[len(lead):]',
      '            return words, "", ""',
      "loses its colour"),
@@ -822,7 +823,7 @@ FAULTS = [
      "saved.get(\"version\") is not None",
      "another way of working out"),
     ("Complete before every reading is in",
-     "ui.tabs.readjust_tab:progress_lines",
+     "views.readjust:progress_lines",
      "elif total is not None and done >= total:",
      "elif total is not None and done > 0:",
      "Complete only when"),

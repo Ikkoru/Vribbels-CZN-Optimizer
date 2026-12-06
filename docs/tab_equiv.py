@@ -30,12 +30,13 @@ ui.md`, *Measuring the UI without a window*).
 """
 
 import argparse
-import importlib.util
+import hashlib
 import itertools
 import shutil
 import subprocess
 import sys
 import tempfile
+import types
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -65,14 +66,14 @@ def _old_class(module, cls_name, ref):
         ["git", "-C", str(REPO), "show",
          f"{ref}:Vribbels/ui/tabs/{module}.py"],
         capture_output=True, check=True).stdout.decode("utf-8")
-    folder = Path(tempfile.mkdtemp())
-    path = folder / f"_old_{module}.py"
-    path.write_text(text, encoding="utf-8")
+    # Under the working tree's path, so what it finds beside itself
+    # (art, data) is what the new one finds.
     name = f"ui.tabs._old_{module}"
-    spec = importlib.util.spec_from_file_location(name, path)
-    mod = importlib.util.module_from_spec(spec)
+    mod = types.ModuleType(name)
+    mod.__file__ = str(SOURCE / "ui" / "tabs" / f"{module}.py")
+    mod.__package__ = "ui.tabs"
     sys.modules[name] = mod
-    spec.loader.exec_module(mod)
+    exec(compile(text, mod.__file__, "exec"), mod.__dict__)
     return getattr(mod, cls_name), mod
 
 
@@ -93,6 +94,17 @@ def _face(widget, name, value):
             return "var=" + str(widget.getvar(value))
         except Exception:                              # noqa: BLE001
             return "var"
+    if name == "image" and value:
+        # An image, numbered as it was made: its size and pixels.
+        try:
+            call = widget.tk.call
+            pixels = str(call(value, "data"))
+            return "image %sx%s %s" % (
+                call("image", "width", value),
+                call("image", "height", value),
+                hashlib.sha1(pixels.encode()).hexdigest()[:12])
+        except Exception:                              # noqa: BLE001
+            return "image"
     if name != "font" or not value.startswith("font") \
             or not value[4:].isdigit():
         return value
@@ -353,9 +365,234 @@ def drive_scoring(tab):
     yield "list redrawn"
 
 
+def _answer_at_once():
+    """`readjust.submit` run in this process, its Future already done:
+    the work a tab asks for is in by the next `_pump`."""
+    import readjust as rj
+    if getattr(rj.submit, "at_once", False):
+        return
+    from concurrent.futures import Future
+
+    def submit(job, speed=rj.FULL):
+        future = Future()
+        try:
+            future.set_result(rj.work(job))
+        except Exception as exc:                       # noqa: BLE001
+            future.set_exception(exc)
+        return future
+
+    submit.at_once = True
+    rj.submit = submit
+
+
+def _pump(work):
+    """Take in every answer, and the ones they lead to."""
+    while work._futures:
+        work._tick()
+
+
+def drive_readjust(tab):
+    import readjust as rj
+    from readjust_work import WEIGHTS_KEY
+    from views.readjust import MEASURES, MODES, OWNERS
+    _answer_at_once()
+    # Drawn only while it shows; neither tab is ever shown.
+    tab.frame.winfo_ismapped = lambda: True
+    yield "built"
+    tab.work.enabled = True
+    tab.background_var.set(False)
+    tab._on_background()
+
+    def show(measure=None, mode=None, owner=None, name=None):
+        for var, pairs, value in ((tab.measure_var, MEASURES, measure),
+                                  (tab.mode_var, MODES, mode),
+                                  (tab.owner_var, OWNERS, owner)):
+            if value is not None:
+                var.set(next(w for w, v in pairs if v == value))
+        if name is not None:
+            tab.combatant_var.set(name)
+        tab._changed()
+        _pump(tab.work)
+
+    def pick(rows):
+        for iid in tab.tree.get_children()[:rows]:
+            tab.tree.selection_set(iid)
+            tab._show_details()
+            yield f"picked {iid}"
+
+    names = tab.work.names()
+    show(measure=rj.GEAR, mode="one")
+    yield f"read for {tab.combatant_var.get()}"
+    for column in tab.tree["columns"]:
+        for _ in range(2):
+            tab._sort_by(column)
+            yield f"sorted by {column}"
+    yield from pick(2)
+    for slot, var in tab.slot_vars.items():
+        var.set(False)
+        tab._filtered()
+        yield f"slot {slot} off"
+        var.set(True)
+    tab._all(tab.set_vars, False)
+    yield "every set off"
+    tab._all(tab.set_vars, True)
+    for owner in [v for _w, v in OWNERS]:
+        show(owner=owner)
+        yield f"owner {owner}"
+    for name in names[1:3]:
+        show(name=name)
+        yield f"read for {name}"
+        yield from pick(1)
+    tab._save(WEIGHTS_KEY, dict(zip(names[:3], (3, 1, 2), strict=False)))
+    show(mode="weighted")
+    yield "weighted"
+    yield from pick(2)
+    # A deal by hand: reading one runs the Optimizer for everyone.
+    work = tab.work
+    fragment = tab._by_iid[tab.tree.get_children()[0]].fragment \
+        if tab.tree.get_children() else None
+    if fragment is not None:
+        work.deal = {"info": {}, "before": fragment, "after": fragment,
+                     "token": "by hand"}
+        values = ((0.4, -1.0, 0.4, True), (-0.3, 0.3, -0.5, False),
+                  (0.0, None, -1.0, False), (1.2, 2.0, None, True))
+        work.deal_rows = {n: dict(zip(("change", "before", "after",
+                                       "in_top"), v, strict=True))
+                          for n, v in zip(names, values, strict=False)}
+        if len(names) > len(values):
+            work.deal_rows[names[len(values)]] = None
+        tab._show_deal()
+        yield "a deal"
+        work.deal, work.deal_rows = None, {}
+        tab._show_deal()
+        yield "no deal"
+
+
+def drive_materials(tab):
+    import time
+    import weekly_reset
+    tab.is_hidden = lambda: False
+    tab.refresh_materials()
+    yield "refreshed"
+    for index, var in tab.include_generic_vars.items():
+        var.set(True)
+        tab._on_include_generic_toggle(index)
+        yield f"generic {index} on"
+    # Every icon at a few amounts, round the targets and off them;
+    # module copies in every window, far from the windows' edges so
+    # the two tabs' clocks read the same.
+    ids = sorted(tab.material_icons) + sorted(
+        g for g in tab._column_generics.values() if g is not None)
+    hours = weekly_reset.hours_left
+    try:
+        for n, scale in enumerate((0, 1, 7, 160, 99999)):
+            tab._module_expiries = [time.time() + 3600 * h
+                                    for h in (10, 30, 30, 60, 100)[:n]]
+            weekly_reset.hours_left = lambda _now, h=(10, 30, 60, 100,
+                                                     10)[n]: h
+            tab._render_icons({r: scale * (i % 5 + 1)
+                               for i, r in enumerate(ids)})
+            yield f"amounts x{scale}"
+    finally:
+        weekly_reset.hours_left = hours
+    for index, var in tab.include_generic_vars.items():
+        var.set(False)
+        tab._on_include_generic_toggle(index)
+        yield f"generic {index} off"
+
+
+def drive_gacha_history(tab):
+    import gacha_history as gh
+    import shared_facts
+    from tkinter import filedialog, messagebox
+    from views.gacha_history import FILTERS
+    # The live history and readings, read and never written: an import
+    # merges into a copy of the history, under the folder's own name,
+    # which is part of what `gh.load` reads by.
+    tab.context.stats_dir = SOURCE / "settings"
+    tab.context.shared_facts = shared_facts.load(
+        shared_facts.shipped_path(SOURCE / "default_settings"))
+    live = tab._folder()
+    work = Path(tempfile.mkdtemp())
+    if live.exists():
+        shutil.copytree(live, gh.folder_in(work))
+    tab._folder = lambda: gh.folder_in(work)
+
+    def said_by(call, picked=None):
+        """What `call` told the user, its dialogs answered `picked`;
+        patched for the call alone, as the other tab patches its own."""
+        said = []
+        kept = (messagebox.showinfo, messagebox.showerror,
+                filedialog.askopenfilename, filedialog.asksaveasfilename)
+        messagebox.showinfo = lambda *a, **k: said.append(("info",) + a)
+        messagebox.showerror = lambda *a, **k: said.append(("error",) + a)
+        filedialog.askopenfilename = lambda **k: str(picked)
+        filedialog.asksaveasfilename = lambda **k: str(picked)
+        try:
+            call()
+        finally:
+            (messagebox.showinfo, messagebox.showerror,
+             filedialog.askopenfilename,
+             filedialog.asksaveasfilename) = kept
+        return [tuple(str(x).replace(str(work), "<work>") for x in s)
+                for s in said]
+
+    try:
+        tab.refresh()
+        tab.refresh_standings()
+        yield "read"
+        for iid in tab.summary_tree.get_children():
+            tab.summary_tree.selection_set(iid)
+            tab._on_pick(None)
+            yield f"picked {iid}"
+            for words, _wanted in FILTERS:
+                tab.filter_var.set(words)
+                tab._fill_pulls()
+                yield f"{iid} by {words}"
+        # Banners behind, missing pulls and urgent, which a live
+        # history may not hold.
+        for at, mark in enumerate(("urgent", "behind", "gap")):
+            pools = tab._shown_pools()
+            if at < len(pools):
+                setattr(pools[at].stats, mark,
+                        (2000, 5000) if mark == "gap" else True)
+            tab._fill_summary()
+            tab._show_status("", "fg_dim")
+            yield f"a banner {mark}"
+        exported = work / "exported.json"
+        tab._probe = said_by(tab._export, exported)
+        yield "exported"
+        tab._probe = said_by(tab._import, exported)
+        yield "imported its own export"
+        (work / "bad.json").write_text("{", encoding="utf-8")
+        tab._probe = said_by(tab._import, work / "bad.json")
+        yield "imported a bad file"
+        tab._folder = lambda: work / "empty"
+        tab.refresh()
+        tab._probe = said_by(tab._export, exported)
+        yield "no history"
+        load = gh.load
+
+        def unreadable(_folder):
+            raise OSError("unreadable")
+
+        gh.load = unreadable
+        try:
+            tab.refresh()
+        finally:
+            gh.load = load
+        yield "unreadable"
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 DRIVERS = {"epione_tab": ("EpioneTab", "epione", drive_epione),
            "disaster_tab": ("DisasterTab", "disaster", drive_disaster),
-           "scoring_tab": ("ScoringTab", "scoring", drive_scoring)}
+           "scoring_tab": ("ScoringTab", "scoring", drive_scoring),
+           "readjust_tab": ("ReadjustTab", "readjust", drive_readjust),
+           "materials_tab": ("MaterialsTab", "materials", drive_materials),
+           "gacha_history_tab": ("GachaHistoryTab", "gacha_history",
+                                 drive_gacha_history)}
 
 
 def _break(view_name, name, skip=False):
