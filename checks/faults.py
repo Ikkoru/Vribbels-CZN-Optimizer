@@ -70,6 +70,7 @@ for _stream in (sys.stdout, sys.stderr):
 
 from checks import run_all                                    # noqa: E402
 from checks._harness import Skip, add_source_to_path, take_notes  # noqa: E402
+from checks._qt_harness import FAULT_ENV as QT_FAULT_ENV       # noqa: E402
 
 # A fault's process ends on this, then its verdict as JSON.
 VERDICT = "@@fault-verdict "
@@ -236,6 +237,9 @@ def run_one(check, index):
     fault = module.FAULTS[index] if index >= 0 else None
     try:
         if fault is not None:
+            # A Qt check's work runs in a child process, which applies
+            # the fault itself (`_qt_harness`).
+            os.environ[QT_FAULT_ENV] = f"{check} {index}"
             apply(fault, module)
         found = module.run()
     except Skip as why:

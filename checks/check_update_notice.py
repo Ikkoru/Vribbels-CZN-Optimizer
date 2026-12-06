@@ -266,17 +266,17 @@ def _gui_without_the_call():
     GUI_SOURCE = copy
 
 
-UC = "ui.update_check"
+UC, RC = "ui.update_check", "release_check"
 
 FAULTS = [
     ("Ignore Until Updated never lapses",
-     f"{UC}:startup_check_due",
+     f"{RC}:startup_check_due",
      "return not (ignored and current\n"
      "                and version_core(ignored) == version_core(current))",
      "return not ignored",
      "lapse once it is updated"),
     ("Ignore Until Updated never holds",
-     f"{UC}:startup_check_due",
+     f"{RC}:startup_check_due",
      "return not (ignored and current\n"
      "                and version_core(ignored) == version_core(current))",
      "return True",
@@ -317,14 +317,14 @@ FAULTS = [
      "command=choose(on_ignore)).pack(",
      "did not just close the notice"),
     ("a failure blanks the cached version",
-     f"{UC}:record_result",
+     f"{RC}:record_result",
      "cached = (settings_manager.get(\"update_latest_version\")\n"
      "              if settings_manager is not None else None)",
      "cached = None\n"
      "    settings_manager.set(\"update_latest_version\", \"\")",
      "cleared the cached version"),
     ("nothing recorded",
-     f"{UC}:record_result",
+     f"{RC}:record_result",
      "settings_manager.set(\"update_latest_version\", latest)",
      "pass",
      "did not record what it found"),

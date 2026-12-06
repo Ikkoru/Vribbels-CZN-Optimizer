@@ -52,50 +52,91 @@ class _Recorder:
                 "SPECPATH": str(SPEC.parent), "__name__": "__main__"}
 
 
-def _run_spec(binaries=(), datas=()):
-    """The spec run under the stand-ins: (recorder, SystemExit or None),
-    with what it printed swallowed."""
+def _run_spec(binaries=(), datas=(), word="tk"):
+    """The spec run under the stand-ins for the exe `word` names:
+    (recorder, SystemExit or None), with what it printed swallowed."""
     import contextlib
     import io
+    import os
     recorder = _Recorder(binaries, datas)
     code = compile(SPEC.read_text(encoding="utf-8"), str(SPEC), "exec")
     stopped = None
+    sys.path.insert(0, str(SPEC.parent))
+    import exe_contents
+    held = os.environ.get(exe_contents.VARIANT_ENV)
+    os.environ[exe_contents.VARIANT_ENV] = word
     with contextlib.redirect_stdout(io.StringIO()):
         try:
             exec(code, recorder.names())
         except SystemExit as e:
             stopped = e
+        finally:
+            if held is None:
+                os.environ.pop(exe_contents.VARIANT_ENV, None)
+            else:
+                os.environ[exe_contents.VARIANT_ENV] = held
     return recorder, stopped
 
 
-def _spec_uses_contents(exe_contents):
+def _spec_uses_contents(exe_contents, word):
     out = []
-    recorder, stopped = _run_spec()
+    contents = exe_contents.variant(word)
+    # The Qt exe's DROP names files only a PySide6 analysis collects:
+    # run with none collected, the spec would stop on every entry.
+    held = exe_contents.QT_DROP
+    exe_contents.QT_DROP = ()
+    try:
+        recorder, stopped = _run_spec(word=word)
+    finally:
+        exe_contents.QT_DROP = held
     if stopped is not None:
-        return [f"vribbels.spec stopped with nothing to drop: {stopped}"]
+        return [f"vribbels.spec ({word}) stopped with nothing to drop: "
+                f"{stopped}"]
     scripts, kwargs = recorder.calls["Analysis"]
     want = {
-        "datas": exe_contents.datas(SOURCE_ROOT),
-        "excludes": list(exe_contents.EXCLUDES),
-        "hiddenimports": list(exe_contents.HIDDEN_IMPORTS),
+        "datas": contents.datas(SOURCE_ROOT),
+        "excludes": list(contents.EXCLUDES),
+        "hiddenimports": list(contents.HIDDEN_IMPORTS),
     }
     for key, value in want.items():
         if kwargs.get(key) != value:
             out.append(
-                f"vribbels.spec gives PyInstaller {key}={kwargs.get(key)}, "
-                f"not exe_contents' {value}. The checks that read "
-                f"exe_contents would describe an exe the build does not "
-                f"make.")
-    if scripts != [str(SOURCE_ROOT / exe_contents.ENTRY)]:
-        out.append(f"vribbels.spec builds {scripts}, not "
-                   f"exe_contents.ENTRY ({exe_contents.ENTRY}).")
+                f"vribbels.spec ({word}) gives PyInstaller "
+                f"{key}={kwargs.get(key)}, not exe_contents' {value}. The "
+                f"checks that read exe_contents would describe an exe the "
+                f"build does not make.")
+    if scripts != [str(SOURCE_ROOT / contents.ENTRY)]:
+        out.append(f"vribbels.spec ({word}) builds {scripts}, not "
+                   f"{contents.ENTRY}.")
     exe = recorder.calls.get("EXE", ((), {}))[1]
-    if exe.get("name") != exe_contents.NAME:
-        out.append(f"vribbels.spec names the exe {exe.get('name')}, not "
-                   f"exe_contents.NAME ({exe_contents.NAME}).")
+    if exe.get("name") != contents.NAME:
+        out.append(f"vribbels.spec ({word}) names the exe "
+                   f"{exe.get('name')}, not {contents.NAME}.")
     if exe.get("console") is not False:
-        out.append("vribbels.spec builds a console exe: every launch "
-                   "would open a console window beside the program.")
+        out.append(f"vribbels.spec ({word}) builds a console exe: every "
+                   f"launch would open a console window beside the "
+                   f"program.")
+    return out
+
+
+def _toolkits_apart(exe_contents):
+    """Each exe leaves the other's toolkit out: a onefile exe unpacks
+    all it holds at every launch, and either toolkit is tens of MB."""
+    out = []
+    tk, qt = exe_contents.variant("tk"), exe_contents.variant("qt")
+    for name in ("PySide6", "shiboken6"):
+        if name not in tk.EXCLUDES:
+            out.append(f"the Tk exe does not exclude {name}: where it is "
+                       f"installed, every launch unpacks Qt for nothing.")
+    for name in ("tkinter", "_tkinter"):
+        if name not in qt.EXCLUDES:
+            out.append(f"the Qt exe does not exclude {name}.")
+    tcl = {str(SOURCE_ROOT / src) for src, _dest in exe_contents.TCL_DATAS}
+    if any(src in tcl for src, _dest in qt.datas(SOURCE_ROOT)):
+        out.append("the Qt exe ships the Tcl/Tk library.")
+    if qt.ENTRY == tk.ENTRY or qt.NAME == tk.NAME:
+        out.append("the Qt exe has the Tk exe's entry point or name: one "
+                   "build overwrites the other.")
     return out
 
 
@@ -173,7 +214,9 @@ def run():
     # The spec imports it by its plain name: the same module object, so
     # a fault patched into one is seen through the other.
     sys.modules["exe_contents"] = exe_contents
-    return (_spec_uses_contents(exe_contents) + _drops(exe_contents)
+    return (_spec_uses_contents(exe_contents, "tk")
+            + _spec_uses_contents(exe_contents, "qt")
+            + _toolkits_apart(exe_contents) + _drops(exe_contents)
             + _sources_exist(exe_contents) + _launcher())
 
 
@@ -192,6 +235,15 @@ FAULTS = [
      "    return kept_binaries, kept_datas, dropped, unmatched",
      "    return kept_binaries, kept_datas, dropped, []",
      "builds on when"),
+    ("the spec ignoring the variant",
+     "build_tools.exe_contents:variant",
+     '    if word == "qt":',
+     '    if word == "QT":',
+     "one build overwrites the other"),
+    ("the Qt exe bundling Tk",
+     "build_tools.exe_contents:QT_EXCLUDES",
+     '("tkinter", "_tkinter", ', '(',
+     "does not exclude tkinter"),
     ("a data file shipped that is not there",
      "build_tools.exe_contents:DATAS",
      '("zstd_dictionary.bin", "."),', '("zstd_dict.bin", "."),',

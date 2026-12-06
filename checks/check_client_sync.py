@@ -315,9 +315,9 @@ def _level_terms():
 
 def _notice():
     """When a launch from source ships, and what it tells the maintainer
-    (`czn_optimizer_gui.ship_wanted`, `client_tool_lines`,
+    (`launch.ship_wanted`, `client_tool_lines`,
     `client_parts_text`). Returns complaints."""
-    import czn_optimizer_gui as gui
+    import launch as gui
     out = []
     for args, want, why in (
             ((126, 126, 88), True, "a newer build, read at that build"),
@@ -552,19 +552,19 @@ FAULTS = [
      "game_data_validator:_check_potential_7",
      '                and not data.get("from_client"):', ":",
      "asks an entry of the client's"),
-    ("a read of another build shipped", "czn_optimizer_gui:ship_wanted",
+    ("a read of another build shipped", "launch:ship_wanted",
      "read_build == build", "True", "only a read of a newer build"),
     ("an older client shipped over a newer copy",
-     "czn_optimizer_gui:ship_wanted", "build > (shipped_build or 0)", "True",
+     "launch:ship_wanted", "build > (shipped_build or 0)", "True",
      "only a read of a newer build"),
-    ("a failed run said nothing", "czn_optimizer_gui:client_tool_lines",
+    ("a failed run said nothing", "launch:client_tool_lines",
      "if returncode:", "if False:", "it stopped, and why"),
     ("the snapshot's maximums said twice",
-     "czn_optimizer_gui:client_parts_text",
+     "launch:client_parts_text",
      'if f"Checklist {line}" not in heard]', "]", "is said twice"),
-    ("the preset reminder left out", "czn_optimizer_gui:client_parts_text",
+    ("the preset reminder left out", "launch:client_parts_text",
      "if unpreset:", "if False:", "reminds the maintainer to create one"),
-    ("a missing preset taken for one", "czn_optimizer_gui:unpreset_combatants",
+    ("a missing preset taken for one", "launch:unpreset_combatants",
      "and assigned.get(str(rid)) not in presets)",
      "and str(rid) not in assigned)", "one assigned a missing preset"),
 ]

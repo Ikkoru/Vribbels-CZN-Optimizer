@@ -750,7 +750,7 @@ def _notice_says():
     """The notice names each entry under its group, an Optimizer entry's
     fields in the tab's words, the backup, and the switch."""
     import defaults_sync
-    from ui import defaults_notice
+    from views import defaults_notice
     from views import setup as setup_tab
     out = []
     if defaults_notice.notice_text(defaults_sync.Report()) != "":
@@ -857,7 +857,8 @@ def _history_lags_settings():
 
 
 # What this check must catch, for `checks/faults.py`.
-SYNC, NOTICE = "defaults_sync", "ui.defaults_notice"
+SYNC, NOTICE, WORDS = ("defaults_sync", "ui.defaults_notice",
+                      "views.defaults_notice")
 FAULTS = [
     ("the history ignored", f"{SYNC}:_decide",
      'return "update" if any(equal(mine, p) for p in past) else "own"',
@@ -953,10 +954,10 @@ FAULTS = [
      "what Undo put back is the player's"),
     ("no Undo in the notice", f"{NOTICE}:show", "if report.updated:",
      "if False:", "has the buttons"),
-    ("the notice misnames the switch", f"{NOTICE}:SWITCH_WORDS",
+    ("the notice misnames the switch", f"{WORDS}:SWITCH_WORDS",
      '"Update unchanged settings to new defaults automatically"',
      '"Follow new defaults"', "otherwise than its label reads"),
-    ("the notice names fields raw", f"{NOTICE}:FIELD_WORDS",
+    ("the notice names fields raw", f"{WORDS}:FIELD_WORDS",
      '"dot_pct": "Agony share",', '"dot_pct": "dot_pct",',
      "Beta (Agony share, Extra share)"),
     ("the history lags a preset", _history_lags_presets, None, None,

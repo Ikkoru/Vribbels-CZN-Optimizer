@@ -189,7 +189,7 @@ def _interrupted_and_asked(hf, gui):
         boxes.append((title, text))
         return answer
     # Not Administrator: told how, and asked again later.
-    gui._offer_hosts_restore(lambda t, x, f: say(t, x, f), lambda: False,
+    gui.offer_hosts_restore(lambda t, x, f: say(t, x, f), lambda: False,
                              backups)
     if not boxes or str(path) not in boxes[-1][1] or \
             str(backups / hf.BACKUP_NAME) not in boxes[-1][1]:
@@ -199,7 +199,7 @@ def _interrupted_and_asked(hf, gui):
         out.append("without Administrator rights the marker was dropped, so "
                    "the elevated launch never asks.")
     # Administrator, Yes: the copy goes back, the redirect comes out.
-    gui._offer_hosts_restore(
+    gui.offer_hosts_restore(
         lambda t, x, f: say(t, x, f, gui.IDYES), lambda: True, backups)
     if path.read_bytes() != MINE + b"# after\r\n":
         out.append(f"Yes did not put the copy back with the redirect taken "
@@ -216,7 +216,7 @@ def _no_keeps_the_file(hf, gui):
     backups.mkdir()
     (backups / hf.BACKUP_NAME).write_bytes(b"# the copy\r\n")
     (backups / hf.PENDING_NAME).write_text(str(path), encoding="utf-8")
-    gui._offer_hosts_restore(lambda t, x, f: 7, lambda: True, backups)  # IDNO
+    gui.offer_hosts_restore(lambda t, x, f: 7, lambda: True, backups)  # IDNO
     out = []
     if path.read_bytes() != MINE:
         out.append("No still changed the hosts file.")
@@ -229,7 +229,7 @@ def _no_keeps_the_file(hf, gui):
 def run():
     add_source_to_path()
     from capture import hosts as hf
-    import czn_optimizer_gui as gui
+    import launch as gui
     failures = _appends_and_cuts(hf)
     failures.extend(_a_line_after_the_block(hf))
     failures.extend(_markers_edited(hf))
@@ -262,7 +262,7 @@ FAULTS = [
       "        pending.unlink()\n"], ["", "        pass\n"],
      "left no marker"),
     ("the marker dropped without rights",
-     "czn_optimizer_gui:_offer_hosts_restore",
+     "launch:offer_hosts_restore",
      "            MB_OK | MB_ICONWARNING)\n        return\n",
      "            MB_OK | MB_ICONWARNING)\n"
      "        hosts_file.settle(backups, restore=False)\n        return\n",

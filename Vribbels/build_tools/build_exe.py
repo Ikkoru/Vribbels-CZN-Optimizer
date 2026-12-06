@@ -2,6 +2,10 @@
 PyInstaller on `vribbels.spec`. What `zCreate exe.bat` runs.
 
     python build_tools/build_exe.py [--bundle-only] [--dist DIR] [--work DIR]
+                                    [--qt]
+
+`--qt` builds the Qt shell's exe (`exe_contents.QT_*`) in place of the
+Tk program's, and skips the Tcl step, which only the Tk exe needs.
 
 `--bundle-only` skips the steps that rewrite tracked files (the
 defaults, the shared facts, the client's facts, the season estimate)
@@ -69,6 +73,8 @@ STEPS = (
     # the help; `exe_contents.datas` adds what it leaves.
     (["build_tcl/prepare_tcl_data.py"], "TCL DATA PREP FAILED", True, True),
 )
+# The steps only the Tk exe needs.
+TK_ONLY = {"build_tcl/prepare_tcl_data.py"}
 
 
 def _red(text):
@@ -104,13 +110,19 @@ def main(args=None):
     parser.add_argument("--bundle-only", action="store_true")
     parser.add_argument("--dist", type=Path, default=ROOT / "dist")
     parser.add_argument("--work", type=Path, default=ROOT / "build")
+    parser.add_argument("--qt", action="store_true")
     opts = parser.parse_args(args)
+    import exe_contents
+    # Read by the spec, in the PyInstaller process this starts.
+    os.environ[exe_contents.VARIANT_ENV] = "qt" if opts.qt else "tk"
 
     os.chdir(ROOT)
     if not opts.bundle_only:
         _reminder()
     for argv, failed, stops, bundle in STEPS:
         if opts.bundle_only and not bundle:
+            continue
+        if opts.qt and argv[0] in TK_ONLY:
             continue
         if _run([sys.executable, *argv]) != 0:
             print(_red(failed), flush=True)

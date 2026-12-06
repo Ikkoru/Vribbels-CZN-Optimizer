@@ -47,13 +47,8 @@ Startup ordering, threading and the anti-flicker machinery are in
 `docs/ui_runtime.md`.
 """
 
-import json
 import os
 import sys
-import socket
-import subprocess
-import ctypes
-import re
 import threading
 import time
 from pathlib import Path
@@ -72,8 +67,8 @@ if not check_data_files():
 
 # === GAME DATA IMPORTS ===
 from game_data import CHARACTERS
-from capture import CaptureManager, MAINTAINER_ENV, OUTPUT_DIR
-from capture.constants import BASE_DIR
+from capture import CaptureManager, MAINTAINER_ENV, OUTPUT_DIR  # noqa: F401 (MAINTAINER_ENV: read here by checks)
+import app_core
 import audit_states
 from optimizer import GearOptimizer
 # Slot V element main-stat names, shared with the optimizer's off-element
@@ -85,30 +80,48 @@ from ui.utils.button_width import BUTTON_PAD_X
 from ui.utils import tab_bars
 from ui import scaling
 from ui.scaling import px
-# Used to augment "[LIVE] Upgraded" log lines with the post-upgrade
-# Highest Pot. range across all currently-defined presets (see
+# Augments "[LIVE] Upgraded" log lines with the post-upgrade Highest
+# Pot. range across the selected presets (see
 # _drain_pending_upgrade_lines below).
-from models.memory_fragment import (compute_gs_bounds,
-                                    compute_fragment_potential,
-                                    compute_fragment_potential_band,
-                                    compute_fragment_potential_mean)
+import upgraded_line
+from upgraded_line import MYTHIC_FROM_LEVEL  # noqa: F401 (re-exported)
 # Reconciles bundled defaults in `default_settings/` with the user's
 # `settings/` folder. Must run BEFORE any manager loads.
 import defaults_sync
-from defaults_sync import resolve_defaults_dir, sync_defaults
+from defaults_sync import sync_defaults
 # Mends or sets aside a settings file that will not read. Must run
 # before the sync does.
 import error_log
 import game_client
 import login_hold
+# The launch's steps around the window, which the Qt shell takes too.
+from launch import (  # noqa: F401 (the names checks reach here)
+    ADMIN_TEXT, ADMIN_TITLE, ALREADY_RUNNING_TEXT, ALREADY_RUNNING_TITLE,
+    CLIENT_PARTS_TITLE, CLIENT_TOOL, DEV_FLAG, HOSTS_DAMAGED_TITLE, IDYES,
+    MB_ICONQUESTION, MB_ICONWARNING, MB_OK, MB_YESNO, ROLLS_MOVED,
+    SE_ERR_ACCESSDENIED, ask_to_elevate, client_parts_text,
+    client_tool_lines, is_admin, run_as_admin, ship_wanted,
+    unpreset_combatants,
+)
+from launch import acquire_single_instance_lock as \
+    _acquire_single_instance_lock
+from launch import adopt_dev_flag as _adopt_dev_flag
+from launch import defaults_dir as _defaults_dir
+from launch import offer_hosts_restore as _offer_hosts_restore
+from launch import saved_ui_scale as _saved_ui_scale
+from launch import user_data_dir as _user_data_dir
+from launch import win_message as _win_message
+import launch
 import settings_repair
 import shared_facts
+# The dark palette every tab reads through `context.colors`, shared
+# with the Qt shell; checks import it from here too.
+from views.palette import COLORS
 # The Upgrade Log Settings, as a decision rather than as widgets:
 # the Memory Fragments columns can ask the same question the
 # Upgraded line asks, and get the same answer.
 from upgrade_log_filters import (
-    combatant_accepts_main, filter_flags, presets_for_fragment,
-    selected_log_presets,
+    combatant_accepts_main, filter_flags, selected_log_presets,
 )
 
 
@@ -117,207 +130,9 @@ from upgrade_log_filters import (
 # waits when nothing else is running.
 CAPTURE_POLL_MS = 40
 
-# The level an upgraded fragment has to reach before an Upgraded line
-# weighs it against what its preset's combatant already wears. See
-# `_beats_equipped`.
-MYTHIC_FROM_LEVEL = 3
-
-
 # Every scrollbar's thickness, arrow buttons included. See
 # `configure_styles`.
 SCROLLBAR_WIDTH = 12
-
-
-# The dark palette every tab reads through `context.colors`. Module level
-# rather than built in OptimizerGUI.__init__ so anything that needs the
-# theme -- a tab, a test harness -- can have it without constructing the
-# whole application.
-COLORS = {
-    "bg": "#1e1e2e", "bg_light": "#2a2a3e", "bg_lighter": "#363650",
-    # The strip the tabs sit in. Darker than `bg` by a hair, which is
-    # enough to give the tab row a bottom EDGE across the full window --
-    # without it the area right of the last tab is the same colour as
-    # the content below, and the topmost element over there has nothing
-    # above it to measure from.
-    "bg_strip": "#191926",
-    "fg": "#cdd6f4", "fg_dim": "#6c7086", "accent": "#89b4fa",
-    "green": "#a6e3a1", "red": "#f38ba8", "yellow": "#f9e2af",
-    "purple": "#cba6f7", "orange": "#FF8C00",
-    # Selected rows and text, and hover on headings and scrollbars. Dark
-    # enough that a row keeping its own colour when selected -- rarity,
-    # a warning -- still reads on it.
-    "select": "#091018",
-    # `yellow` darkened at the same hue, for a value that is present but
-    # is not the one to read -- the FLOOR of a potential range, against
-    # the ceiling beside it. A second foreground rather than a second
-    # weight because the Capture Log is one font throughout.
-    "yellow_dim": "#d4a72c",
-    # `accent` lightened, for a Capture Log event that is neither good
-    # nor bad: a fragment arriving is news rather than a verdict.
-    "blue_light": "#b8d4fd",
-    # `green` and `red` at the same hue, a little darker and a little
-    # stronger. For a verdict that answers for a BLOCK rather than for
-    # a row -- a shop heading's total against the products beneath it
-    # -- so the two read as the same yes and no without the heading's
-    # answer being mistaken for one of theirs.
-    "green_deep": "#8ee387", "red_deep": "#f76e94",
-    # `red` a shade deeper again, and redder rather than pinker, for a
-    # red countdown in its last 24 hours: the Checklist's headings stay
-    # red for the last quarter of a period, which is days on a month
-    # or a season, and the last day has to stand out of that.
-    "red_last": "#f5617f",
-    # The preset NAME in an Upgraded line. Off-white and warm, so it
-    # reads as a label beside the coloured numbers rather than as one
-    # more value to compare.
-    "preset": "#d5d5c1",
-}
-
-
-def _user_data_dir() -> Path:
-    """Return the directory that holds user-modifiable state
-    (settings/, snapshots/, etc.).
-
-    Frozen build (PyInstaller):
-        Next to the .exe (sys.executable.parent). Files written here
-        persist across runs.
-
-    Dev / source run:
-        The directory containing this file -- i.e. Vribbels/ -- or the
-        scratch copy a spacing audit of an empty state runs in (see
-        `audit_states`).
-
-    Why this matters: in a frozen build, `__file__` resolves to a path
-    inside PyInstaller's `_MEIPASS` temp dir, which is wiped on exit.
-    Using `__file__`-based paths for user data in a frozen build would
-    silently lose every save the moment the program closes.
-
-    **It is capture's BASE_DIR**, the folder snapshots/ hangs off, so
-    the two can never point at different places.
-
-    Bundled read-only defaults (`default_settings/`) are not user data
-    and resolve from the program instead: see
-    defaults_sync.resolve_defaults_dir.
-    """
-    return BASE_DIR
-
-
-def _defaults_dir() -> Path:
-    """The bundled defaults the startup sync installs from.
-
-    From the PROGRAM, not from `_user_data_dir()`: the two are one
-    folder in a source run, except under an audit state, whose copy has
-    no defaults of its own -- see `audit_states`. Taken from the data
-    folder, a fresh state would install nothing.
-    """
-    return resolve_defaults_dir(Path(__file__).resolve().parent)
-
-
-# What a source run tells the maintainer when the game client's max
-# substat rolls are not those the shipped presets were derived with.
-ROLLS_MOVED = (
-    "The game client's highest substat rolls are not the ones the shipped "
-    "Gear Score presets were derived with (preset_archetypes.json). This "
-    "launch scores by the client's, and re-worked every preset you never "
-    "edited.\n\nTo ship them: update the rolls in game_data/constants.py "
-    "(STATS), run `python docs/preset_weights.py --check`, then `--write`, "
-    "and release.")
-
-# What a launch from source tells the maintainer where the game client
-# and the program's own tables part (`_report_client_parts`), a section
-# each, and how many lines of a section it shows before pointing at the
-# tool that lists the rest.
-CLIENT_PARTS = (
-    "The game client and the program's own tables part. The program "
-    "shows the client's; this is what is left to update, so that a player "
-    "whose client cannot be read gets the same.\n\n%s")
-CLIENT_PARTS_SHIPPED = (
-    "Brought level with build %s by `python docs/client_tables.py --ship`. "
-    "Review the diff before committing:")
-CLIENT_PARTS_AUDIT = (
-    "Where game_data's own values part from the client (`python "
-    "docs/client_tables.py --audit`):")
-CLIENT_PARTS_LIMITS = (
-    "The Checklist's maximums, for the snapshot loaded (the constants in "
-    "ui/tabs/checklist_tab.py):")
-CLIENT_PARTS_PRESETS = (
-    "Combatants the shipped defaults give no Gear Score preset of their "
-    "own (default_settings/character_preset.json). Create one for each: "
-    "docs/preset_weights.md, *Keeping it in step*:")
-CLIENT_PARTS_LINES = 20
-# The tool, beside the source: absent from a frozen build.
-CLIENT_TOOL = Path(__file__).resolve().parent.parent / "docs" / \
-    "client_tables.py"
-# The tool's own summary lines, which say nothing the notice needs.
-CLIENT_TOOL_SUMMARY = re.compile(
-    r"build \d+: \d+ disagreement|game_data agrees with|already level with")
-
-
-def ship_wanted(build, read_build, shipped_build):
-    """Whether a launch brings the shipped copy level: the installed
-    client a newer build than the one it was written from, and read at
-    that very build -- one that would not read has nothing to ship."""
-    return (isinstance(build, int) and read_build == build
-            and build > (shipped_build or 0))
-
-
-def client_tool_lines(option, stdout, stderr, returncode):
-    """What `docs/client_tables.py <option>` printed, its own summary
-    lines left out, and a line saying so where it failed."""
-    lines = [line for line in stdout.splitlines()
-             if line.strip() and not CLIENT_TOOL_SUMMARY.match(line)]
-    if returncode:
-        said = stderr.strip().splitlines()
-        lines.append(f"{CLIENT_TOOL.name} {option} stopped: "
-                     f"{said[-1] if said else returncode}")
-    return lines
-
-
-def unpreset_combatants(defaults_dir):
-    """The combatants the shipped defaults give no Gear Score preset of
-    their own, by name: no assignment in `character_preset.json`, or one
-    to a preset `presets.json` lacks. Empty where either will not read:
-    the notice is a reminder, never a launch's failure."""
-    from game_data import CHARACTERS
-    try:
-        assigned = json.loads((Path(defaults_dir) / "character_preset.json")
-                              .read_text(encoding="utf-8"))["assignments"]
-        presets = json.loads((Path(defaults_dir) / "presets.json")
-                             .read_text(encoding="utf-8"))["presets"]
-    except (OSError, ValueError, KeyError, TypeError):
-        return []
-    return sorted(c["name"] for rid, c in CHARACTERS.items()
-                  if isinstance(c, dict) and c.get("name")
-                  and assigned.get(str(rid)) not in presets)
-
-
-def client_parts_text(build, shipped, audited, limits, unpreset=()):
-    """The notice a launch from source raises, or None where the client
-    and the program agree and every combatant ships a preset: what
-    `--ship` wrote, what `--audit` lists, the Checklist's maximums for
-    the snapshot loaded, and the combatants with no shipped preset
-    (`unpreset_combatants`), a section each. The audit names every id's
-    maximum as `Checklist <line>`, so a snapshot's own line it already
-    holds is said once."""
-    heard = set(audited)
-    sections = []
-    if shipped:
-        sections.append((CLIENT_PARTS_SHIPPED % build, shipped))
-    if audited:
-        sections.append((CLIENT_PARTS_AUDIT, audited))
-    limits = [line for line in limits if f"Checklist {line}" not in heard]
-    if limits:
-        sections.append((CLIENT_PARTS_LIMITS, limits))
-    if unpreset:
-        sections.append((CLIENT_PARTS_PRESETS, list(unpreset)))
-    if not sections:
-        return None
-    text = []
-    for heading, lines in sections:
-        shown = list(lines[:CLIENT_PARTS_LINES])
-        if len(lines) > len(shown):
-            shown.append(f"... and {len(lines) - len(shown)} more")
-        text.append(heading + "\n" + "\n".join(f"- {line}" for line in shown))
-    return CLIENT_PARTS % "\n\n".join(text)
 
 
 class OptimizerGUI:
@@ -1461,26 +1276,7 @@ class OptimizerGUI:
         threading.Thread(target=work, daemon=True).start()
         self._show_client_parts(limits)
 
-    @staticmethod
-    def _run_client_tool(install, option):
-        """The lines `docs/client_tables.py <option>` prints for `install`,
-        its own summary lines left out; a line saying so where it fails."""
-        import perf_log
-        command = [sys.executable, str(CLIENT_TOOL), option,
-                   "--client", str(install)]
-        try:
-            done = subprocess.run(
-                command, capture_output=True, timeout=600,
-                cwd=str(CLIENT_TOOL.parent.parent),
-                env={**os.environ, "PYTHONIOENCODING": "utf-8"},
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), check=False)
-        except (OSError, subprocess.SubprocessError) as exc:
-            perf_log.log("client_tool:FAILED", option=option, error=repr(exc))
-            return [f"{CLIENT_TOOL.name} {option} did not run: {exc}"]
-        return client_tool_lines(option,
-                                 done.stdout.decode("utf-8", "replace"),
-                                 done.stderr.decode("utf-8", "replace"),
-                                 done.returncode)
+    _run_client_tool = staticmethod(launch.run_client_tool)
 
     def _show_client_parts(self, limits, parts=None, attempts=0):
         """The notice, once the worker has its sections: polled on the UI
@@ -1496,7 +1292,7 @@ class OptimizerGUI:
         text = client_parts_text(*parts, limits,
                                  unpreset_combatants(_defaults_dir()))
         if text:
-            self._warn("The game client and the program part", text)
+            self._warn(CLIENT_PARTS_TITLE, text)
 
     def _report_defaults_updates(self):
         """Show what this launch changed in the user's settings
@@ -1629,57 +1425,23 @@ class OptimizerGUI:
 
     def _report_settings_repairs(self):
         """Tell the user which settings files did not read, and what was
-        done with each (`settings_repair`)."""
-        repairs = getattr(self, "_settings_repairs", [])
-        if not repairs:
-            return
+        done with each (`app_core.settings_repairs_notice`)."""
         try:
-            lines = "\n\n".join(repair.describe() for repair in repairs)
-        except Exception:
-            # A paragraph that will not build must cost neither the
-            # launch nor the notice: the files were moved all the same.
-            lines = ("Each one's original is kept beside it, as "
-                     "<name>_corrupted.json, in the settings folder.")
-        tail = ""
-        if any(r.shipped and r.outcome == settings_repair.REPAIRED
-               and r.cost_something for r in repairs):
-            tail = ("\n\nRestore Defaults, on the Setup & Settings tab, "
-                    "brings back shipped presets and combatant settings "
-                    "that were lost.")
-        try:
-            self._warn(
-                "Settings files repaired" if len(repairs) > 1
-                else "Settings file repaired",
-                "Some settings could not be read as they were saved:\n\n"
-                f"{lines}{tail}")
+            notice = app_core.settings_repairs_notice(
+                getattr(self, "_settings_repairs", []))
+            if notice:
+                self._warn(*notice)
         except Exception:
             pass
 
     def _report_sync_failures(self):
-        """Tell the user when the bundled defaults could not be installed.
-
-        Only the stages whose failure the USER feels are worth a dialog.
-        The maintainer bootstrap writes INTO `default_settings/` and only
-        ever fires on the maintainer's own machine, so its failure is
-        logged and nothing more.
-        """
-        shown = [f for f in getattr(self, "_sync_failures", [])
-                 if f[0] != "maintainer bootstrap"]
-        if not shown:
-            return
-        lines = "\n".join(f"  {fname}: {msg}"
-                          for _stage, fname, msg in shown)
+        """Tell the user when the bundled defaults could not be installed
+        (`app_core.sync_failures_notice`)."""
         try:
-            self._warn(
-                "Default settings could not be installed",
-                "The bundled defaults could not be copied into your "
-                "settings folder:\n\n"
-                f"{lines}\n\n"
-                "The program will run, but scoring presets and "
-                "per-combatant settings may be missing or incomplete. "
-                "The usual cause is a permissions problem on the "
-                "settings folder."
-            )
+            notice = app_core.sync_failures_notice(
+                getattr(self, "_sync_failures", []))
+            if notice:
+                self._warn(*notice)
         except Exception:
             pass
 
@@ -2087,166 +1849,18 @@ class OptimizerGUI:
             res_id, fragment, flags,
             getattr(self, "optimizer_settings_manager", None))
 
-    @staticmethod
-    def _potentials_phrase(scored, averages=None) -> str:
-        """`Highest Potential: 21-80 Name, ...`, or the singular form;
-        with `averages` ({name: mean}), the mean between the ends:
-        `21-41-80 Name`.
-
-        A fragment with no upgrades left scores the same at both ends of
-        its range, so a `21-21` would be reporting a range that cannot
-        move. The phrase says `Highest GS` and prints one number instead.
-
-        The test is the RANGE, not the level: the cap is per rarity --
-        Legendary 5, Epic 4, Rare 3 -- so a level would need the rarity
-        beside it to mean anything, where a collapsed range is the same
-        fact already computed.
-
-        The preset name carries no brackets. It is the only text in the
-        part, so nothing needed separating from anything.
-        """
-        singular = all(low == high for low, high, _ in scored)
-        parts = []
-        for low, high, name in scored:
-            if singular:
-                value = f"{high:.0f}"
-            # An average says something only inside a range.
-            elif averages and name in averages:
-                value = f"{low:.0f}-{averages[name]:.0f}-{high:.0f}"
-            else:
-                value = f"{low:.0f}-{high:.0f}"
-            parts.append(f"{value} {name}".rstrip())
-        label = "Highest GS" if singular else "Highest Potential"
-        return f"{label}: " + ", ".join(parts)
+    # The Upgraded line's suffix and Mythic marks, worked out in
+    # `upgraded_line`, which the Qt shell calls the same way.
+    _potentials_phrase = staticmethod(upgraded_line.potentials_phrase)
 
     def _upgrade_potentials_suffix(self, fragment):
-        """(suffix, beats): the ". Highest Potential: ..." suffix for an
-        Upgraded log line, and the presets in it whose ceiling beats what
-        their combatant wears -- see `_beats_equipped`.
-
-        The suffix is the top 5 presets by max high across the SELECTED
-        assigned presets
-        (see _selected_log_presets), each with ITS OWN (low, high)
-        pair -- never a synthetic min/max combined across presets, whose
-        ends could come from different presets and mislead. Philosophy B:
-        the fragment's main stat is excluded from each preset's bounds
-        (mirrors the Memory Fragments tab).
-
-        A preset is dropped when the Capture tab's mismatch filters are
-        on and NONE of its selected combatants accepts the fragment's
-        main stat in its slot (_combatant_accepts_main). ANY rather
-        than ALL: a preset shared by combatants of different elements
-        or scaling stays as long as one of them wants the fragment.
-
-        With `upgrade_log_likely_potential` on, every range -- and so the
-        ranking and what beats the equipped -- is the likely band rather
-        than the bounds.
-
-        The suffix is "" when presets exist but none survives selection
-        and filtering. When NO user presets exist at all, it falls back
-        to the default-weight range so there's still something useful to
-        display."""
-        pm = self.preset_manager
-        main_name = fragment.main_stat.name if fragment.main_stat else None
-        sm = getattr(self, "settings_manager", None)
-        show_average = bool(sm.get("upgrade_log_show_average", False)) \
-            if sm is not None else False
-        ends = compute_fragment_potential_band if (
-            sm is not None and sm.get("upgrade_log_likely_potential", False)
-        ) else compute_fragment_potential
-        all_names = list(pm.get_preset_names()) if pm is not None else []
-        if not all_names:
-            weights = {}
-            bounds = compute_gs_bounds(weights, exclude_stat=main_name)
-            low, high = ends(fragment, weights, bounds)
-            averages = {"": compute_fragment_potential_mean(
-                fragment, weights, bounds)} if show_average else None
-            return (". " + self._potentials_phrase([(low, high, "")],
-                                                   averages), set())
-
-        selected = self._selected_log_presets()
-        if not selected:
-            return "", set()
-
-        names = presets_for_fragment(
-            fragment, selected, self._upgrade_log_filter_flags(),
-            getattr(self, "optimizer_settings_manager", None))
-        if not names:
-            return "", set()
-
-        scored = []
-        for name in sorted(names):
-            weights = pm.get_preset(name) or {}
-            bounds = compute_gs_bounds(weights, exclude_stat=main_name)
-            low, high = ends(fragment, weights, bounds)
-            scored.append((low, high, name))
-        # Sort by high desc -- ties broken by low desc (a tighter high-end
-        # with a higher floor is preferable when ceilings tie). Top 5.
-        scored.sort(key=lambda t: (-t[1], -t[0]))
-        shown = scored[:5]
-        averages = None
-        if show_average:
-            averages = {}
-            for _low, _high, name in shown:
-                weights = pm.get_preset(name) or {}
-                averages[name] = compute_fragment_potential_mean(
-                    fragment, weights,
-                    compute_gs_bounds(weights, exclude_stat=main_name))
-        return (". " + self._potentials_phrase(shown, averages),
-                self._beats_equipped(fragment, shown))
+        """(suffix, beats) for an Upgraded line: see
+        `upgraded_line.potentials_suffix`."""
+        return upgraded_line.potentials_suffix(self, fragment)
 
     def _beats_equipped(self, fragment, scored):
-        """The preset names in `scored` whose ceiling for `fragment` is
-        above what the preset's combatant wears in its slot now.
-
-        Only a preset assigned to exactly ONE combatant: with two, there
-        is no one wearer to compare against. Only a fragment upgraded to
-        `MYTHIC_FROM_LEVEL` or past it, whose range has closed enough to
-        be worth weighing against a fragment already in use.
-
-        What the combatant wears is scored as the Memory Fragments tab
-        scores it -- under the same preset, with ITS OWN main stat left
-        out of the bounds -- and its ceiling taken: a fragment with no
-        upgrades left has a ceiling that is its Potential. **An empty
-        slot marks nothing**: a combatant with nothing on is one not in
-        use, and counting an empty slot as beaten would light up every
-        line for every such combatant. A combatant wearing this very fragment
-        compares it with itself, equal, and is never beaten. Compared as
-        the line prints them, whole numbers, so a ceiling coloured as
-        higher never reads the same as the one it beat.
-        """
-        if (getattr(fragment, "level", 0) or 0) < MYTHIC_FROM_LEVEL:
-            return set()
-        cpm = getattr(self, "character_preset_manager", None)
-        pm = self.preset_manager
-        if cpm is None or pm is None:
-            return set()
-        wearers = {}
-        for rid, preset in cpm.assignments_by_id.items():
-            if preset:
-                wearers.setdefault(preset, []).append(rid)
-        beats = set()
-        for _low, high, name in scored:
-            rids = wearers.get(name, [])
-            if len(rids) != 1:
-                continue
-            try:
-                owner = int(rids[0])
-            except (TypeError, ValueError):
-                continue
-            worn = next((f for f in self.optimizer.fragments
-                         if f.equipped_char_id == owner
-                         and f.slot_num == fragment.slot_num), None)
-            if worn is None:
-                continue
-            weights = pm.get_preset(name) or {}
-            bounds = compute_gs_bounds(
-                weights, exclude_stat=(worn.main_stat.name
-                                       if worn.main_stat else None))
-            ceiling = compute_fragment_potential(worn, weights, bounds)[1]
-            if round(high) > round(ceiling):
-                beats.add(name)
-        return beats
+        """See `upgraded_line.beats_equipped`."""
+        return upgraded_line.beats_equipped(self, fragment, scored)
 
     def recompute_last_upgrade_line(self):
         """Re-render the LAST "[LIVE] Upgraded" capture-log line against
@@ -2265,45 +1879,15 @@ class OptimizerGUI:
             f"{base}{suffix}", "info", beats)
 
     def _augment_upgrade_log(self, line: str):
-        """Strip the internal [pid=N] marker from `line`, find the upgraded
-        fragment, and append its Highest Potential under the selected
-        assigned presets (see _upgrade_potentials_suffix for the exact
-        semantics and ordering).
-
-        Also RETAINS the fragment object + the marker-stripped base line so
-        a later Log Presets toggle can re-render this line in place
-        (recompute_last_upgrade_line) with the stats as of this upgrade.
-
-        Returns (line, beats): the augmented line, and the presets in it
-        whose ceiling beats what their combatant wears. On any failure
-        (marker missing, fragment not found) the line comes back
-        marker-stripped WITHOUT Highest Potential -- never leaking the
-        [pid=N] token to the user -- and beats nothing.
-        """
-        # Pull the marker; if absent, just show the line unchanged.
-        m = re.search(r"\s*\[pid=(\d+)\]\s*$", line)
-        if not m:
-            return line, set()
-        base = line[: m.start()].rstrip()
-        try:
-            pid = int(m.group(1))
-        except ValueError:
-            return base, set()
-
-        # Find the upgraded fragment.
-        fragment = next(
-            (f for f in self.optimizer.fragments if getattr(f, "id", None) == pid),
-            None,
-        )
-        if fragment is None:
-            return base, set()
-
-        # Retain for in-place re-render on Log Presets toggles.
-        self._last_upgrade_fragment = fragment
-        self._last_upgrade_base = base
-
-        suffix, beats = self._upgrade_potentials_suffix(fragment)
-        return f"{base}{suffix}", beats
+        """(line, beats) for a capture's Upgraded line
+        (`upgraded_line.augment`), RETAINING the fragment object and the
+        marker-stripped base line so a later Log Presets toggle can
+        re-render it in place (recompute_last_upgrade_line) with the
+        stats as of this upgrade."""
+        text, beats, kept = upgraded_line.augment(self, line)
+        if kept is not None:
+            self._last_upgrade_fragment, self._last_upgrade_base = kept
+        return text, beats
 
     def _ensure_characters_in_preset_file(self):
         """Make sure every character currently in optimizer data has an entry
@@ -2328,218 +1912,6 @@ class OptimizerGUI:
 
     def run(self):
         self.root.mainloop()
-
-
-def is_admin():
-    try:
-        return ctypes.windll.shell32.IsUserAnAdmin()
-    except (AttributeError, OSError):          # not Windows, or no shell32
-        return False
-
-
-# --- Native Windows dialogs for the pre-startup prompts ------------------
-#
-# These run BEFORE OptimizerGUI creates the application's Tk root, and
-# they must NOT create one of their own. A Tk root that is created and
-# destroyed before the real one leaves the process unable to pump events
-# for the root that follows: the main window paints (the reveal's
-# update() passes draw it) and then never responds to anything again.
-# tkinter's messagebox is a wrapper around this same native dialog on
-# Windows, so nothing changes visually.
-MB_OK = 0x00000000
-MB_YESNO = 0x00000004
-MB_ICONQUESTION = 0x00000020
-MB_ICONWARNING = 0x00000030
-MB_SETFOREGROUND = 0x00010000
-MB_TOPMOST = 0x00040000
-IDYES = 6
-
-# ShellExecuteW's result when the user dismissed the UAC prompt
-# (SE_ERR_ACCESSDENIED), as opposed to elevation failing for a reason
-# worth reporting.
-SE_ERR_ACCESSDENIED = 5
-
-
-def _win_message(title: str, text: str, flags: int) -> int:
-    """Show an owner-less native Windows message box and return its ID*
-    result (0 if the call itself fails). Always foreground + topmost:
-    these prompts appear before the app has a window of its own, and
-    launching from an Explorer window otherwise leaves them behind it.
-    """
-    try:
-        return ctypes.windll.user32.MessageBoxW(
-            None, text, title, flags | MB_SETFOREGROUND | MB_TOPMOST
-        )
-    except Exception:
-        return 0
-
-
-# **What carries the working-copy marker across an elevation.** The
-# `zRUN*.bat` launchers set `VRIBBELS_DEV`, and a UAC relaunch does not
-# inherit it: `ShellExecuteW`'s "runas" starts the elevated copy with a
-# fresh environment, so the process that actually captures never saw
-# the variable. The flag is passed instead, and read back only where
-# the program is running from source -- a frozen build ignores it, so
-# the switch stays closed by construction rather than by trust.
-DEV_FLAG = "--dev"
-
-
-def _adopt_dev_flag(argv):
-    """Turn a relayed `--dev` back into the environment variable.
-
-    Answers whether it was adopted, which is what the check reads.
-    """
-    if getattr(sys, "frozen", False) or DEV_FLAG not in argv:
-        return False
-    os.environ[MAINTAINER_ENV] = "1"
-    return True
-
-
-def run_as_admin() -> int:
-    """Relaunch this program elevated.
-
-    Returns the raw ShellExecuteW result: > 32 means the elevated copy
-    started and this process should exit; SE_ERR_ACCESSDENIED means the
-    user dismissed the UAC prompt; any other small value is a real
-    failure. 0 if the call raised or the platform isn't Windows.
-
-    **The working-copy marker rides along as `DEV_FLAG`**, because the
-    environment does not survive the elevation.
-    """
-    if sys.platform != "win32":
-        return 0
-
-    try:
-        extra = ([DEV_FLAG]
-                 if os.environ.get(MAINTAINER_ENV)
-                 and DEV_FLAG not in sys.argv else [])
-        # Quoted the way the new process's C runtime splits them, so an
-        # argument holding a space or a quote arrives as one.
-        script = sys.executable
-        if getattr(sys, 'frozen', False):
-            params = subprocess.list2cmdline(sys.argv[1:] + extra)
-        else:
-            params = subprocess.list2cmdline(sys.argv + extra)
-
-        return ctypes.windll.shell32.ShellExecuteW(
-            None, "runas", script, params, None, 1
-        )
-    except Exception as e:
-        print(f"Failed to elevate: {e}")
-        return 0
-
-
-# Loopback port used as a process-wide single-instance lock. Picked from
-# the IANA dynamic/private range (49152-65535) at a value with no known
-# common-software collisions. The port is only bound for the lifetime of
-# the process; the OS frees it on exit (clean or crash), so we don't need
-# stale-lockfile cleanup the way a file-based scheme would.
-_SINGLE_INSTANCE_PORT = 53117
-
-
-def _acquire_single_instance_lock():
-    """Try to bind a localhost socket as a single-instance lock.
-
-    Returns the bound socket (which the caller must keep alive for the
-    lifetime of the program -- letting it go out of scope releases the
-    lock) on success, or None if another instance is already running.
-
-    A note on cross-platform behavior: SO_REUSEADDR is intentionally NOT
-    set, because we WANT the bind to fail when another instance holds
-    the port. On Linux/macOS that's the default; on Windows it's also the
-    default unless SO_REUSEADDR is explicitly set, so this works on all
-    three.
-    """
-    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    try:
-        s.bind(("127.0.0.1", _SINGLE_INSTANCE_PORT))
-        s.listen(1)
-        return s
-    except OSError:
-        s.close()
-        return None
-
-
-def _saved_ui_scale():
-    """The UI scale from settings, without building a manager for it.
-
-    `main` needs this before `tk.Tk()` and the app's own
-    `SettingsManager` is created hundreds of lines later, so the file is
-    read directly. A file that will not parse is read the way its
-    repair will read it, later in the launch; anything still unreadable
-    is the default -- a scale is not worth failing to start over.
-    """
-    path = _user_data_dir() / "settings" / "settings.json"
-    try:
-        with open(path, encoding="utf-8") as handle:
-            return json.load(handle).get("ui_scale", scaling.DEFAULT_SCALE)
-    except Exception:                       # missing, unreadable, malformed
-        salvaged = settings_repair.salvage(path)
-        return (salvaged or {}).get("ui_scale", scaling.DEFAULT_SCALE)
-
-
-HOSTS_DAMAGED_TITLE = "Hosts File May Be Damaged"
-
-
-def _offer_hosts_restore(say, admin, backups=None):
-    """Ask, before the window opens, about a hosts-file rewrite that never
-    finished.
-
-    The program rewrites the hosts file in place only where Windows
-    refuses to swap a new one in whole, and marks that write while it
-    runs (`capture/hosts.py`). A marker still there means the program
-    stopped in the middle: the file may have lost lines, and a player
-    who does not read hosts files would never know. So it is said
-    loudly, with the copy taken just before, and put back on a Yes.
-
-    `say(title, text, flags)` shows a native box and returns its button;
-    `admin()` says whether the file can be written. Without Administrator
-    rights the box says how to restore it and the marker stays, so the
-    elevated launch asks again.
-    """
-    from capture import hosts as hosts_file
-    from capture.constants import SERVERS
-    from capture.manager import hosts_backups_dir
-
-    backups = backups or hosts_backups_dir(_user_data_dir())
-    found = hosts_file.interrupted(backups)
-    if found is None:
-        return
-    hosts_path, copy = found
-
-    def lines(path):
-        try:
-            return len(hosts_file.read(path).splitlines())
-        except OSError:
-            return "?"
-
-    told = (f"Vribbels CZN Optimizer was rewriting the Windows hosts file "
-            f"when it last stopped, so the file may have lost lines.\n\n"
-            f"The hosts file now holds {lines(hosts_path)} lines; the copy "
-            f"taken just before holds {lines(copy)}.\n\n"
-            f"Hosts file: {hosts_path}\nCopy: {copy}\n\n")
-    if not admin():
-        say(HOSTS_DAMAGED_TITLE,
-            told + "Start the program as Administrator to be asked to put "
-            "the copy back, or copy it over the hosts file yourself.",
-            MB_OK | MB_ICONWARNING)
-        return
-    answer = say(HOSTS_DAMAGED_TITLE,
-                 told + "Put the copy back now?\n\nYes: restore it.\nNo: "
-                 "keep the file as it is. The copy stays where it is.",
-                 MB_YESNO | MB_ICONWARNING)
-    try:
-        hosts_file.settle(backups, restore=(answer == IDYES))
-        if answer == IDYES:
-            # The copy may hold the redirect the rewrite was taking out.
-            hosts_file.remove(
-                hosts_path, [h for c in SERVERS.values() for h in c.hosts],
-                backups, lambda line: None)
-    except (OSError, hosts_file.HostsError) as e:
-        say(HOSTS_DAMAGED_TITLE,
-            f"The copy could not be put back ({e}). Copy {copy} over "
-            f"{hosts_path} yourself, as Administrator.",
-            MB_OK | MB_ICONWARNING)
 
 
 def main():
@@ -2593,11 +1965,7 @@ def main():
         # keeps running.
         warn_root = tk.Tk()
         warn_root.withdraw()
-        messagebox.showwarning(
-            "Already Running",
-            "Another instance of Vribbels CZN Optimizer (Ikkoru) is already running.\n\n"
-            "Only one instance can run at a time."
-        )
+        messagebox.showwarning(ALREADY_RUNNING_TITLE, ALREADY_RUNNING_TEXT)
         warn_root.destroy()
         sys.exit(0)
 
@@ -2607,27 +1975,10 @@ def main():
     if (sys.platform == "win32" and not is_admin() and not audit_state
             and not OptimizerGUI._spacing_audit_wanted()):
         # Native dialogs, not tkinter's: creating a Tk root here and
-        # destroying it leaves the real window frozen (see _win_message).
-        response = _win_message(
-            "Administrator Required",
-            "This application needs Administrator privileges for the capture feature.\n\n"
-            "Do you want to restart with elevated permissions?\n\n"
-            "(Click 'No' to continue without capture functionality)",
-            MB_YESNO | MB_ICONQUESTION,
-        )
-
-        if response == IDYES:
-            ret = run_as_admin()
-            if ret > 32:
-                sys.exit(0)
-            if ret != SE_ERR_ACCESSDENIED:
-                # Dismissing the UAC prompt is a decision, not a failure;
-                # only report elevation that actually went wrong.
-                _win_message(
-                    "Elevation Failed",
-                    "Could not get administrator privileges.",
-                    MB_OK | MB_ICONWARNING,
-                )
+        # destroying it leaves the real window frozen (see
+        # `launch.win_message`).
+        if ask_to_elevate(_win_message):
+            sys.exit(0)
 
     if (sys.platform == "win32" and not audit_state
             and not OptimizerGUI._spacing_audit_wanted()):

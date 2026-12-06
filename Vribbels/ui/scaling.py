@@ -54,21 +54,23 @@ import ctypes
 import math
 import os
 
-# What the dropdown offers, and what each is worth. 200% is the one
-# whole multiple: every pixel doubles with no remainder, and the icon
-# assets double by nearest neighbour without a resample. Between it and
-# 100%, every distance rounds to a whole pixel (`px`), and the icons
-# are resampled (`image_utils._resample`).
-SCALE_CHOICES = ("100%", "125%", "150%", "175%", "200%")
-DEFAULT_SCALE = "100%"
+# What the dropdown offers, and what each is worth (`scale_choices`,
+# which the Qt shell reads too). At 200% the icon assets double by
+# nearest neighbour without a resample. Between it and 100%, every
+# distance rounds to a whole pixel (`px`), and the icons are resampled
+# (`image_utils._resample`).
+from scale_choices import (  # noqa: F401 (the Tk tabs read them here)
+    DEFAULT_SCALE, SCALE_CHOICES, parse,
+)
 
 # The window a fresh launch opens, and the smallest it may be
-# dragged to. At 100%, in device pixels -- `px` is what puts them
-# at the active scale. Here rather than in the GUI module because
-# the Setup & Settings tab's `Window Size` button restores the same number
-# and two copies of it would drift.
-WINDOW_W, WINDOW_H = 1550, 1000
-WINDOW_MIN_W, WINDOW_MIN_H = 1300, 800
+# dragged to (`views.shell`, which the Qt shell reads too). At 100%, in
+# device pixels -- `px` is what puts them at the active scale. Read
+# here by the GUI module and by the Setup & Settings tab's `Window
+# Size` button, which restores the same number.
+from views.shell import (  # noqa: F401 (the Tk shell reads them here)
+    WINDOW_H, WINDOW_MIN_H, WINDOW_MIN_W, WINDOW_W,
+)
 
 # Tk states font sizes in POINTS and Windows draws in pixels at 96 to
 # the inch. That ratio is what `tk scaling` holds.
@@ -95,21 +97,6 @@ TEXT_SCALING = {1.25: 1.604, 1.5: 1.938, 1.75: 2.160, 2: 2.493}
 # MUST be set before the first widget is built, because a widget takes
 # its padding at construction and nothing revisits it.
 _factor = 1
-
-
-def parse(word):
-    """The factor a choice word is worth: `200%` -> 2, `125%` -> 1.25.
-
-    A whole factor comes back as an int, so 100% and 200% compute
-    exactly as they always have. Anything this build does not offer is
-    1: a settings file carrying an unknown scale draws at the size
-    everything is measured at rather than stopping the launch.
-    """
-    spelled = str(word).strip()
-    if spelled not in SCALE_CHOICES:
-        return 1
-    value = int(spelled.rstrip("%")) / 100
-    return int(value) if value.is_integer() else value
 
 
 def set_scale(word):

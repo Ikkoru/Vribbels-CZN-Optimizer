@@ -7,8 +7,8 @@ asks first, so this says afterwards what moved, what was left though its
 default moved, and where the files went before they changed -- with
 Undo, which puts them back.
 
-`notice_text` is the words, apart from any widget, so a check can read
-them; `show` the dialog.
+The words are `views.defaults_notice`'s, which the Qt shell shares;
+`show` is the dialog.
 """
 
 import tkinter as tk
@@ -20,97 +20,17 @@ from .title_bar import apply_title_bar
 from .utils.button_width import BUTTON_W_LARGE, BUTTON_W_SMALL
 from .utils.escape import close_on_escape
 from .utils.scrolled_text import make_scrolled_text
-
-TITLE = "Settings updated"
-
-# Each kind of entry as the notice names it, in the order it lists them.
-GROUP_WORDS = {
-    "presets": "Gear Score presets",
-    "reworked": "Gear Score presets, for the game's new substat rolls",
-    "character_preset": "Combatant presets",
-    "optimizer_settings": "Combatant settings",
-    "settings": "Settings",
-}
-
-# An Optimizer setting as the Optimizer tab labels it.
-FIELD_WORDS = {
-    "optimize_for_level": "Optimize for LVL",
-    "extra_pct": "Extra share",
-    "dot_pct": "Agony share",
-    "fracture_pct": "Fracture/Scorched share",
-    "atk_def_split": "ATK/DEF split",
-    "shielding_healing_weight": "Shielding & Healing",
-    "force_main": "Force on a Slot",
-    "have_at_least": "Have at least",
-    "sets_selected": "Sets",
-    "max_flex_slots": "Max Flex Slots",
-    "set_effect_pcts": "set effect shares",
-    "avg_card_dmg_pct": "average Card DMG",
-    "avg_mult_buff_pct": "average buffs",
-    "avg_add_buff_pct": "average buffs",
-    "element_override": "Element override",
-}
-
-KEPT_HEADER = ("Left as they are, though their defaults changed (Restore "
-               "Defaults offers the new ones):")
-
-# The Setup & Settings switch, as its label reads on one line
-# (`setup_tab.FOLLOW_TEXT`).
-SWITCH_WORDS = "Update unchanged settings to new defaults automatically"
+# The words, which the Qt shell's notice shows too.
+from views.defaults_notice import (  # noqa: F401 (read here by checks)
+    FIELD_WORDS, GROUP_WORDS, KEPT_HEADER, SWITCH_WORDS, TITLE,
+    notice_text,
+)
 
 # The text's font, as the app's other text panels set it, and its size:
 # characters across, and the most lines it shows before it scrolls.
 FONT = ("Segoe UI Variable Small", 11)
 WIDTH = 80
 MAX_LINES = 18
-
-
-def _entries(entries):
-    """{group: [what, ...]} in `GROUP_WORDS`' order, an Optimizer entry
-    with the settings that moved after its name."""
-    out = {}
-    for entry in entries:
-        what = str(entry.get("label"))
-        fields = entry.get("fields")
-        if fields:
-            words = []
-            for field in fields:
-                word = FIELD_WORDS.get(field, field)
-                if word not in words:
-                    words.append(word)
-            what = f"{what} ({', '.join(words)})"
-        out.setdefault(entry.get("kind"), []).append(what)
-    return {kind: out[kind] for kind in GROUP_WORDS if kind in out}
-
-
-def notice_text(report, folder_word="settings"):
-    """What `report` (`defaults_sync.report`) says, as the notice's
-    lines: the backup first, where it is found if anything went wrong,
-    then what was updated and what was left. "" where it says
-    nothing."""
-    if not report:
-        return ""
-    lines = []
-    updated, kept = _entries(report.updated), _entries(report.kept)
-    if updated:
-        lines.append("Settings you never changed now have this version's "
-                     "defaults.")
-    if report.backup is not None:
-        lines.append("Your files as they were: "
-                     f"{folder_word}\\{report.backup.parent.name}\\"
-                     f"{report.backup.name}")
-    for header, groups in ((None, updated), (KEPT_HEADER, kept)):
-        if not groups:
-            continue
-        if lines:
-            lines.append("")
-        if header:
-            lines.append(header)
-        lines += [f"{GROUP_WORDS[kind]}: {', '.join(names)}"
-                  for kind, names in groups.items()]
-    if updated:
-        lines += ["", f"Setup & Settings turns this off: {SWITCH_WORDS}."]
-    return "\n".join(lines)
 
 
 def _wrapped_lines(text, font, width):

@@ -101,6 +101,9 @@ from checks import (                                    # noqa: E402
     check_no_flash,
     check_optimizer_parity,
     check_optimizer_exact,
+    check_qt_spacing_audit,
+    check_qt_shell,
+    check_qt_capture_bridge,
     check_optimizer_starts_unselected,
     check_period_items,
     check_potential_nodes,
@@ -148,6 +151,7 @@ from checks import (                                    # noqa: E402
     check_scale_runs,
     check_wire_catalogue_reads,
     check_views_are_plain,
+    check_qt_spacing_names,
 )
 
 # Cheapest and most locally-caused first, so a broken edit reports
@@ -159,6 +163,7 @@ CHECKS = [
     check_lint,
     check_wire_catalogue_reads,
     check_views_are_plain,
+    check_qt_spacing_names,
     check_sortie_progress,
     check_spacing_markers,
     check_spacing_registry,
@@ -258,6 +263,9 @@ CHECKS = [
     check_unowned_combatants,
     check_affinity,
     check_breakdown_reconciles,
+    check_qt_spacing_audit,
+    check_qt_shell,
+    check_qt_capture_bridge,
     check_optimizer_parity,
     check_optimizer_exact,
 ]

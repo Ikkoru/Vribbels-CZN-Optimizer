@@ -14,8 +14,8 @@ simply absent, or present where it means nothing:
     ceiling one decimal higher that prints the same is no find;
   * below the level, nothing is weighed at all.
 
-`_beats_equipped` is the main window's, called here on a stand-in with
-just the attributes it reads, and the scoring functions it calls are
+`upgraded_line.beats_equipped`, which both windows call, is called
+here on a stand-in with just the attributes it reads, and the scoring functions it calls are
 replaced by a table -- the scoring is the Memory Fragments tab's, and
 held elsewhere. What is held here is who is compared with what.
 """
@@ -36,7 +36,7 @@ def _fragment(fid, char=0, slot=SLOT, level=0):
 
 def run():
     add_source_to_path()
-    import czn_optimizer_gui as gui
+    import upgraded_line as line
 
     upgraded = _fragment(1, char=105, level=3)
     worn = [
@@ -56,28 +56,28 @@ def run():
     scored = [(40.0, 81.0, name) for name in
               ("Solo", "Close", "Empty", "Self", "Shared", "Nobody")]
 
-    saved = gui.compute_gs_bounds, gui.compute_fragment_potential
-    gui.compute_gs_bounds = lambda weights, exclude_stat=None: (0, 1)
-    gui.compute_fragment_potential = (
+    saved = line.compute_gs_bounds, line.compute_fragment_potential
+    line.compute_gs_bounds = lambda weights, exclude_stat=None: (0, 1)
+    line.compute_fragment_potential = (
         lambda fragment, weights, bounds: (0.0, ceilings[fragment.id]))
     try:
-        got = gui.OptimizerGUI._beats_equipped(window, upgraded, scored)
-        upgraded.level = gui.MYTHIC_FROM_LEVEL - 1
-        below = gui.OptimizerGUI._beats_equipped(window, upgraded, scored)
+        got = line.beats_equipped(window, upgraded, scored)
+        upgraded.level = line.MYTHIC_FROM_LEVEL - 1
+        below = line.beats_equipped(window, upgraded, scored)
     finally:
-        gui.compute_gs_bounds, gui.compute_fragment_potential = saved
+        line.compute_gs_bounds, line.compute_fragment_potential = saved
 
     failures = []
     want = {"Solo"}
     if got != want:
         failures.append(
-            f"a +{gui.MYTHIC_FROM_LEVEL} fragment reaching 81 is marked as "
+            f"a +{line.MYTHIC_FROM_LEVEL} fragment reaching 81 is marked as "
             f"beating the wearers of {sorted(got)}, not {sorted(want)}: "
             f"`Solo` wears 80; `Empty` wears nothing in the slot; `Close` "
             f"wears 80.6, which prints as 81; `Self` wears this very "
             f"fragment; `Shared` has two combatants; `Nobody` has none.")
     if below:
         failures.append(
-            f"a fragment below +{gui.MYTHIC_FROM_LEVEL} is marked as "
+            f"a fragment below +{line.MYTHIC_FROM_LEVEL} is marked as "
             f"beating {sorted(below)}. Nothing is weighed that early.")
     return failures

@@ -47,7 +47,7 @@ TCL_DATAS = (
 # installed (every image shipped is a PNG); the rest is the standard
 # library's test, help and REPL machinery.
 EXCLUDES = ("numpy", "PIL._avif", "PIL._webp", "unittest", "pydoc_data",
-            "xmlrpc", "_pyrepl")
+            "xmlrpc", "_pyrepl", "PySide6", "shiboken6")
 
 HIDDEN_IMPORTS = ("PIL._tkinter_finder",)
 
@@ -60,13 +60,77 @@ HIDDEN_IMPORTS = ("PIL._tkinter_finder",)
 # into the exe without a word.
 DROP = ()
 
+# ------------------------------------------------------------ the Qt shell
+#
+# The port's exe (`plan_qt_port.md`), built beside the Tk one until it
+# replaces it: `build_exe.py --qt`, which sets `VARIANT_ENV` for the
+# spec. The same data; no Tcl/Tk, and of Qt only what a Widgets program
+# drawing with Fusion uses.
+VARIANT_ENV = "VRIBBELS_EXE_VARIANT"
 
-def datas(root):
-    """`DATAS`, and `TCL_DATAS` where present, as the spec's absolute
-    (source, destination) pairs under `root`."""
+QT_NAME = "Vribbels_CZN_Optimizer_Ikkoru_Qt"
+QT_ENTRY = "czn_optimizer_qt.py"
+# Tk and Pillow's bridge to it are the other program's; QtNetwork is
+# nothing's (the update check is urllib's, over Python's own ssl).
+QT_EXCLUDES = tuple(e for e in EXCLUDES if e not in ("PySide6", "shiboken6")
+                    ) + ("tkinter", "_tkinter", "PIL._tkinter_finder",
+                         "PySide6.QtNetwork")
+QT_HIDDEN_IMPORTS = ()
+# What PySide6's hook collects and the shell never loads:
+#   translations/        Qt's own strings in other languages
+#   opengl32sw.dll       software OpenGL; Widgets paint with raster
+#   tls/, networkinformation/, Qt6Network.dll, libssl-3-x64.dll,
+#   libcrypto-3-x64.dll  Qt's networking and its OpenSSL copy
+#                        (Python's own libssl-3.dll stays, for urllib)
+#   Qt6Svg.dll, iconengines/, imageformats but qico
+#                        every image shipped is a PNG, built into QtGui
+#   platforms but qwindows  so `--shot` (offscreen) runs from source only
+#   generic/             touch-screen input
+#   styles/              the Windows 11 style; the shell draws with Fusion
+_IMAGEFORMATS = ("qgif", "qicns", "qjpeg", "qsvg", "qtga", "qtiff",
+                 "qwbmp", "qwebp")
+_PLATFORMS = ("qdirect2d", "qminimal", "qoffscreen")
+QT_DROP = (
+    "PySide6/translations/", "PySide6/opengl32sw.dll",
+    "PySide6/plugins/tls/", "PySide6/plugins/networkinformation/",
+    "PySide6/plugins/generic/", "PySide6/plugins/styles/",
+    "PySide6/plugins/iconengines/", "PySide6/Qt6Network.dll",
+    "PySide6/Qt6Svg.dll", "libssl-3-x64.dll", "libcrypto-3-x64.dll",
+) + tuple(f"PySide6/plugins/imageformats/{n}.dll" for n in _IMAGEFORMATS
+          ) + tuple(f"PySide6/plugins/platforms/{n}.dll" for n in _PLATFORMS)
+
+
+class Variant:
+    """One exe's build: what the spec hands PyInstaller."""
+
+    def __init__(self, name, entry, excludes, hidden_imports, drop_,
+                 tcl):
+        self.NAME, self.ENTRY = name, entry
+        self.EXCLUDES, self.HIDDEN_IMPORTS = excludes, hidden_imports
+        self.DROP, self.tcl = drop_, tcl
+
+    def datas(self, root):
+        return datas(root, tcl=self.tcl)
+
+
+def variant(word=None):
+    """The build `word` names ("tk", the default, or "qt"). Read when
+    called, so a check that patches a list here sees it in the spec."""
+    word = word or "tk"
+    if word not in ("tk", "qt"):
+        raise ValueError(f"no exe variant {word!r}: tk or qt")
+    if word == "qt":
+        return Variant(QT_NAME, QT_ENTRY, QT_EXCLUDES, QT_HIDDEN_IMPORTS,
+                       QT_DROP, tcl=False)
+    return Variant(NAME, ENTRY, EXCLUDES, HIDDEN_IMPORTS, DROP, tcl=True)
+
+
+def datas(root, tcl=True):
+    """`DATAS`, and `TCL_DATAS` where present (and `tcl`), as the
+    spec's absolute (source, destination) pairs under `root`."""
     root = Path(root)
     pairs = list(DATAS) + [(src, dest) for src, dest in TCL_DATAS
-                           if (root / src).is_dir()]
+                           if tcl and (root / src).is_dir()]
     return [(str(root / src), dest) for src, dest in pairs]
 
 

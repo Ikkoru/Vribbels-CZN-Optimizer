@@ -1,0 +1,431 @@
+"""The main window: the tab bar, each tab built when first needed, the
+capture bridge, and what a launch says once the window is up.
+
+**Tabs are built lazily.** Each is a slot holding an empty page until
+it is first shown, or until the window is idle after startup and a
+timer builds the next one unseen (`IDLE_BUILD_MS`). A build runs inside
+the tab switch's slot, before control returns to the event loop, so
+nothing paints a half-built page: the first paint of a page is of the
+whole of it. `check_qt_shell` holds that by watching paint events.
+
+**What a launch says, it says after the first paint** (`after_show`):
+a modal dialog raised during construction would have no window to sit
+over. In order: settings files repaired, defaults that would not
+install, the game data's problems, then once the client read settles,
+what the startup sync changed and (from source) where the client and
+the tables part; the update check whenever GitHub answers.
+
+Until each tab is ported, `PLACEHOLDERS` builds it: a page saying so.
+"""
+
+import sys
+import threading
+
+from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtWidgets import (QLabel, QMainWindow, QMessageBox,
+                               QTabWidget, QWidget)
+
+import defaults_sync
+import error_log
+import launch
+import perf_log
+import release_check
+from views import shell
+
+from . import notices, spacing, theme
+
+# How long the window waits between building one unbuilt tab and the
+# next, once it is idle after startup.
+IDLE_BUILD_MS = 50
+# How often a launch looks for the client read's answer, and how many
+# times before it gives up and the shipped names stand.
+CLIENT_POLL_MS = 100
+CLIENT_POLLS = 600
+
+
+class Placeholder(QWidget):
+    """A tab not ported yet: its title and nothing else."""
+
+    def __init__(self, key, parent=None):
+        super().__init__(parent)
+        self.setObjectName(f"placeholder_{key}")
+        layout = spacing.vbox(self, spacing.ROWS, spacing.EDGE)
+        heading = QLabel(shell.TITLES[key], self)
+        heading.setFont(theme.font("heading"))
+        note = QLabel("Not ported to Qt yet.", self)
+        # Disabled for its colour: the palette's dim foreground.
+        note.setEnabled(False)
+        layout.addWidget(heading)
+        layout.addWidget(note)
+        layout.addStretch(1)
+
+
+def _placeholder(key):
+    return lambda window: Placeholder(key)
+
+
+# key -> a function of the window making that tab's page. A ported tab
+# replaces its entry.
+PLACEHOLDERS = {key: _placeholder(key) for key, _title in shell.TABS}
+
+
+class TabSlot:
+    """One tab: an empty holder page in the tab bar until the tab is
+    built into it."""
+
+    def __init__(self, key, factory):
+        self.key = key
+        self.factory = factory
+        self.holder = QWidget()
+        self.holder.setObjectName(f"slot_{key}")
+        self.layout = spacing.vbox(self.holder, spacing.NONE, spacing.NONE)
+        self.tab = None
+
+    def build(self, window):
+        """The tab, built into its holder if it is not yet. Painting is
+        held off around the build only where the holder is on screen:
+        Qt paints nothing until the slot returns, and this makes that
+        hold for a build that pumps events itself."""
+        if self.tab is not None:
+            return self.tab
+        showing = self.holder.isVisible()
+        if showing:
+            self.holder.setUpdatesEnabled(False)
+        try:
+            self.tab = self.factory(window)
+            self.layout.addWidget(self.tab)
+        finally:
+            if showing:
+                self.holder.setUpdatesEnabled(True)
+        window.tab_built.emit(self.key)
+        return self.tab
+
+
+class _Answer(QObject):
+    """A worker's answer, delivered on the window's thread."""
+
+    arrived = Signal(object)
+
+
+class MainWindow(QMainWindow):
+    """The window over one `AppCore`."""
+
+    tab_built = Signal(str)
+
+    def __init__(self, core, capture_manager=None, factories=None,
+                 quiet=False):
+        super().__init__()
+        self.core = core
+        # A check's window: nothing raised, nothing asked of GitHub.
+        self.quiet = quiet
+        self.notices = []
+        self.setWindowTitle(shell.WINDOW_TITLE)
+        self._size_to_screen()
+        self.tabs = QTabWidget(self)
+        self.tabs.setObjectName("tabs")
+        self.tabs.setDocumentMode(True)
+        self.setCentralWidget(self.tabs)
+        factories = dict(PLACEHOLDERS, **(factories or {}))
+        self.slots = {}
+        for key, title in shell.TABS:
+            slot = TabSlot(key, factories[key])
+            self.slots[key] = slot
+            # "&" marks a keyboard mnemonic in a tab's text; "&&" is
+            # the character ("Setup & Settings").
+            self.tabs.addTab(slot.holder, title.replace("&", "&&"))
+        self.tabs.currentChanged.connect(self._on_tab_changed)
+        self._idle = QTimer(self)
+        self._idle.setSingleShot(True)
+        self._idle.timeout.connect(self._build_next_unbuilt)
+
+        self.capture_manager = capture_manager
+        self.bridge = None
+        if capture_manager is not None:
+            from .capture_bridge import CaptureBridge
+            self.bridge = CaptureBridge(capture_manager, self.reload_latest,
+                                        core, parent=self)
+            # The first error of a session: where the log is, once.
+            error_log.first_write_callback = lambda path: \
+                self.bridge.line.emit(
+                    f"[!] An error was recorded in {path}. Attach that "
+                    f"file to a bug report.", "warning", None)
+
+        self._open_first_tab()
+
+    def _open_first_tab(self):
+        """The tab a launch opens on, built now; the rest wait. A first
+        launch opens on the setup steps."""
+        settings = self.core.settings_manager
+        first = shell.FIRST_TAB
+        if not settings.get("first_launch_done"):
+            first = shell.FIRST_LAUNCH_TAB
+            settings.set("first_launch_done", True)
+        self.tabs.setCurrentWidget(self.slots[first].holder)
+        self.slots[first].build(self)
+
+    # ------------------------------------------------------------ size
+
+    def _size_to_screen(self):
+        """The default size and the minimum, each no larger than the
+        screen's working area, and the window centred in it.
+
+        The sizes are logical pixels, which a scaled display or a UI
+        scale make larger on the glass than a smaller screen can hold.
+        The position is not left to Windows: on a desktop whose monitors
+        differ in scale, the default position can be read against
+        another monitor's, and Qt then opens the window that monitor's
+        scale times too large, mostly off every screen."""
+        screen = self.screen()
+        room = screen.availableGeometry() if screen is not None else None
+
+        def fit(width, height):
+            if room is None:
+                return width, height
+            return min(width, room.width()), min(height, room.height())
+
+        self.setMinimumSize(*fit(shell.WINDOW_MIN_W, shell.WINDOW_MIN_H))
+        width, height = fit(shell.WINDOW_W, shell.WINDOW_H)
+        self.resize(width, height)
+        if room is not None:
+            self.move(room.x() + (room.width() - width) // 2,
+                      room.y() + (room.height() - height) // 2)
+
+    # ------------------------------------------------------------ tabs
+
+    def tab(self, key):
+        """A tab's page, or None where it is not built yet."""
+        return self.slots[key].tab
+
+    def build_tab(self, key):
+        return self.slots[key].build(self)
+
+    def _on_tab_changed(self, index):
+        holder = self.tabs.widget(index)
+        for slot in self.slots.values():
+            if slot.holder is holder:
+                slot.build(self)
+                return
+
+    def build_unbuilt_when_idle(self):
+        """Every tab not built yet, one per idle moment, unseen."""
+        self._idle.start(IDLE_BUILD_MS)
+
+    def _build_next_unbuilt(self):
+        for slot in self.slots.values():
+            if slot.tab is None:
+                slot.build(self)
+                self._idle.start(IDLE_BUILD_MS)
+                return
+
+    # ------------------------------------------------------------ data
+
+    def load_latest(self):
+        """The newest snapshot, into the optimizer, at startup. Says so
+        where it will not load."""
+        if self.capture_manager is None:
+            return False
+        latest = self.capture_manager.get_latest_capture()
+        if not latest:
+            return False
+        try:
+            self.core.load(latest)
+        except Exception as exc:                         # noqa: BLE001
+            error_log.note(f"loading {latest}", exc)
+            self.warn("Error", f"Failed to load: {exc}")
+            return False
+        return True
+
+    def reload_latest(self):
+        """A capture's save: the newest snapshot again. The bridge runs
+        this on the window's thread and records what it raises."""
+        latest = self.capture_manager.get_latest_capture()
+        if latest:
+            self.core.load(latest)
+
+    # ------------------------------------------------------------ notices
+
+    def warn(self, title, text):
+        """A warning over the window; under a check, only kept."""
+        self.notices.append((title, text))
+        if self.quiet:
+            return None
+        return notices.message(self, title, text)
+
+    def after_show(self):
+        """What a launch says once the window is painted, and the work
+        that waits for that. Call once, after `show`."""
+        for notice in (self.core.repairs_notice(), self.core.sync_notice()):
+            if notice:
+                self.warn(*notice)
+        self._start_data_check()
+        self.core.client_read()
+        self._client_polls = 0
+        self._client_timer = QTimer(self)
+        self._client_timer.timeout.connect(self._poll_client)
+        self._client_timer.start(CLIENT_POLL_MS)
+        if not self.quiet:
+            self._start_update_check()
+        self.build_unbuilt_when_idle()
+
+    def _start_data_check(self):
+        """The game data's value checks, on a worker; a warning with
+        what they found, where they found anything."""
+        answer = _Answer(self)
+        answer.arrived.connect(self._data_checked)
+        self._data_answer = answer
+
+        def work():
+            try:
+                from game_data_validator import find_data_problems
+                problems = find_data_problems()
+            except Exception as exc:                     # noqa: BLE001
+                problems = [f"the data check itself failed: "
+                            f"{type(exc).__name__}: {exc}"]
+            answer.arrived.emit(problems)
+
+        threading.Thread(target=work, daemon=True, name="data check").start()
+
+    def _data_checked(self, problems):
+        if problems:
+            from game_data_validator import format_problem_report
+            self.warn("Game data problems", format_problem_report(problems))
+
+    def _poll_client(self):
+        """The client read's answer, once the worker has one: laid over
+        the shipped facts, then the presets follow the client's rolls,
+        then the settings notice. Gives up after a minute."""
+        self._client_polls += 1
+        if self.core.client_reading and self._client_polls < CLIENT_POLLS:
+            return
+        self._client_timer.stop()
+        self.core.apply_client_facts()
+        _changed, moved = self.core.presets_follow_client()
+        if moved and not getattr(sys, "frozen", False):
+            self.warn("Substat rolls moved", launch.ROLLS_MOVED)
+        self._report_defaults_updates()
+        self._report_client_parts()
+
+    def _report_defaults_updates(self):
+        report = defaults_sync.report
+        if not report:
+            return
+        self.notices.append((notices.defaults_notice.TITLE,
+                             notices.defaults_notice.notice_text(report)))
+        if self.quiet:
+            return
+        self.defaults_dialog = notices.defaults_notice_dialog(
+            self, report, on_undo=self._undo_defaults_update,
+            on_open=self.core.open_settings_backup)
+
+    def _undo_defaults_update(self):
+        restored = self.core.undo_defaults_update()
+        if not restored:
+            return
+        text = ("Your settings are as they were before this launch, and "
+                "those changes will not be made again.")
+        if "settings.json" in restored:
+            text += ("\n\nRestart the program for every restored setting "
+                     "to show.")
+        self.notices.append(("Settings put back", text))
+        if not self.quiet:
+            notices.message(self, "Settings put back", text,
+                            QMessageBox.Information)
+
+    def _report_client_parts(self):
+        """From source only: where the game client and the program's
+        tables part, worked out on a worker (`launch.client_parts_text`),
+        then said."""
+        if getattr(sys, "frozen", False) or self.quiet:
+            return
+        import game_client
+        try:
+            from views import checklist
+            raw = getattr(self.core.optimizer, "raw_data", None)
+            limits = checklist.limit_mismatches(raw or None)
+        except Exception as exc:                         # noqa: BLE001
+            perf_log.log("limit_mismatches:FAILED", error=repr(exc))
+            limits = []
+        try:
+            install = game_client.find_install(
+                self.core.settings_manager.get("game_client_dir", "")
+                or None)
+        except Exception as exc:                         # noqa: BLE001
+            perf_log.log("game_client:FAILED", error=repr(exc))
+            install = None
+        answer = _Answer(self)
+        self._parts_answer = answer
+
+        def say(parts):
+            text = launch.client_parts_text(
+                *parts, limits,
+                launch.unpreset_combatants(self.core.defaults_dir))
+            if text:
+                self.warn(launch.CLIENT_PARTS_TITLE, text)
+
+        answer.arrived.connect(say)
+        if not launch.CLIENT_TOOL.exists() or install is None:
+            say((None, [], []))
+            return
+
+        def work():
+            from game_data import from_client
+            build = game_client.build_of(install)
+            ship = launch.ship_wanted(build, game_client.facts_build(),
+                                      getattr(from_client, "BUILD", 0))
+            shipped = launch.run_client_tool(install, "--ship") \
+                if ship else []
+            answer.arrived.emit(
+                (build, shipped, launch.run_client_tool(install, "--audit")))
+
+        threading.Thread(target=work, daemon=True, name="client parts").start()
+
+    def _start_update_check(self, fetch=release_check.fetch_latest):
+        """Ask GitHub for the latest release once, and announce a newer
+        one (`release_check`). Not where this version's updates were
+        ignored."""
+        sm = self.core.settings_manager
+        current = release_check.current_version()
+        if not current or not release_check.startup_check_due(sm, current):
+            return
+        answer = _Answer(self)
+        self._update_answer = answer
+
+        def arrived(result):
+            latest, _when, error = release_check.record_result(sm, result)
+            if error or not latest or not release_check.is_newer(
+                    latest, current):
+                return
+            import webbrowser
+            self.update_dialog = notices.update_notice(
+                self, latest, current,
+                on_open=lambda: webbrowser.open(
+                    release_check.RELEASES_HTML_URL),
+                on_ignore=lambda: sm.set(release_check.IGNORE_KEY, current))
+
+        answer.arrived.connect(arrived)
+        threading.Thread(target=lambda: answer.arrived.emit(fetch()),
+                         daemon=True, name="update check").start()
+
+    # ------------------------------------------------------------ closing
+
+    def session_ending(self, *_args):
+        """Windows is ending the session: take a capture down with no
+        dialog, since nobody is there to answer one. A shutdown never
+        passes through `closeEvent`, and a capture left running keeps
+        the hosts redirect until the next elevated launch."""
+        manager = self.capture_manager
+        if manager is not None and manager.is_capturing():
+            manager.stop_capture()
+
+    def closeEvent(self, event):
+        manager = self.capture_manager
+        if manager is not None and manager.is_capturing():
+            answer = QMessageBox.question(
+                self, "Confirm Exit",
+                "Capture is still running. Stop and exit?")
+            if answer != QMessageBox.Yes:
+                event.ignore()
+                return
+            manager.stop_capture()
+        event.accept()
+

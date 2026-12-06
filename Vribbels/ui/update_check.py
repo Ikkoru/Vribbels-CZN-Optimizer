@@ -7,62 +7,39 @@ newer release. The hosting tab builds the panel and packs `.panel`;
 `OptimizerGUI` starts the launch check after the reveal, since the
 Setup & Settings tab may not be built until later.
 
-How the check works
-===================
-A background thread runs `fetch_latest`, which fetches
-    https://api.github.com/repos/<repo>/releases/latest
-with urllib -- no third-party dependency -- and parses the JSON. The
-answer goes back through a queue, which the main thread drains on a
-poll.
+The request, the version comparison and what a check records are
+`release_check`'s, which the Qt shell shares; here are the widgets.
 
-**Nothing touches a widget off the main thread.** Tk is single-threaded
-and a config call from the worker is a crash with no traceback anyone
-sees; the queue is what keeps the two apart.
+A background thread runs the request, and the answer goes back through
+a queue, which the main thread drains on a poll. **Nothing touches a
+widget off the main thread.** Tk is single-threaded and a config call
+from the worker is a crash with no traceback anyone sees; the queue is
+what keeps the two apart.
 
-The last result is persisted through the settings manager under
-`update_latest_version` and `update_last_checked` (`record_result`), so
-the labels populate on the next launch without a network round trip.
-
-The launch check
-================
 `StartupCheck` runs one check per launch and, where the release is
 newer than this build, shows `show_notice`: open the releases page,
-ignore it this time, or ignore it until the program is updated. The last
-stores this build's version under `IGNORE_KEY`, and a launch of that
-same version makes no request at all (`startup_check_due`), so the
-choice also stops the launch's request to GitHub. A different version,
-newer or older, checks again. The panel's Check Now is unaffected.
-
-Version comparison
-==================
-`packaging` is third-party, so the comparison here is a naive tuple of
-the dot-separated numeric prefix. **The prefix has to be extracted
-first**: this fork's own version string reads
-`v1.0.0 (forked from v1.7.0)`, and splitting that on `.` attaches
-` (forked from v1` to the third component -- which compares as newer
-than itself and reports a phantom update.
+ignore it this time, or ignore it until the program is updated
+(`release_check.IGNORE_KEY`). The panel's Check Now is unaffected.
 """
 
-import json
 import queue
 import threading
 import tkinter as tk
-import urllib.error
-import urllib.request
 import webbrowser
-from datetime import datetime
 from tkinter import ttk
 
 from ui.scaling import px
 from ui.title_bar import apply_title_bar
+# The request, the comparison and the notice's words, which the Qt
+# shell shares.
+from release_check import (  # noqa: F401 (read here by checks)
+    GITHUB_REPO, IGNORE_KEY, IGNORE_TEXT, LATER_TEXT, NOTICE_TITLE,
+    OPEN_TEXT, RELEASES_API_URL, RELEASES_HTML_URL, current_version,
+    fetch_latest, format_age, is_newer, notice_text, record_result,
+    startup_check_due, version_core,
+)
 from ui.utils.button_width import BUTTON_W_LARGE
 from ui.utils.escape import close_on_escape
-
-# GitHub releases endpoint for this fork. Replace the slug if the fork
-# ever migrates -- everything else here flows from this constant.
-GITHUB_REPO = "Ikkoru/Vribbels-CZN-Optimizer"
-RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
-RELEASES_HTML_URL = f"https://github.com/{GITHUB_REPO}/releases"
 
 # How often the main thread looks for a finished check, in ms. Cheap:
 # it drains an empty queue and re-arms.
@@ -117,157 +94,7 @@ PITCH_BUTTON = 6     # spacing: config panel row ↕ row -- label, button ↕
 RESERVED_READINGS = ("999 days ago", "59 minutes ago", "59 seconds ago")
 
 
-def version_core(version: str) -> str:
-    """The numeric `x.y.z` core of a version string.
-
-    Drops a leading `v` and stops at the first character that is
-    neither a digit nor a dot, which is what makes
-    `v1.0.0 (forked from v1.7.0)` compare equal to a tag of `1.0.0`.
-    """
-    if not version:
-        return ""
-    out = []
-    for char in version.lstrip("vV").strip():
-        if char.isdigit() or char == ".":
-            out.append(char)
-        else:
-            break
-    return "".join(out).rstrip(".")
-
-
-def is_newer(latest: str, current: str) -> bool:
-    """True where `latest` is a higher version than `current`.
-
-    Anything unparseable is not newer: an update the program cannot be
-    sure of is one it should not announce.
-    """
-    def parts(version):
-        out = []
-        for piece in version_core(version).split("."):
-            if not piece.isdigit():
-                break
-            out.append(int(piece))
-        return tuple(out)
-
-    try:
-        return parts(latest) > parts(current)
-    except Exception:                       # noqa: BLE001
-        return False
-
-
-def format_age(iso_ts: str) -> str:
-    """An ISO timestamp as a relative age, or `Never`."""
-    if not iso_ts:
-        return "Never"
-    try:
-        when = datetime.fromisoformat(iso_ts)
-    except (ValueError, TypeError):
-        return "Never"
-    seconds = int((datetime.now() - when).total_seconds())
-    if seconds < 30:
-        return "Just now"
-    if seconds < 60:
-        return f"{seconds} seconds ago"
-    if seconds < 3600:
-        minutes = seconds // 60
-        return f"{minutes} minute{'s' if minutes != 1 else ''} ago"
-    if seconds < 86400:
-        hours = seconds // 3600
-        return f"{hours} hour{'s' if hours != 1 else ''} ago"
-    days = seconds // 86400
-    return f"{days} day{'s' if days != 1 else ''} ago"
-
-
-def current_version() -> str:
-    """This build's version string, or "" where there is none."""
-    try:
-        from version import __version__
-        return str(__version__)
-    except ImportError:
-        return ""
-
-
-def fetch_latest() -> dict:
-    """The latest release's tag, from GitHub: `{"ok": True, "latest":
-    tag}`, or `{"ok": False, "error": why}`. Blocks for up to the
-    request's timeout, so it runs on a worker."""
-    try:
-        request = urllib.request.Request(
-            RELEASES_API_URL,
-            headers={
-                "Accept": "application/vnd.github+json",
-                # The API requires a UA and urllib sets none.
-                "User-Agent": "Vribbels-CZN-Optimizer",
-            },
-        )
-        with urllib.request.urlopen(request, timeout=10) as response:
-            data = json.loads(response.read().decode("utf-8"))
-        tag = (data.get("tag_name") or "").strip()
-        if not tag:
-            return {"ok": False, "error": "No tag_name in response"}
-        return {"ok": True, "latest": tag}
-    except urllib.error.HTTPError as exc:
-        # 404 is "this repo has published no releases", which is a
-        # different answer from a server that failed.
-        return {"ok": False, "error": (
-            "No releases published yet on this repo" if exc.code == 404
-            else f"HTTP {exc.code}")}
-    except urllib.error.URLError as exc:
-        return {"ok": False, "error": f"Network: {exc.reason}"}
-    except Exception as exc:                # noqa: BLE001
-        return {"ok": False, "error": str(exc)}
-
-
-def record_result(settings_manager, result):
-    """Persist a finished check and return what the panel renders from
-    it: `(latest, checked_at, error)`.
-
-    **The cached version is not cleared by a failure.** A check that
-    could not reach GitHub says nothing about what the last one found,
-    and blanking it would read as "no release exists".
-    """
-    now_iso = datetime.now().isoformat()
-    if settings_manager is not None:
-        settings_manager.set("update_last_checked", now_iso)
-    if result.get("ok"):
-        latest = (result.get("latest") or "").lstrip("vV")
-        if settings_manager is not None:
-            settings_manager.set("update_latest_version", latest)
-        return latest, now_iso, None
-    cached = (settings_manager.get("update_latest_version")
-              if settings_manager is not None else None)
-    return cached, now_iso, result.get("error") or "Unknown error"
-
-
 # ------------------------------------------------------------ the launch
-
-# The settings key "Ignore Until Updated" writes: the version that was
-# running when it was chosen.
-IGNORE_KEY = "update_ignored_in"
-
-NOTICE_TITLE = "Update available"
-
-# The notice's three choices, as the buttons read.
-OPEN_TEXT = "Open Releases Page"
-LATER_TEXT = "Ignore This Time"
-IGNORE_TEXT = "Ignore Until Updated"
-
-
-def startup_check_due(settings_manager, current) -> bool:
-    """Whether this launch checks for an update: not where the user
-    chose to ignore updates while running this same version."""
-    if settings_manager is None:
-        return True
-    ignored = settings_manager.get(IGNORE_KEY) or ""
-    return not (ignored and current
-                and version_core(ignored) == version_core(current))
-
-
-def notice_text(latest, current) -> str:
-    """The notice's words for a release `latest` over this `current`."""
-    return (f"Version {version_core(latest)} has been released.\n"
-            f"You have version {version_core(current)}.")
-
 
 def show_notice(root, colors, latest, current, *, on_open, on_ignore):
     """Show the update notice centred on `root`, and return the dialog.

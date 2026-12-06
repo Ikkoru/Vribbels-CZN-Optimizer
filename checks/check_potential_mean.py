@@ -253,8 +253,7 @@ def run():
         failures.append("a fragment with nothing left to roll has a likely "
                         "band other than its own GS at both ends.")
 
-    from czn_optimizer_gui import OptimizerGUI
-    phrase = OptimizerGUI._potentials_phrase
+    from upgraded_line import potentials_phrase as phrase
     ranged = [(21.0, 80.0, "Rei")]
     if phrase(ranged) != "Highest Potential: 21-80 Rei":
         failures.append(f"the Upgraded line without averages reads "
