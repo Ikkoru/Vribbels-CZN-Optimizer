@@ -63,14 +63,17 @@ class LevelsPanel(QWidget):
         block.addLayout(row)
         outer.addLayout(block)
 
-        # Items of one set: buttons in a row.
+        # Items of one set, side by side: buttons, then checkboxes.
         block = spacing.vbox(None, spacing.ROWS)
-        block.addWidget(_caption(spacing.SET, "items of one set", self))
-        row = spacing.hbox(None, spacing.SET)
-        for text in ("Optimize", "Cancel", "Compare"):
-            row.addWidget(QPushButton(text, self))
-        row.addStretch(1)
-        block.addLayout(row)
+        block.addWidget(_caption(spacing.SET, "items of one set across",
+                                 self))
+        for kind, texts in ((QPushButton, ("Optimize", "Cancel", "Compare")),
+                            (QCheckBox, ("Slot IV", "Slot V", "Slot VI"))):
+            row = spacing.hbox(None, spacing.SET)
+            for text in texts:
+                row.addWidget(kind(text, self))
+            row.addStretch(1)
+            block.addLayout(row)
         outer.addLayout(block)
 
         # Groups in one panel, side by side.
