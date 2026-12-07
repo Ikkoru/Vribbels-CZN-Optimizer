@@ -68,6 +68,38 @@ Nothing earlier carries it either. No server frame in any debug capture names a 
 
 A combatant whose roster row carries a `psychosis_id` awaits counseling. It stays set between logins: on 2026-10-21 three combatants broken down in the afternoon were still so at the evening's login.
 
+### The breakdown gauge
+
+**A breakdown is a gauge filling, not a roll.** Each combatant's roster row carries it:
+
+| Field | What it is |
+| ----- | ---------- |
+| `psychosis_exp` | the gauge, 0 to 10000. A Chaos run's close that takes it to 10000 breaks the combatant down |
+| `psychosis_exp_today` | what the gauge gained on the day `psychosis_day_id` names |
+| `psychosis_day_id` | the day of the last gain, counted from 2023-01-01; Korea time (UTC+9) fits 35 of the 39 closes that sent it |
+| `psychosis_id` | on a login's roster row, set while the combatant awaits counseling (the breakdown it has). The rows a Nightmare Mode entry sends carry it always (a Nightmare-off entry's, never): there it is the combatant's Breakdown in a run (the client's `collapse_passive`'s `link_psychosis_id`) |
+| `psychosis_recover_price_id` | set with the breakdown, a row of `psychosis_recover_price@psychosis_recover_price` (the cost of the paid recovery) |
+
+**What a run adds, at its close**, per combatant played:
+
+```
+gain = 20 x stress_up_value + 2500 x collapse_experience_count + (a Link Crash: see below)
+psychosis_exp = min(10000, psychosis_exp + gain)
+```
+
+- `stress_up_value` is the stress the combatant took over the run, all of it, not what it holds at the end: the in-run rows (`chars`, `stage_chars`) carry it as it grows. 20 is the client's `obtain_psychosis_by_stress` (0.2) on the gauge's scale of 100 to a point.
+- `collapse_experience_count` is the run's in-run Breakdowns, stress reaching the client's `collapse_gauge_max` (50). Each adds 2500, the client's `obtain_psychosis_by_collapse` (25).
+- `link_crash_experience_count` counts the run's Link Crashes. The client's `obtain_psychosis_by_crash` is 100, a full gauge; every combatant a capture saw Link Crash (7) also broke down at that close, so what one adds cannot be told from the captures.
+- The close's `stage_chars` rows carry both counts.
+- Nightmare Mode (`is_psychosis_mode`) changes nothing here: the two Nightmare-off runs captured (2026-12-01) added the same.
+- A loss adds nothing of its own: in the three lost runs captured, the members without a Link Crash gained exactly the above.
+- A counseling (`mentalclinic/recover_char_counseling`) sets the gauge back to 0.
+- The client's `obtain_psychosis_day_limit` (100, a full gauge) caps a day's gain; `psychosis_exp_today` reached 10000 once (Mika, 2026-10-21) and no further.
+
+**The evidence.** Carried from each reading through every run captured from 2026-09-07 (when the closes began sending the counts) to 2026-12-06, the rule puts every breakdown at the close that sent it (33) and none at any other (261), and gives the next reading exactly in 286 of 292. Of the six it misses, three are a run still open at a reading, which adds nothing until it closes, and three follow two to five days without a capture. The client's `psychosis_probability` (30) plays no part in any of it.
+
+**How far off a breakdown is** is `(10000 - psychosis_exp) / 20` points of stress more, an in-run Breakdown taking 125 of them at once. In runs, it depends on the run: a combatant's run added from 0 to 7443 (Mika, 55 runs), and over all 294 member-runs the median was 644 and the mean 1243.
+
 ## What the tab counts
 
 - **Completed** is the options picked, claimed or not, against twelve a scenario.
