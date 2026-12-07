@@ -105,6 +105,8 @@ from checks import (                                    # noqa: E402
     check_qt_shell,
     check_qt_capture_bridge,
     check_qt_optimizer,
+    check_qt_checklist,
+    check_qt_checklist_login,
     check_optimizer_starts_unselected,
     check_period_items,
     check_potential_nodes,
@@ -268,6 +270,8 @@ CHECKS = [
     check_qt_shell,
     check_qt_capture_bridge,
     check_qt_optimizer,
+    check_qt_checklist,
+    check_qt_checklist_login,
     check_optimizer_parity,
     check_optimizer_exact,
 ]

@@ -100,9 +100,18 @@ def _optimizer(window):
     return OptimizerTab(window.core, window)
 
 
+def _checklist(window):
+    from .checklist_tab import ChecklistTab
+    if window is None:
+        from .mockups import canned_core
+        return ChecklistTab(canned_core())
+    return ChecklistTab(window.core, window)
+
+
 # key -> a function of the window making that tab's page.
 PLACEHOLDERS = {key: _placeholder(key) for key, _title in shell.TABS}
 PLACEHOLDERS["optimizer"] = _optimizer
+PLACEHOLDERS["checklist"] = _checklist
 
 
 class TabSlot:
@@ -317,8 +326,20 @@ class MainWindow(QMainWindow):
         this on the window's thread and records what it raises."""
         latest = self.capture_manager.get_latest_capture()
         if latest:
+            self._let_the_checklist_record()
             self.core.load(latest)
             self.data_loaded.emit()
+
+    def _let_the_checklist_record(self):
+        """Build the Checklist before a reload replaces the snapshot, if
+        it has not read that snapshot yet. **Its refresh records as it
+        reads** -- the floor clock, the currency ledger, finished
+        streaks -- from what the game later purges, so every snapshot
+        has to pass through it; building it reads the one loaded now. A
+        session's first load has no snapshot before it."""
+        if getattr(self.core.optimizer, "raw_data", None) \
+                and self.slots["checklist"].tab is None:
+            self.build_tab("checklist")
 
     # ------------------------------------------------------------ notices
 
