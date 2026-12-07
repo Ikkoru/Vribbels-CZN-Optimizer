@@ -602,7 +602,7 @@ class EpioneTab(BaseTab):
             foreground=self.colors[view.count_colour(person)])
         words, colour = view.status(person)
         self._status.config(text=words, foreground=self.colors[colour])
-        self._note.config(text=view.note())
+        self._note.config(text=view.note() + " Restarting the game rerolls the scenario.")
         pair = self._offered_pair(person)
         for index, scenario in enumerate(person.scenarios):
             frame, head, texts = self._block(index)

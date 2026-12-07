@@ -90,8 +90,8 @@ RESULT = "%d%%"
 WIDEST_RESULT = "100%"
 
 # What the counseling column says around the scenarios.
-NOTE = ("Click the two openers the game offers, the one on its left and "
-        "the one on its right, to see which to pick.")
+NOTE = ("Click the two openers the game offers, the one one from the left "
+        "pair, one from the right, to see which to pick.")
 NOTE_ANY_TWO = ("Click the two openers the game offers to see which to "
                 "pick.")
 AWAITING = "Awaiting counseling"
