@@ -413,5 +413,59 @@ def run():
         failures.append(
             f"re-importing the registry grew it from {before} to "
             f"{len(sa.REGISTRY)} entries")
+    failures.extend(_imports_resolve(registry))
 
     return failures
+
+
+def _imports_resolve(registry):
+    """Every `from x import name` in the registry, its functions'
+    included, names something `x` still holds. A scenario imports what
+    it opens only when the audit runs it, so a name moved elsewhere
+    fails that scenario's every gap at the next audit and nowhere
+    before."""
+    import ast
+    source = Path(registry.__file__).read_text(encoding="utf-8")
+    failures = []
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        name = node.module or ""
+        if node.level:
+            package = registry.__package__.rsplit(".", node.level - 1)[0]
+            name = package + ("." + name if name else "")
+        try:
+            module = importlib.import_module(name)
+        except ImportError as exc:
+            failures.append(f"the registry imports from {name} (line "
+                            f"{node.lineno}), which does not import: {exc}")
+            continue
+        for alias in node.names:
+            if alias.name == "*" or hasattr(module, alias.name):
+                continue
+            try:
+                importlib.import_module(f"{name}.{alias.name}")
+            except ImportError:
+                failures.append(
+                    f"the registry imports {alias.name} from {name} (line "
+                    f"{node.lineno}), which holds no such name: the audit "
+                    f"scenario using it fails every gap it measures")
+    return failures
+
+
+def _restore_kinds_moved():
+    # The Setup tab and the registry imported first, as they hold the
+    # name too: the fault is the name gone from where the registry's
+    # scenario looks, not a module that no longer imports.
+    add_source_to_path()
+    importlib.import_module("ui.tabs.setup_tab")
+    importlib.import_module("ui.spacing_registry")
+    import views.setup
+    del views.setup.RESTORE_KINDS
+
+
+# What this check must catch, for `checks/faults.py`.
+FAULTS = [
+    ("a name the registry imports moved", _restore_kinds_moved, None, None,
+     "which holds no such name"),
+]

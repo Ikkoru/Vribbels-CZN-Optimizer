@@ -4936,7 +4936,7 @@ def _open_contributions_popup(app):
 
 
 def _open_restore_dialog(app):
-    from .tabs.setup_tab import _RESTORE_KIND_META
+    from views.setup import RESTORE_KINDS
     tab = app.setup_tab_instance
     # No manager and no defaults path: those reach the Restore button's
     # command and nothing presses it. Everything the layout depends on
@@ -4944,7 +4944,7 @@ def _open_restore_dialog(app):
     setattr(app, AUDIT_WINDOW_ATTR,
             tab._build_restore_dialog(
                 "presets", None, None, RESTORE_SAMPLE_MISSING,
-                RESTORE_SAMPLE_CHANGED, _RESTORE_KIND_META["presets"]))
+                RESTORE_SAMPLE_CHANGED, RESTORE_KINDS["presets"]))
 
 
 def _close_audit_window(app):
