@@ -128,6 +128,7 @@ QToolTip {{
     color: {c['fg']}; background: {c['bg_light']};
     border: 1px solid {c['bg_lighter']};
 }}
+QFrame#panel {{ border: 1px solid {c['bg_lighter']}; border-radius: 3px; }}
 """
 
 
