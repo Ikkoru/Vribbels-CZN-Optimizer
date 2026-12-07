@@ -119,6 +119,25 @@ class _PaintWatch:
             slot.holder.installEventFilter(self.filter)
 
 
+def _strip_is_plain(window):
+    """The tab strip past the last tab, as drawn: one colour, the
+    strip's own. Fusion draws a tab bar's base there, a dark line over
+    a light one, which the Tk strip never had."""
+    from views.palette import COLORS
+    bar = window.tabs.tabBar()
+    left = bar.mapTo(window, bar.tabRect(bar.count() - 1).topRight()).x() + 4
+    top = bar.mapTo(window, bar.rect().topLeft()).y()
+    shot = window.grab().toImage()
+    seen = {shot.pixelColor(x, y).name()
+            for x in range(left, window.width(), 7)
+            for y in range(top, top + bar.height())}
+    if seen != {COLORS["bg_strip"]}:
+        return [f"the tab strip past the last tab is drawn in "
+                f"{sorted(seen)}, not only the strip's "
+                f"{COLORS['bg_strip']}: a line runs along it"]
+    return []
+
+
 def _tabs(work):
     """Lazy building and whole first paints, over real data."""
     from app_core import AppCore
@@ -153,6 +172,7 @@ def _tabs(work):
 
     window.show()
     pump()
+    out.extend(_strip_is_plain(window))
     for key, _title in shell.TABS:
         window.tabs.setCurrentWidget(window.slots[key].holder)
         pump(SWITCH_WAIT_MS)
@@ -319,6 +339,17 @@ def run():
     return failures
 
 
+def _base_drawn():
+    from ui_qt import main_window
+    made = main_window.MainWindow.__init__
+
+    def init(self, *args, **kwargs):
+        made(self, *args, **kwargs)
+        self.tabs.tabBar().setDrawBase(True)
+
+    main_window.MainWindow.__init__ = init
+
+
 FAULTS = [
     ("a tab built after its switch paints",
      "ui_qt.main_window:MainWindow._on_tab_changed",
@@ -388,4 +419,6 @@ FAULTS = [
      "    error_log.install_hooks(None)\n",
      "",
      "raised in a slot"),
+    ("the tab bar's base drawn", _base_drawn, None, None,
+     "a line runs along it"),
 ]

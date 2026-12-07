@@ -528,6 +528,41 @@ def _exclude_keeps_a_row_when_empty(tab):
     return []
 
 
+def _drag_from(listing, row):
+    """Press on the name at `row` and move the mouse past the drag
+    distance, through the window system as a real mouse would, then
+    release. Returns the names the list's `startDrag` carried, None if
+    no drag started."""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    from ui_qt import optimizer_panels
+    carried = []
+    real = optimizer_panels.FlowList.startDrag
+
+    def record(self, _actions):
+        carried.append([i.data() for i in self.selectedIndexes()])
+
+    view = listing.viewport()
+    window = listing.window()
+    handle = window.windowHandle()
+    start = listing.visualItemRect(listing.item(row)).center()
+    far = QPoint(QApplication.startDragDistance() + 5, 0)
+    at = lambda p: view.mapTo(window, p)  # noqa: E731
+    optimizer_panels.FlowList.startDrag = record
+    try:
+        QTest.mousePress(handle, Qt.LeftButton, Qt.NoModifier, at(start))
+        QTest.mouseMove(handle, at(start + far))
+        QTest.mouseMove(handle, at(start + far * 2))
+        QTest.mouseRelease(handle, Qt.LeftButton, Qt.NoModifier,
+                           at(start + far * 2))
+        pump()
+    finally:
+        optimizer_panels.FlowList.startDrag = real
+    return carried[0] if carried else None
+
+
 def _order_mode_ranks_the_roster(tab):
     """Order Mode: alphabetical with nothing arranged; no name marked
     with none selected; All and None give way to Reset Sort Order; a
@@ -576,7 +611,17 @@ def _order_mode_ranks_the_roster(tab):
         if checkable:
             out.append(f"Order Mode leaves {checkable[:3]} with a tick box.")
 
-        # A drop, as the list makes one: its model moves the row.
+        dragged = _drag_from(listing, 1)
+        if dragged != [listing.item(1).text()]:
+            out.append(f"in Order Mode a press on {listing.item(1).text()} "
+                       f"and a move drag {dragged}: no drag starts unless "
+                       f"the press selects the name.")
+        if listing.selectedIndexes():
+            out.append("after a drag the name stays selected, drawn lit.")
+
+        # A drop, as the list makes one: its model moves the row. The
+        # offscreen platform ends every drag at once, so the drop
+        # itself is not driven.
         last = listing.texts()[-1]
         listing.model().moveRow(QModelIndex(), listing.count() - 1,
                                 QModelIndex(), 0)
@@ -905,6 +950,14 @@ def _drop_not_saved():
     optimizer_panels.FlowList.__init__ = init
 
 
+def _selection_left_lit():
+    from PySide6.QtWidgets import QListWidget
+
+    from ui_qt import optimizer_panels
+    optimizer_panels.FlowList.mouseReleaseEvent = (
+        QListWidget.mouseReleaseEvent)
+
+
 def _own_fragments_plain():
     from ui_qt import optimizer_panels
     from views.optimizer import OWN_FRAGMENT_TAG
@@ -1024,6 +1077,18 @@ FAULTS = [
      "with none selected Order Mode marks"),
     ("a dropped name's order not saved", _drop_not_saved, None, None,
      "dropped at the front"),
+    ("Order Mode's names not selectable",
+     "ui_qt.optimizer_panels:ExcludePanel.show_names",
+     "flags |= Qt.ItemIsDragEnabled | Qt.ItemIsSelectable",
+     "flags |= Qt.ItemIsDragEnabled",
+     "no drag starts unless"),
+    ("Order Mode's list selecting nothing",
+     "ui_qt.optimizer_panels:FlowList.set_ordering",
+     "QAbstractItemView.SingleSelection if on",
+     "QAbstractItemView.NoSelection if on",
+     "no drag starts unless"),
+    ("a dragged name left selected", _selection_left_lit, None, None,
+     "stays selected"),
     ("Reset Sort Order asks over a sorted order",
      "ui_qt.optimizer_tab:OptimizerTab.reset_order",
      "if names != sorted(names) and not self.ask(",

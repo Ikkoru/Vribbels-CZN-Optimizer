@@ -557,13 +557,24 @@ class FlowList(QListWidget):
         self.model().rowsInserted.connect(lambda *_a: self._fit.start(0))
 
     def _moved(self, *_args):
+        self.clearSelection()
         self.reordered.emit(self.texts())
         self._fit.start(0)
+
+    def mouseReleaseEvent(self, event):
+        # The selection is only what a drag carries: no name stays lit.
+        super().mouseReleaseEvent(event)
+        self.clearSelection()
 
     def texts(self):
         return [self.item(i).text() for i in range(self.count())]
 
     def set_ordering(self, on):
+        # A view drags only its selected items, so in Order Mode a press
+        # must select the name (with `show_names` making each item
+        # selectable); with NoSelection no drag ever starts.
+        self.setSelectionMode(QAbstractItemView.SingleSelection if on
+                              else QAbstractItemView.NoSelection)
         self.setDragDropMode(QAbstractItemView.InternalMove if on
                              else QAbstractItemView.NoDragDrop)
         self.setDefaultDropAction(Qt.MoveAction)
@@ -674,7 +685,7 @@ class ExcludePanel(Panel):
             item = self.list.item(index)
             flags = Qt.ItemIsEnabled
             if ticked is None:
-                flags |= Qt.ItemIsDragEnabled
+                flags |= Qt.ItemIsDragEnabled | Qt.ItemIsSelectable
                 item.setData(Qt.CheckStateRole, None)
             else:
                 item.setCheckState(Qt.Checked if ticked else Qt.Unchecked)

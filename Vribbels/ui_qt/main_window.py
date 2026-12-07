@@ -135,6 +135,9 @@ class MainWindow(QMainWindow):
         self.tabs = QTabWidget(self)
         self.tabs.setObjectName("tabs")
         self.tabs.setDocumentMode(True)
+        # No base: Fusion draws one along the strip past the last tab,
+        # a dark line over a light one.
+        self.tabs.tabBar().setDrawBase(False)
         self.setCentralWidget(self.tabs)
         factories = dict(PLACEHOLDERS, **(factories or {}))
         self.slots = {}

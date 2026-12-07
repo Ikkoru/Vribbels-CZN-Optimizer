@@ -664,7 +664,7 @@ COND_SWAP_MS = 1200
 # and each combatant's MFs are kept from everyone after it.
 EXCLUDE_TITLE = "Exclude Combatant's MFs"
 ORDER_MODE_LABEL = "Order Mode"
-ORDER_MODE_NOTE = ("Earlier names keep their MFs from later ones. "
+ORDER_MODE_NOTE = ("Earlier names can take the MFs from later ones. "
                    "Drag a name to move it.")
 RESET_ORDER_LABEL = "Reset Sort Order"
 RESET_ORDER_WARNING = ("Sort the combatants in alphabetical order?\n\n"
