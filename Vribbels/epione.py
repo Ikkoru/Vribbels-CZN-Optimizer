@@ -22,6 +22,7 @@ the option's reward is claimed, `false` picked and not yet claimed.
 No Tk and no managers: this takes the snapshot dict and returns data.
 """
 
+import math
 from collections import namedtuple
 from functools import cache
 from itertools import combinations
@@ -244,3 +245,80 @@ def advice(scenario, offered, pairing=PAIRING):
     follow_up = max((kid for kid in openers[opener].follow_ups
                      if not kid.picked), key=lambda kid: kid.result)
     return Advice(whiffs, opener, follow_up.number, False)
+
+
+# ---------------------------------------------------- the breakdown gauge
+#
+# A roster row's `psychosis_exp` fills from 0 to `GAUGE_FULL`, and the
+# Chaos run's close that fills it breaks the combatant down; a
+# counseling empties it. A run adds, per member, `PER_STRESS` for each
+# point of stress taken over the run and `PER_COLLAPSE` for each in-run
+# Breakdown: the client's `obtain_psychosis_max` (100),
+# `obtain_psychosis_by_stress` (0.2) and `obtain_psychosis_by_collapse`
+# (25), on the wire's scale of 100 to the client's point.
+# `docs/epione.md`, *The breakdown gauge*, has the evidence.
+GAUGE_FIELD = "psychosis_exp"
+GAUGE_FULL = 10000
+PER_STRESS = 20
+PER_COLLAPSE = 2500
+# What a filed run keeps of each member (`Addon._note_chaos`): {res_id:
+# [stress taken over the run, in-run Breakdowns, Link Crashes]}.
+RUN_STRESS = "stress"
+
+
+def gauges(raw):
+    """{res_id: psychosis_exp} off the login's roster rows."""
+    roster = (raw or {}).get(ROSTER_FIELD)
+    roster = roster if isinstance(roster, dict) else {}
+    out = {}
+    for row in roster.get("characters") or ():
+        if (isinstance(row, dict) and "id" not in row
+                and str(row.get("res_id")).isdigit()
+                and isinstance(row.get(GAUGE_FIELD), (int, float))):
+            out[int(row["res_id"])] = row[GAUGE_FIELD]
+    return out
+
+
+def stress_left(gauge, awaiting=False):
+    """The stress the combatant may still take before a run's close
+    breaks it down: 0 while broken down."""
+    if awaiting:
+        return 0
+    return max(0, math.ceil((GAUGE_FULL - gauge) / PER_STRESS))
+
+
+def run_gain(member):
+    """What one run's member record (`RUN_STRESS`) added to the gauge,
+    a Link Crash left out: its weight is not known (`docs/epione.md`)."""
+    stress, collapses = member[0], member[1]
+    return PER_STRESS * stress + PER_COLLAPSE * collapses
+
+
+def average_gains(runs):
+    """{res_id: the mean a run of its added}, over the filed runs that
+    record their members' stress and were neither lost nor left."""
+    totals = {}
+    for run in runs or ():
+        held = run.get(RUN_STRESS) if isinstance(run, dict) else None
+        if not isinstance(held, dict) or run.get("lost") or \
+                run.get("gave_up"):
+            continue
+        for res_id, member in held.items():
+            if (str(res_id).isdigit() and isinstance(member, list)
+                    and len(member) >= 2
+                    and all(isinstance(v, (int, float)) for v in member[:2])):
+                total = totals.setdefault(int(res_id), [0.0, 0])
+                total[0] += run_gain(member)
+                total[1] += 1
+    return {res_id: total / count
+            for res_id, (total, count) in totals.items() if count}
+
+
+def runs_left(gauge, average, awaiting=False):
+    """The successful runs at `average` a run before one fills the
+    gauge: 0 while broken down, None with no average to go by."""
+    if awaiting:
+        return 0
+    if not average or average <= 0:
+        return None
+    return max(1, math.ceil((GAUGE_FULL - gauge) / average))

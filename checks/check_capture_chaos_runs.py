@@ -111,7 +111,7 @@ def _play(addon, closed):
     steps.step("spot_reward/get_drop_item", drop_item_result=[
         {"id": CURRENCY, "amount": 180, "group": "disaster_material"}])
     steps.step("stage/clear_stage", service_server_time=closed,
-               stage_id=80000)
+               stage_id=80000, stage_chars=STAGE_CHARS)
 
 
 def _play_zero(addon, closed):
@@ -214,6 +214,17 @@ def _play_lost(addon, closed, floor, by_hand):
     steps.step("stage/clear_stage", service_server_time=closed)
 
 
+# The close's word of each member: stress taken, in-run Breakdowns,
+# Link Crashes. A member named without its stress is not filed.
+STAGE_CHARS = [
+    {"res_id": 1003, "stress_up_value": 41.6,
+     "collapse_experience_count": 1, "link_crash_experience_count": 0},
+    {"res_id": 1010, "stress_up_value": 12,
+     "collapse_experience_count": 0, "link_crash_experience_count": 1},
+    {"res_id": 1020}]
+STAGE_STRESS = {"1003": [41.6, 1, 0], "1010": [12, 0, 1]}
+
+
 def _new(Addon, folder=None, log=None):
     folder = folder or Path(tempfile.mkdtemp(prefix="capture_chaos_"))
     return Addon(folder, log_callback=(log.append if log is not None
@@ -256,6 +267,12 @@ def _the_run(run_, failures):
             f"the estimate reads last season's runs by part.")
     if run_.get("lost"):
         failures.append(f"a cleared run reads as lost: {run_['lost']!r}.")
+    if run_.get("stress") != STAGE_STRESS:
+        failures.append(
+            f"the run's members' stress reads {run_.get('stress')!r}, not "
+            f"{STAGE_STRESS!r} off the close's stage_chars: the Epione "
+            f"tab's runs to a breakdown average over it, and once the "
+            f"close is gone nothing else holds it.")
     if (run_.get("stage"), run_.get("via"), run_.get("delegated")) != (
             80000, "disaster", True):
         failures.append(
@@ -1604,6 +1621,15 @@ def _report_steps_unshifted():
 
 # What this check must catch, for `checks/faults.py`.
 FAULTS = [
+    ("a run's stress not filed", "capture.addon:Addon",
+     "                run[RUN_STRESS] = stress", "                pass",
+     "the run's members' stress reads"),
+    ("a member without stress filed", "capture.addon:_run_stress",
+     "if not isinstance(stress, (int, float)) or isinstance(stress, bool):",
+     "if not isinstance(stress, (int, float)):\n            stress = 0\n"
+     "        if isinstance(stress, bool):", "the run's members' stress reads"),
+    ("a Link Crash dropped", "capture.addon:_run_stress",
+     '"link_crash_experience_count")', ')', "the run's members' stress reads"),
     ("a run left by its capture not taken up",
      "capture.addon:Addon",
      "        if self.chaos_run is None and asked in CHAOS_RESUMES:\n"

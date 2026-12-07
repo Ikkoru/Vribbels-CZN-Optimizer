@@ -100,6 +100,16 @@ psychosis_exp = min(10000, psychosis_exp + gain)
 
 **How far off a breakdown is** is `(10000 - psychosis_exp) / 20` points of stress more, an in-run Breakdown taking 125 of them at once. In runs, it depends on the run: a combatant's run added from 0 to 7443 (Mika, 55 runs), and over all 294 member-runs the median was 644 and the mean 1243.
 
+### What a filed run keeps of its members
+
+**The capture files each Chaos run's members' stress** with the run (`Addon._note_chaos`, `_run_stress`), under `stress` in `snapshots/chaos_runs/runs.json.gz`: `{res_id: [stress_up_value, collapse_experience_count, link_crash_experience_count]}` off the close's `stage_chars`, the stress rounded to two places. A member the close names without its stress is left out.
+
+A run filed before the capture kept it has no `stress`. `docs/chaos_runs_stress.py` gives it one from the debug capture that saw its close, loose in the snapshots folder or in its archive, matching the run's `closed` to the close's `service_server_time`. Without `--write` it says how many it would give; with it, it writes the file as the capture does, through a copy held to the runs before it, keeping the old file as `runs.json.gz.bak`. Run it with no capture running: a capture holds the runs in memory and writes them whole at its next close, dropping what the script added.
+
+```
+python docs/chaos_runs_stress.py --write
+```
+
 ## What the tab counts
 
 - **Completed** is the options picked, claimed or not, against twelve a scenario.
@@ -107,6 +117,8 @@ psychosis_exp = min(10000, psychosis_exp + gain)
 - **Left to earn**: the options not picked, the scenarios not played, and the set's reward while not taken.
 - A combatant awaiting counseling is red in the list, and its status line says so. **One newly broken down is selected**: a refresh finding a combatant awaiting that was not at the last one shows it, the first by name where a run broke down two.
 - A combatant held whom the client gives no counseling is listed with `-`.
+- **Stress left** is the stress a combatant may still take before a run's close breaks it down, `(10000 - psychosis_exp) / 20` rounded up (`epione.stress_left`): a part of a point still counts. 0 while it awaits counseling; `-` with no gauge on its roster row.
+- **Apx. runs** is the runs at the combatant's average before one fills the gauge, rounded up, the one that fills it counted (`epione.runs_left`). The average is over the filed runs that keep the combatant's stress (above) and were neither lost nor left, 20 a stress and 2500 an in-run Breakdown (`epione.average_gains`). A Link Crash is left out, its weight not being known; so is a loss, which adds nothing of its own but takes the run's Link Crash with it. 0 while awaiting counseling; `-` with no such run filed. The heading's tip says what it assumes (`views.epione.RUNS_TIP`).
 
 ## The whiffs
 
@@ -129,6 +141,6 @@ E(nothing left) = 0
 
 ## The tab
 
-The list (`Combatant`, `Completed`) sorts by either heading; a letter jumps to a name. To its right, the selected combatant's name and count, its status (awaiting counseling, Crystals left to earn, what waits to be claimed) and how to use the cards. Under it a row per scenario: its title in the same face, its options picked against twelve, the line it opens on, then four cards, the two left-button openers and, past a wider gap, the two right-button ones. A card opens on its opener's label, large and centred, with its words centred under it; then each follow-up, the cure its path gives before its label and its words on the line under. A cure is coloured by the Affinity its tier pays, best first: green, yellow, red, grey (90-110, 80-89, 70-79 and below 70 on build 133). Picked options are dimmed; options whose reward waits are orange.
+The list (`Combatant`, `Completed`, `Stress left`, `Apx. runs`) sorts by any heading, the gauge's columns the nearest a breakdown first; a letter jumps to a name. Each column is as wide as its widest heading or value (`EpioneTab._fit_columns`). To its right, the selected combatant's name and count, its status (awaiting counseling, Crystals left to earn, what waits to be claimed) and how to use the cards. Under it a row per scenario: its title in the same face, its options picked against twelve, the line it opens on, then four cards, the two left-button openers and, past a wider gap, the two right-button ones. A card opens on its opener's label, large and centred, with its words centred under it; then each follow-up, the cure its path gives before its label and its words on the line under. A cure is coloured by the Affinity its tier pays, best first: green, yellow, red, grey (90-110, 80-89, 70-79 and below 70 on build 133). Picked options are dimmed; options whose reward waits are orange.
 
 Clicking a card marks its opener offered, taking its side's mark from the other opener on that side; clicking it again unmarks it. Once one each side is marked, both cards end on their whiffs to come, the pick green with its follow-up. A combatant changing, or its options picked moving, unmarks them: the next counseling deals anew.

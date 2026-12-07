@@ -108,6 +108,10 @@ RUN_FIND_PREFIXES = ("chaos_", "disaster_")
 # with the prefix. See `_note_multiplay`.
 MULTIPLAY_FIELD = "multiplay_achievement_entities"
 MULTIPLAY_PREFIX = "multiplay_"
+
+# Where a filed Chaos run keeps what it added to each member's breakdown
+# gauge (`_run_stress`); `epione.RUN_STRESS` reads it.
+RUN_STRESS = "stress"
 RUN_FINDS_FIELD = "chaos_run_finds"
 RUN_OPEN_FIELD = "chaos_run_open"
 
@@ -415,6 +419,26 @@ def _fold_achievement(rows, row, group_field, group):
     held.setdefault("complete_time", 0)
     held.setdefault(group_field, group)
     rows[key] = held
+
+
+def _run_stress(rows):
+    """{res_id: [stress taken over the run, in-run Breakdowns, Link
+    Crashes]} off a Chaos close's `stage_chars`: what the run added to
+    each member's breakdown gauge (`epione.run_gain`). A member the
+    close names without its `stress_up_value` is left out."""
+    out = {}
+    for row in rows if isinstance(rows, list) else ():
+        if not isinstance(row, dict) or row.get("res_id") is None:
+            continue
+        stress = row.get("stress_up_value")
+        if not isinstance(stress, (int, float)) or isinstance(stress, bool):
+            continue
+        counts = [row.get(key) for key in ("collapse_experience_count",
+                                           "link_crash_experience_count")]
+        out[str(row["res_id"])] = [round(stress, 2)] + [
+            n if isinstance(n, int) and not isinstance(n, bool) else 0
+            for n in counts]
+    return out
 
 
 def _by_operation(table):
@@ -4783,7 +4807,9 @@ class Addon:
         (by area), and what the map shows cleared while no capture
         watched in `unseen`. The clear's own restatement of what the run
         paid goes in `restated`: what `chaos_estimate.recovery` checks
-        the payouts seen against.
+        the payouts seen against. Each member's stress and Breakdowns
+        over the run go in `RUN_STRESS` (`_run_stress`), what the
+        Epione tab's runs to a breakdown are averaged over.
         """
         if asked in CHAOS_OPENS:
             self.chaos_run = {"opened": data.get("service_server_time"),
@@ -4886,6 +4912,9 @@ class Addon:
             # What the clear says the run paid in the season's currency,
             # drop by drop: the payouts seen are checked against it, and
             # it is the only word of one taken while no capture watched.
+            stress = _run_stress(data.get("stage_chars"))
+            if stress:
+                run[RUN_STRESS] = stress
             if isinstance(ret, dict) and isinstance(
                     ret.get("confirm_drop_item"), list):
                 run["restated"] = [

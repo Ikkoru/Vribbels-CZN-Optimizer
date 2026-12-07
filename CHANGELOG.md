@@ -12,6 +12,7 @@ This fork was branched from [Vorbroker/Vribbels-CZN-Optimizer](https://github.co
 
 - Checklist: a Weekly row for Joint Operation: Core Break, the week's Operation Points against the top reward tier.
 - Dahlia: a Gear Score preset, and her Potential 7 in her stats and score. Edelyn's Critical Chance and Thorough Protection's Critical Damage count in the Optimizer.
+- Epione tab: `Stress left` and `Apx. runs` columns, how far each Combatant is from a breakdown: the stress it can still take, and roughly how many successful Chaos runs at its average. The capture now keeps each Chaos run's stress per member; `docs/chaos_runs_stress.py --write` fills it in for runs filed earlier from the debug captures.
 
 ### Changed
 
@@ -19,6 +20,7 @@ This fork was branched from [Vorbroker/Vribbels-CZN-Optimizer](https://github.co
 - Checklist: the Integrated Supply Exchange's weekly shop is named Operation Records, as the game now names it.
 - Partner Ego texts follow the 2026.12.02 patch where it changed what they do: Eloise, Itsuku, Sophia, Erica, Eunie, Sig and Vivian.
 - Memory Fragments tab: a Units shortfall reads in runs of Growth - Unit - Difficulty 10, the patch's new top difficulty (48,000 Units a drop).
+- Epione tab: the list's columns are only as wide as their widest entry.
 
 ### Fixed
 

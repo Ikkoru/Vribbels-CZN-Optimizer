@@ -2,7 +2,9 @@
 what is left to pick, and which option to pick next.
 
 The left column lists every combatant held, with its options picked
-against its total. Picking one shows its three scenarios to the right,
+against its total, the stress it may still take before a Chaos run's
+close breaks it down, and the successful runs that comes to at its own
+average run (`epione.runs_left`). Picking one shows its three scenarios to the right,
 a row each: the scenario's title, how many of its options are picked,
 the line the counseling opens on, then a card per opener, two the game
 shows on the left and two on the right, each with its two follow-ups
@@ -29,7 +31,7 @@ from game_data import ATTRIBUTE_COLORS
 from game_data.characters import get_character
 
 from ..base_tab import BaseTab
-from ..scaling import px, px_after, px_spans
+from ..scaling import px, px_after
 from ..utils.style_once import first_time
 from ..utils.tab_header import HEADING_FONT, make_heading
 from ..utils.tooltip import Tooltip
@@ -38,8 +40,13 @@ from .checklist_tab import (BLOCK_PAD, COLUMNS_PADX, COLUMNS_PADY,
                             HEADING_COUNTDOWN_DROP, HEADING_COUNTDOWN_FONT,
                             HEADING_COUNTDOWN_GAP, HEADING_GAP, ROW_FONT,
                             ROW_PITCH)
+import chaos_store
+from capture.constants import OUTPUT_DIR
 from views import epione as view
 from views.epione import (
+    LEFT_COLUMN,
+    RUNS_COLUMN,
+    RUNS_TIP,
     BOLD_TAG,
     CARD_FILL,
     CENTRED_TAG,
@@ -61,10 +68,18 @@ from views.epione import (
     WORDS_TAG,
 )
 
-# The list: (column id, heading, width at 100%, anchor). Wide enough for
-# `Heidemarie` and for `Completed` in the list's own font.
-LIST_COLUMNS = (("name", "Combatant", 110, tk.W),
-                ("done", "Completed", 78, tk.CENTER))
+# The list, as three Treeviews side by side, each its columns as
+# (column id, heading, anchor): the names, coloured by Element; the
+# counts, by their state; the breakdown gauge's two. Each column is as
+# wide as its widest heading or value (`_fit_columns`).
+LIST_COLUMNS = ((("name", "Combatant", tk.W),),
+                (("done", "Completed", tk.CENTER),),
+                ((LEFT_COLUMN, "Stress left", tk.CENTER),
+                 (RUNS_COLUMN, "Apx. runs", tk.CENTER)))
+# A column's room beyond its widest text: the heading's own inset of 3
+# on each side, so a heading or a centred value never meets the next
+# column's.
+COLUMN_SPACE = 6
 
 # The two columns, the list and the counseling, sit as two content
 # frames do: the list's box against the counseling's.
@@ -128,11 +143,13 @@ OPENER_FONT = ("Segoe UI", 14, "bold")
 # recognised at a glance.
 SCENARIO_LINE_FONT = ("Segoe UI", 11)
 FOLLOW_UP_FONT = ("Segoe UI", 11, "bold")
-# The two lists' styles, each `Treeview`'s inset (`LIST_INSET`, the
-# base style's 3) on its outer side alone, so they meet as one list's
-# columns do (`_style_lists`).
-LIST_STYLES = ("EpioneNames.Treeview", "EpioneCounts.Treeview")
+# The three lists' styles, `Treeview`'s inset (`LIST_INSET`, the base
+# style's 3) on the outer side of the outer two alone, so they meet as
+# one list's columns do (`_style_lists`).
+LIST_STYLES = ("EpioneNames.Treeview", "EpioneCounts.Treeview",
+               "EpioneGauge.Treeview")
 LIST_INSET = 3
+LIST_SIDES = ((LIST_INSET, 0), (0, 0), (0, LIST_INSET))
 
 
 class EpioneTab(BaseTab):
@@ -146,6 +163,9 @@ class EpioneTab(BaseTab):
         # client gives no counseling; the list's rows, in its order.
         self._people = {}
         self._bare = {}
+        # {res_id: psychosis_exp}, and {res_id: a run's mean gain}.
+        self._gauges = {}
+        self._averages = {}
         self._order = []
         self._sort = view.FIRST_SORT
         self._shown = None
@@ -241,41 +261,101 @@ class EpioneTab(BaseTab):
         bar.pack(side=tk.RIGHT, fill=tk.Y)
         self._trees = []
         self._style_lists()
-        for (key, title, _width, anchor), width, style in zip(
-                LIST_COLUMNS, px_spans([c[2] for c in LIST_COLUMNS]),
-                LIST_STYLES, strict=True):
-            tree = ttk.Treeview(holder, columns=(key,), show="headings",
-                                selectmode="browse", style=style)
-            # Side by side, as one list's two columns.
+        for columns, style in zip(LIST_COLUMNS, LIST_STYLES, strict=True):
+            tree = ttk.Treeview(holder, columns=[c[0] for c in columns],
+                                show="headings", selectmode="browse",
+                                style=style)
+            # Side by side, as one list's columns.
             tree.pack(side=tk.LEFT, fill=tk.Y)
-            tree.heading(key, text=title, anchor=anchor,
-                         command=lambda k=key: self._sort_by(k))
-            tree.column(key, width=width, minwidth=width, anchor=anchor,
-                        stretch=False)
+            for key, title, anchor in columns:
+                tree.heading(key, text=title, anchor=anchor,
+                             command=lambda k=key: self._sort_by(k))
+                tree.column(key, anchor=anchor, stretch=False)
             tree.configure(yscrollcommand=lambda first, last, me=tree:
                            self._on_scroll(me, bar, first, last))
             tree.bind("<<TreeviewSelect>>",
                       lambda _e, me=tree: self._on_select(me))
             tree.bind("<KeyPress>", self._on_key)
             self._trees.append(tree)
-        self._tree, self._done_tree = self._trees
+        self._tree, self._done_tree, self._gauge_tree = self._trees
         for element, colour in ATTRIBUTE_COLORS.items():
             self._tree.tag_configure(element, foreground=colour)
         for tag, colour in ROW_COLOURS.items():
-            self._done_tree.tag_configure(tag, foreground=self.colors[colour])
+            for tree in (self._done_tree, self._gauge_tree):
+                tree.tag_configure(tag, foreground=self.colors[colour])
+        # A heading is not a widget, so the pointer's column drives the
+        # Apx. runs heading's tip.
+        self._tip_at = None
+        self._gauge_tree.bind("<Motion>", self._head_tip, add="+")
+        self._gauge_tree.bind("<Leave>", lambda _e: self._hide_head_tip(),
+                              add="+")
+        self._fit_columns(())
+
+    def _head_tip(self, event):
+        """`RUNS_TIP` while the pointer is on the Apx. runs heading."""
+        tree = self._gauge_tree
+        column = None
+        if tree.identify_region(event.x, event.y) == "heading":
+            column = tree.identify_column(event.x)
+        if column == self._tip_at:
+            return
+        self._hide_head_tip()
+        self._tip_at = column
+        shown = list(tree["columns"])
+        try:
+            key = shown[int(column[1:]) - 1] if column else None
+        except (ValueError, IndexError):
+            key = None
+        if key == RUNS_COLUMN:
+            self._tips.schedule(tree, RUNS_TIP)
+
+    def _hide_head_tip(self):
+        self._tips.hide()
+        self._tip_at = None
+
+    def _fit_columns(self, listed):
+        """Each list column as wide as its widest heading or value, and
+        `COLUMN_SPACE` more: measured, so not through `px`; the space
+        is. Each list then asks for just its columns' width."""
+        style = ttk.Style()
+        head = tkfont.Font(font=style.lookup("Treeview.Heading", "font")
+                           or "TkHeadingFont")
+        widths = []
+        for tree, columns, style_name in zip(self._trees, LIST_COLUMNS,
+                                             LIST_STYLES, strict=True):
+            body = tkfont.Font(font=style.lookup(style_name, "font")
+                               or style.lookup("Treeview", "font")
+                               or "TkDefaultFont")
+            for at, (key, title, _anchor) in enumerate(columns):
+                values = [self._cell(tree, row, at) for row in listed]
+                widest = max([head.measure(title)]
+                             + [body.measure(v) for v in values])
+                # spacing: unique -- Treeview internals, which are style options -- tree, text ↔
+                width = widest + px(COLUMN_SPACE)
+                tree.column(key, width=width, minwidth=width)
+                widths.append(width)
+        return widths
+
+    def _cell(self, tree, row, at):
+        """What `tree`'s `at`-th column says for a `view.list_rows` row."""
+        _res_id, name, done, total, _tag, left, runs = row
+        if tree is self._tree:
+            return name
+        if tree is self._done_tree:
+            return view.done_words(done, total)
+        return view.number_words((left, runs)[at])
 
     @staticmethod
     def _style_lists():
-        """The two lists' styles: `Treeview`'s, without its inset where
-        the two meet. The inset is the tree area's padding, and with no
-        field element drawn behind it, its 3 on each side of the join
+        """The three lists' styles: `Treeview`'s, without its inset where
+        two meet. The inset is the tree area's padding, and with no
+        field element drawn behind it, its 3 on each side of a join
         showed as a strip of window between the columns. Once per
         interpreter (`ui/utils/style_once.py`)."""
         style = ttk.Style()
         if not first_time(style, LIST_STYLES[0]):
             return
-        for name, sides in zip(LIST_STYLES,
-                               ((LIST_INSET, 0), (0, LIST_INSET)), strict=True):
+        for name, sides in zip(LIST_STYLES, LIST_SIDES, strict=True):
             # spacing: unique -- Treeview internals, which are style options -- tree, text ↔
             style.configure(name, padding=px((sides[0], 0, sides[1], 0)))
 
@@ -387,6 +467,10 @@ class EpioneTab(BaseTab):
             if getattr(info, "res_id", None)}
         people = epione.combatants(raw, owned)
         self._people = {c.res_id: c for c in people}
+        self._gauges = epione.gauges(raw)
+        # The runs' own file, and any a snapshot from before it carries.
+        self._averages = epione.average_gains(chaos_store.merged(
+            chaos_store.runs(OUTPUT_DIR), raw.get("chaos_runs")))
         self._bare = {res_id: name for name, res_id in owned.items()
                       if res_id not in self._people}
         awaiting = {c.res_id for c in people if c.awaiting}
@@ -402,20 +486,30 @@ class EpioneTab(BaseTab):
             self._draw()
 
     def _fill_list(self):
-        listed = view.list_rows(self._people, self._bare, self._sort)
+        listed = view.list_rows(self._people, self._bare, self._sort,
+                                self._gauges, self._averages)
         if self._drawn.get("list") == listed:
             return
         self._drawn["list"] = listed
         for tree in self._trees:
             tree.delete(*tree.get_children())
-        for res_id, name, done, total, tag in listed:
+        for row in listed:
+            res_id, tag = row[0], row[4]
             element = get_character(res_id).get("attribute")
             self._tree.insert(
-                "", tk.END, iid=str(res_id), values=(name,),
+                "", tk.END, iid=str(res_id), values=(self._cell(
+                    self._tree, row, 0),),
                 tags=(element,) if element in ATTRIBUTE_COLORS else ())
             self._done_tree.insert(
                 "", tk.END, iid=str(res_id), tags=(tag,) if tag else (),
-                values=(view.done_words(done, total),))
+                values=(self._cell(self._done_tree, row, 0),))
+            # Red with the count while broken down; else plain.
+            self._gauge_tree.insert(
+                "", tk.END, iid=str(res_id),
+                tags=(tag,) if tag == view.ROW_AWAITING else (),
+                values=tuple(self._cell(self._gauge_tree, row, at)
+                             for at in range(2)))
+        self._fit_columns(listed)
         self._order = [r[0] for r in listed]
         if self._shown is not None and self._tree.exists(str(self._shown)):
             for tree in self._trees:

@@ -28,6 +28,19 @@ NO_COUNSELING = "-"
 # picked rather than by name.
 FIRST_SORT = ("name", False)
 DONE_COLUMN = "done"
+# The breakdown gauge's two columns, right of Completed: the stress a
+# combatant may still take before a run's close breaks it down, and the
+# successful runs that comes to at its own average run
+# (`epione.runs_left`). `NO_GAUGE` where there is nothing to go by: no
+# gauge on the roster row, or no filed run of the combatant's that
+# records its stress.
+LEFT_COLUMN = "left"
+RUNS_COLUMN = "runs"
+NUMBER_COLUMNS = (DONE_COLUMN, LEFT_COLUMN, RUNS_COLUMN)
+NO_GAUGE = "-"
+RUNS_TIP = ("Assuming combatant's average stress, and all Chaos runs are "
+            "successful.\nNightmare Mode makes no difference. Only Stress "
+            "and Breakdowns do.\nA combatant can only break once per day.")
 
 # One tag per line for its `spacing1`, as on the Checklist: two tags
 # setting one option resolve by priority, not sum. An option's words
@@ -113,26 +126,45 @@ def row_tag(person):
     return None
 
 
-def list_rows(people, bare, sort):
-    """The list, a row each: (res_id, name, done, total, tag).
+def list_rows(people, bare, sort, gauges=None, averages=None):
+    """The list, a row each: (res_id, name, done, total, tag, stress
+    left, runs left).
 
     `people` is {res_id: `epione.combatants` row}, `bare` {res_id: name}
     for the combatants held that the client gives no counseling, whose
-    done and total are None. `sort` is (column, reversed): the done
-    column by the share picked, a bare combatant last; any other by
-    name."""
+    done and total are None. `gauges` is `epione.gauges`, `averages`
+    `epione.average_gains`; stress left is None without a gauge, runs
+    left None without either. `sort` is (column, reversed): the done
+    column by the share picked, a bare combatant last; the gauge's
+    columns by their number, the nearest a breakdown first and a
+    combatant with none last; any other by name."""
     key, reverse = sort
-    rows = [(res_id, c.name, c.done, c.total)
+    gauges, averages = gauges or {}, averages or {}
+
+    def gauge_of(res_id):
+        gauge = gauges.get(res_id)
+        if gauge is None:
+            return None, None
+        awaiting = bool(getattr(people.get(res_id), "awaiting", False))
+        return (epione.stress_left(gauge, awaiting),
+                epione.runs_left(gauge, averages.get(res_id), awaiting))
+
+    rows = [(res_id, c.name, c.done, c.total) + gauge_of(res_id)
             for res_id, c in people.items()]
-    rows += [(res_id, name, None, None) for res_id, name in bare.items()]
+    rows += [(res_id, name, None, None) + gauge_of(res_id)
+             for res_id, name in bare.items()]
     if key == DONE_COLUMN:
         rows.sort(key=lambda r: (r[3] is None,
                                  (r[2] or 0) / (r[3] or 1), r[1]),
                   reverse=reverse)
+    elif key in (LEFT_COLUMN, RUNS_COLUMN):
+        at = 4 if key == LEFT_COLUMN else 5
+        rows.sort(key=lambda r: (r[at] is None, r[at] or 0, r[1].lower()),
+                  reverse=reverse)
     else:
         rows.sort(key=lambda r: r[1].lower(), reverse=reverse)
-    return tuple((r[0], r[1], r[2], r[3], row_tag(people.get(r[0])))
-                 for r in rows)
+    return tuple((r[0], r[1], r[2], r[3], row_tag(people.get(r[0])), r[4],
+                  r[5]) for r in rows)
 
 
 def done_words(done, total):
@@ -140,9 +172,15 @@ def done_words(done, total):
     return NO_COUNSELING if total is None else "%d/%d" % (done, total)
 
 
+def number_words(value):
+    """A gauge column's number, or `NO_GAUGE`."""
+    return NO_GAUGE if value is None else "%d" % value
+
+
 def next_sort(sort, key):
     """The sort after a click on column `key`: the same column again
-    reverses it; another starts on it, the done column fullest first."""
+    reverses it; another starts on it, the done column fullest first and
+    the gauge's columns the nearest a breakdown first."""
     same = sort[0] == key
     return (key, not sort[1] if same else key == DONE_COLUMN)
 

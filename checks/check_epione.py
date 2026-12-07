@@ -19,10 +19,18 @@ Four parts, each wrong without a sound:
   a value iteration over every state, written apart from it: a wrong
   chance of a dead pair, or a wrong pick between two, sends the player
   the wrong way at every counseling.
+* **The breakdown gauge** (`epione.stress_left`, `runs_left`,
+  `average_gains`; `views.epione.list_rows`; the backfill
+  `docs/chaos_runs_stress.py`). A run lost or left averaged in, an
+  in-run Breakdown dropped, a rounding the wrong way, or the stress
+  filed under a key the tab does not read, and the Stress left and
+  Apx. runs columns say a breakdown is further off than it is.
 
 No Tk, no snapshot and no client needed: the cases are synthetic.
 """
 
+import gzip
+import importlib.util
 import json
 import tempfile
 from itertools import product
@@ -451,10 +459,152 @@ def _whiff_failures():
     return out
 
 
+# ----------------------------------------------------- the breakdown gauge
+
+# (old, new) replacements made in the backfill's text before it runs:
+# how a fault breaks a script `faults.py` cannot import by name.
+_BACKFILL_BREAKS = []
+
+
+def _backfill():
+    """`docs/chaos_runs_stress.py`, loaded from its file."""
+    path = Path(__file__).resolve().parent.parent / "docs" / \
+        "chaos_runs_stress.py"
+    source = path.read_text(encoding="utf-8")
+    for old, new in _BACKFILL_BREAKS:
+        assert source.count(old) == 1, old
+        source = source.replace(old, new)
+    spec = importlib.util.spec_from_loader("chaos_runs_stress", loader=None)
+    module = importlib.util.module_from_spec(spec)
+    module.__file__ = str(path)
+    exec(compile(source, str(path), "exec"), module.__dict__)
+    return module
+
+
+def _backfill_reads_every_reply():
+    _BACKFILL_BREAKS.append(
+        ('asked.get(data.get("qid")) != CHAOS_CLOSES', "False"))
+
+
+def _backfill_overwrites_stress():
+    _BACKFILL_BREAKS.append(("if RUN_STRESS not in run and run.get",
+                             "if run.get"))
+
+
+def _backfill_writes_a_run_lost():
+    _BACKFILL_BREAKS.append(("    if problems:\n        tmp.unlink()",
+                             "    if False:\n        tmp.unlink()"))
+
+
+def _gauge_failures():
+    import chaos_store
+    import epione
+    from capture import addon
+    from views import epione as view
+    out = []
+    if addon.RUN_STRESS != epione.RUN_STRESS:
+        out.append(f"the capture files a run's stress under "
+                   f"{addon.RUN_STRESS!r} and the tab reads "
+                   f"{epione.RUN_STRESS!r}: every Apx. runs reads -")
+    got = {res_id: epione.stress_left(gauge) for res_id, gauge in
+           ((1, 0), (2, 9990), (3, 9981), (4, 10000), (5, 12000))}
+    if got != {1: 500, 2: 1, 3: 1, 4: 0, 5: 0}:
+        out.append(f"stress left reads {got}, not 500 at an empty gauge, 1 "
+                   f"at 9990 and at 9981 (a part of a stress still breaks), "
+                   f"0 full: 20 a stress, 10000 full")
+    if epione.stress_left(100, awaiting=True) != 0 or \
+            epione.runs_left(100, 900, awaiting=True) != 0:
+        out.append("a combatant broken down reads stress or runs left")
+    got = (epione.runs_left(9000, 400), epione.runs_left(9000, 500),
+           epione.runs_left(9999, 5000), epione.runs_left(9000, None))
+    if got != (3, 2, 1, None):
+        out.append(f"runs left at 9000 by 400 and 500 a run, at 9999 by "
+                   f"5000, and with no average, read {got}, not 3, 2, 1 "
+                   f"and None: a run that fills the gauge is counted")
+    runs = [{"closed": 1, "stress": {"7": [40, 0, 0], "8": [10, 1, 1]}},
+            {"closed": 2, "stress": {"7": [60, 1, 0]}},
+            {"closed": 3, "stress": {"7": [500, 0, 0]}, "lost": [9]},
+            {"closed": 4, "stress": {"7": [500, 0, 0]}, "gave_up": True},
+            {"closed": 5}]
+    got = epione.average_gains(runs)
+    if got != {7: 2250.0, 8: 2700.0}:
+        out.append(f"the averages read {got}, not 2250 for 7 (800 and "
+                   f"3700, the runs lost or left out) and 2700 for 8 (a "
+                   f"Breakdown 2500, a Link Crash not counted)")
+    raw = {"characters": {"characters": [
+        {"res_id": 7, "psychosis_exp": 9000},
+        {"res_id": 7, "id": 3, "psychosis_exp": 0},
+        {"res_id": 8, "psychosis_exp": 100, "psychosis_id": "p"}]}}
+    if epione.gauges(raw) != {7: 9000, 8: 100}:
+        out.append(f"the gauges read {epione.gauges(raw)}: a partner "
+                   f"card's row read over its combatant's")
+
+    class Person:
+        def __init__(self, name, awaiting=False):
+            self.name, self.done, self.total = name, 1, 2
+            self.awaiting, self.unclaimed = awaiting, False
+    people = {7: Person("Gamma"), 8: Person("Zeta", awaiting=True)}
+    bare = {9: "Alpha"}
+    gauges = {7: 9000, 8: 100}
+    rows = view.list_rows(people, bare, (view.LEFT_COLUMN, False),
+                          gauges, {7: 400})
+    got = [(r[0], r[5], r[6]) for r in rows]
+    if got != [(8, 0, 0), (7, 50, 3), (9, None, None)]:
+        out.append(f"the list by stress left reads {got}: the nearest a "
+                   f"breakdown first, a combatant with no gauge last")
+    rows = view.list_rows(people, bare, (view.RUNS_COLUMN, False),
+                          gauges, {7: 400})
+    if [r[0] for r in rows] != [8, 7, 9]:
+        out.append(f"the list by runs left reads {[r[0] for r in rows]}, "
+                   f"not 8, 7, 9")
+    if view.number_words(None) != view.NO_GAUGE or \
+            view.number_words(3) != "3":
+        out.append("a gauge column's words lost their - or their number")
+
+    # The backfill: a debug capture's close found by its second, a run
+    # without stress given it, one with stress left alone.
+    tool = _backfill()
+    lines = [
+        {"direction": "client_to_server", "data": [
+            {"cmd": "stage", "qid": 5, "params": {"cmd": "clear_stage"}}]},
+        {"direction": "server_to_client", "data": {
+            "qid": 5, "service_server_time": 100, "stage_chars": [
+                {"res_id": 7, "stress_up_value": 33.333,
+                 "collapse_experience_count": 1,
+                 "link_crash_experience_count": 0}]}},
+        {"direction": "client_to_server", "data": [
+            {"cmd": "stage", "qid": 6, "params": {"cmd": "enter_spot"}}]},
+        {"direction": "server_to_client", "data": {
+            "qid": 6, "service_server_time": 200, "stage_chars": [
+                {"res_id": 7, "stress_up_value": 9}]}}]
+    blob = gzip.compress("\n".join(json.dumps(x) for x in lines).encode())
+    found = tool.closes(blob)
+    if found != {100: {"7": [33.33, 1, 0]}}:
+        out.append(f"the backfill read {found} off a capture: only a "
+                   f"stage/clear_stage reply is a close")
+    before = [{"closed": 100, "paid": [1]},
+              {"closed": 300, "stress": {"7": [1, 0, 0]}},
+              {"closed": 400}]
+    new, count = tool.added(before, {**found, 300: {"7": [9, 9, 9]}})
+    if count != 1 or new[0].get("stress") != {"7": [33.33, 1, 0]} or \
+            new[1]["stress"] != {"7": [1, 0, 0]} or "stress" in new[2]:
+        out.append(f"the backfill gave {count} runs their stress, as "
+                   f"{new}: only a run without it whose close is held")
+    folder = Path(tempfile.mkdtemp(prefix="epione_backfill_"))
+    chaos_store.path_in(folder).parent.mkdir(parents=True)
+    problem = tool.write(folder, new, before)
+    back, _note = chaos_store.read(folder)
+    if problem or back != new:
+        out.append(f"the backfill's write read back {back} ({problem})")
+    if tool.write(folder, new[1:], before) is None:
+        out.append("the backfill wrote a file that lost a run")
+    return out
+
+
 def run():
     add_source_to_path()
     return (_reader_failures() + _capture_failures() + _model_failures()
-            + _whiff_failures())
+            + _whiff_failures() + _gauge_failures())
 
 
 FAULTS = [
@@ -509,6 +659,30 @@ FAULTS = [
      "the advice picks"),
     ("the tie broken the wrong way", "epione:advice",
      "-best_new(n),", "best_new(n),", "leaving as many whiffs"),
+    ("the stress left rounded down", "epione:stress_left",
+     "math.ceil((GAUGE_FULL - gauge) / PER_STRESS)",
+     "(GAUGE_FULL - gauge) // PER_STRESS", "stress left reads"),
+    ("a lost run averaged in", "epione:average_gains",
+     'run.get("lost") or', "False or", "the averages read"),
+    ("a Breakdown left out of a run's gain", "epione:run_gain",
+     "PER_STRESS * stress + PER_COLLAPSE * collapses",
+     "PER_STRESS * stress", "the averages read"),
+    ("a Link Crash counted as a Breakdown", "epione:run_gain",
+     "stress, collapses = member[0], member[1]",
+     "stress, collapses = member[0], member[1] + member[2]",
+     "the averages read"),
+    ("a partner card's gauge read", "epione:gauges",
+     'and "id" not in row', "", "a partner card's row read"),
+    ("the gauge's sort by name", "views.epione:list_rows",
+     "rows.sort(key=lambda r: (r[at] is None, r[at] or 0, r[1].lower()),",
+     "rows.sort(key=lambda r: (r[at] is None, r[1].lower()),",
+     "the list by stress left"),
+    ("the backfill reading every reply", _backfill_reads_every_reply,
+     None, None, "only a stage/clear_stage reply"),
+    ("the backfill overwriting stress", _backfill_overwrites_stress,
+     None, None, "only a run without it"),
+    ("the backfill writing a run lost", _backfill_writes_a_run_lost,
+     None, None, "lost a run"),
     ("a whiff's pick not the best cure", "epione:advice",
      "key=lambda pick: pick[1].result)", "key=lambda pick: -pick[1].result)",
      "nothing left, the advice"),

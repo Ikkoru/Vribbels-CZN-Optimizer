@@ -34,6 +34,7 @@ import contextlib
 import re
 import shutil
 import tempfile
+from itertools import pairwise as _pairwise
 from pathlib import Path
 
 from types import SimpleNamespace
@@ -2852,8 +2853,11 @@ def _epione_marks_and_advises(tab):
     from .check_epione import _held
     out = []
     first = "counseling_1003_01"
-    raw = {"characters": {
-        "characters": [{"res_id": 1003, "psychosis_id": "psychosis_1"}],
+    raw = {"chaos_runs": [{"closed": 1, "stress": {"1": [25, 0, 0]}}],
+           "characters": {
+        "characters": [{"res_id": 1003, "psychosis_id": "psychosis_1",
+                        "psychosis_exp": 10000},
+                       {"res_id": 1, "psychosis_exp": 9100}],
         "counseling_archive": [{
             "res_id": 1003, "counseling_choice_list": [{
                 "counseling_id": "1003_1", "counseling_story_choice_list": {
@@ -2865,7 +2869,7 @@ def _epione_marks_and_advises(tab):
         r, owned, {1003: held})
     tab.context.optimizer = SimpleNamespace(raw_data=raw, character_info={
         "Nia": SimpleNamespace(res_id=1003),
-        "Nobody": SimpleNamespace(res_id=1)})
+        "Nobody Of Any Name At All": SimpleNamespace(res_id=1)})
     colors = tab.colors
 
     def lines(slot, scenario=0):
@@ -2905,10 +2909,46 @@ def _epione_marks_and_advises(tab):
         joint = [[int(n) for n in _re.findall(r"-?\d+", str(
             _ttk.Style().lookup(name, "padding")))]
             for name in mod.LIST_STYLES]
-        if len(joint) != 2 or joint[0][2:3] != [0] or joint[1][0:1] != [0]:
-            out.append(f"Epione: the two lists' paddings read {joint}: an "
-                       f"inset where they meet shows as a strip of window "
-                       f"between the Combatant and Completed columns")
+        if len(joint) != 3 or any(
+                left[2:3] != [0] or right[0:1] != [0]
+                for left, right in _pairwise(joint)):
+            out.append(f"Epione: the three lists' paddings read {joint}: "
+                       f"an inset where two meet shows as a strip of window "
+                       f"between their columns")
+        # The breakdown gauge's columns: 1003 broken down reads 0 and 0;
+        # the bare combatant at 9100 with one filed run of 25 stress
+        # (500 a run) has 45 stress and 2 runs left, the second filling
+        # it. Its name is wider than its column's heading.
+        got = (tab._gauge_tree.item("1003", "values"),
+               tab._gauge_tree.item("1", "values"))
+        if [list(map(str, v)) for v in got] != [["0", "0"], ["45", "2"]]:
+            out.append(f"Epione: the Stress left and Apx. runs columns "
+                       f"read {got}, not (0, 0) for a combatant broken down "
+                       f"and (45, 2) for one at 9100 with one run of 25 "
+                       f"stress filed: see `epione.stress_left` and "
+                       f"`runs_left`")
+        # Every column as wide as its widest heading or value and
+        # COLUMN_SPACE more, the scale's own.
+        from tkinter import font as _tkfont
+        style = _ttk.Style()
+        head = _tkfont.Font(font=style.lookup("Treeview.Heading", "font")
+                            or "TkHeadingFont")
+        for tree, columns in zip(tab._trees, mod.LIST_COLUMNS, strict=True):
+            body = _tkfont.Font(font=style.lookup(tree.cget("style"), "font")
+                                or style.lookup("Treeview", "font")
+                                or "TkDefaultFont")
+            for key, title, _anchor in columns:
+                widest = max([head.measure(title)] + [
+                    body.measure(str(tree.set(iid, key)))
+                    for iid in tree.get_children()])
+                width = int(tree.column(key, "width"))
+                if width != widest + mod.px(mod.COLUMN_SPACE):
+                    out.append(f"Epione: the {title} column is {width} "
+                               f"wide where its widest text is {widest}: "
+                               f"each column fits its widest heading or "
+                               f"value, COLUMN_SPACE beyond (`_fit_columns`)")
+        if "Nightmare Mode makes no difference" not in view.RUNS_TIP:
+            out.append("Epione: the Apx. runs heading's tip lost its words")
         # Every scenario's count stands in one column: the title column
         # held at the widest title's width, the same in every block.
         tab._align_counts()
@@ -2970,7 +3010,7 @@ def _epione_marks_and_advises(tab):
             out.append("Epione: a counseling since the openers were marked "
                        "left them marked: the next counseling deals anew")
         tab._select(1)
-        if str(tab._note.cget("text")) != view.NOT_KNOWN % "Nobody":
+        if str(tab._note.cget("text")) != view.NOT_KNOWN % "Nobody Of Any Name At All":
             out.append(f"Epione: a combatant the client gives no counseling "
                        f"reads {tab._note.cget('text')!r}")
     except (tk.TclError, LookupError, AttributeError) as e:
@@ -7614,10 +7654,25 @@ FAULTS = [
      "views.epione:offered_pair",
      "if not offered or marked_at != person.done:",
      "if not offered:", "left them marked"),
-    ("the lists inset where they meet", "ui.tabs.epione_tab:EpioneTab._style_lists",
-     "((LIST_INSET, 0), (0, LIST_INSET))",
-     "((LIST_INSET, LIST_INSET), (LIST_INSET, LIST_INSET))",
-     "the two lists' paddings"),
+    ("the lists inset where they meet", "ui.tabs.epione_tab:LIST_SIDES",
+     "((LIST_INSET, 0), (0, 0), (0, LIST_INSET))",
+     "((LIST_INSET, 0), (0, LIST_INSET), (LIST_INSET, LIST_INSET))",
+     "the three lists' paddings"),
+    ("the gauge's columns off by a run", "epione:runs_left",
+     "return max(1, math.ceil((GAUGE_FULL - gauge) / average))",
+     "return max(1, (GAUGE_FULL - gauge) // average)",
+     "the Stress left and Apx. runs columns"),
+    ("the columns fitted to their headings alone",
+     "ui.tabs.epione_tab:EpioneTab._fit_columns",
+     "+ [body.measure(v) for v in values])", ")",
+     "wide where its widest text is"),
+    ("the columns fitted without their space",
+     "ui.tabs.epione_tab:EpioneTab._fit_columns",
+     "width = widest + px(COLUMN_SPACE)", "width = widest",
+     "wide where its widest text is"),
+    ("the tip's words lost", "views.epione:RUNS_TIP",
+     "Nightmare Mode makes no difference", "Nightmare Mode matters",
+     "tip lost its words"),
     ("the counts left unaligned", "ui.tabs.epione_tab:EpioneTab._align_counts",
      "minsize=widest + inset)", "minsize=0)", "titles' columns are held"),
     ("a cure without its tier's colour", "views.epione:card_lines",
