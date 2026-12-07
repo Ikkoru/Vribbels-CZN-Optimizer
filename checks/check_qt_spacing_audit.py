@@ -28,6 +28,7 @@ SCALES = (1.0, 1.25, 1.5, 1.75, 2.0)
 def _clean():
     """The audit's findings on the mockups this scale draws."""
     from ui_qt import mockups, spacing_audit
+    from views import shell
     out = []
     for name in ("levels", "shell"):
         widget = mockups.build(name)
@@ -38,6 +39,12 @@ def _clean():
                        for finding in spacing_audit.audit(widget))
             widget.close()
             continue
+        # At the design size whatever the scale: the window is held to
+        # the 1920x1080 offscreen screen, which from 1.5x is shorter
+        # than the tabs' minimum, and a squeezed layout reads as wrong
+        # margins.
+        widget.resize(shell.WINDOW_W, shell.WINDOW_H)
+        pump()
         # Each tab shown in turn: the audit reads only what is on
         # screen, and the window shows one page at a time.
         seen = set()

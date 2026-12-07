@@ -4,7 +4,9 @@ Each arrangement lays every part into a page. The tab is built with
 `CHOSEN`; the others stay as mockups (`--mockup optimizer_<name>`), so
 the choice can be looked at again in the running program.
 
-- `classic`: as the Tk tab has it. A run bar across the top; Stats
+- `classic`: as the Tk tab has it. A run bar across the top (the
+  combatant and level fields under their captions, Start and Stop on
+  their row, the help, the filters); Stats
   Comparison, then the settings column, then Exclude over Results;
   Selected Build under the first two.
 - `pages`: what is set on the left, what comes out on the right. The
@@ -24,8 +26,8 @@ from . import spacing
 def _run_bar(parts, help_beside=True):
     """The picker, the run buttons, the help and the filters, in a row."""
     row = spacing.hbox(None, spacing.GROUP)
+    parts.combatant.beside_fields(parts.buttons)
     row.addWidget(parts.combatant, 0, Qt.AlignTop)
-    row.addWidget(parts.buttons, 0, Qt.AlignTop)
     if help_beside:
         row.addWidget(parts.help, 1)
     else:
@@ -94,8 +96,8 @@ def pages(parts, page):
     outer = spacing.hbox(page, spacing.GROUP, spacing.EDGE)
     left = spacing.vbox(None, spacing.UNRELATED)
     run = spacing.hbox(None, spacing.GROUP)
+    parts.combatant.beside_fields(parts.buttons)
     run.addWidget(parts.combatant, 0, Qt.AlignTop)
-    run.addWidget(parts.buttons, 0, Qt.AlignTop)
     run.addStretch(1)
     left.addLayout(run)
     left.addWidget(parts.element)

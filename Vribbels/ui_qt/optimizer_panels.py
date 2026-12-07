@@ -35,7 +35,9 @@ def _blocked(*widgets):
 # ------------------------------------------------------------ the run bar
 
 class CombatantBlock(QWidget):
-    """The combatant picker, the level stepper and the preset line."""
+    """The combatant picker and the level stepper, each under its
+    caption as in the Tk tab, and the preset line under both. What
+    `beside_fields` is given (Start and Stop) sits on the fields' row."""
 
     picked = Signal(str)
     level_edited = Signal(object)
@@ -44,9 +46,10 @@ class CombatantBlock(QWidget):
         super().__init__(parent)
         self.setObjectName("combatant_block")
         column = spacing.vbox(self, spacing.ROWS)
-        row = spacing.hbox(None, spacing.GROUP)
-        pair = spacing.hbox(None, spacing.CONTROL)
-        pair.addWidget(label("Combatant:", self))
+        # A caption and the field under it are one control, flush: the
+        # caption's line box already leaves room under its text.
+        self.fields = spacing.grid(None, spacing.GROUP, spacing.NONE)
+        self.fields.addWidget(label("Combatant:", self), 0, 0)
         self.combo = QComboBox(self)
         self.combo.setObjectName("combatant")
         # As wide as the longest name with the list's scroll bar beside.
@@ -55,24 +58,26 @@ class CombatantBlock(QWidget):
             QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.combo.setMaxVisibleItems(25)
         self.combo.textActivated.connect(self.picked.emit)
-        pair.addWidget(self.combo)
-        row.addLayout(pair)
-        pair = spacing.hbox(None, spacing.CONTROL)
+        self.fields.addWidget(self.combo, 1, 0)
         caption = label("Optimize for LVL:", self)
         caption.setToolTip(view.LEVEL_TOOLTIP)
-        pair.addWidget(caption)
+        self.fields.addWidget(caption, 0, 1)
         self.level = LevelSpin(view.LEVEL_CHOICES, view.snap_level, self)
         self.level.setObjectName("level")
         self.level.setToolTip(view.LEVEL_TOOLTIP)
         self.level.valueChanged.connect(
             lambda _v: self.level_edited.emit(
                 view.level_setting(self.level.text_value())))
-        pair.addWidget(self.level)
-        row.addLayout(pair)
-        row.addStretch(1)
-        column.addLayout(row)
+        self.fields.addWidget(self.level, 1, 1, Qt.AlignLeft)
+        self.fields.setColumnStretch(3, 1)
+        column.addLayout(self.fields)
         self.preset = label(view.preset_text(None), self, tone="fg_dim")
         column.addWidget(self.preset)
+
+    def beside_fields(self, widget):
+        """`widget` on the fields' row, after the level stepper."""
+        widget.setParent(self)
+        self.fields.addWidget(widget, 1, 2, Qt.AlignLeft | Qt.AlignVCenter)
 
     def set_names(self, names, current):
         with_blocked = _blocked(self.combo)

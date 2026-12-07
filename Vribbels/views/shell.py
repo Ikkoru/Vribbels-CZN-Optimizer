@@ -24,6 +24,33 @@ TABS = (
 )
 TITLES = dict(TABS)
 
+# Each tab's group, by its title, and each group's colour, a key of the
+# palette (`views.palette.COLORS`): a bar of that colour along the top
+# of a tab finds it faster than reading the titles does. A tab not
+# listed carries no bar. Green and yellow read alike, so they are never
+# neighbours; red is the alert's. Tk draws the bars in
+# `ui/utils/tab_bars.py`, Qt in `ui_qt/main_window.GroupTabBar`.
+TAB_GROUPS = {
+    "Optimizer": "gear",
+    "Memory Fragments": "gear",
+    "Gear Score": "gear",
+    "Combatants": "gear",
+    "Substat Readjustment": "gear",
+    "Materials": "progress",
+    "Checklist": "progress",
+    "Galactic Disaster": "progress",
+    "Capture": "app",
+    "Setup & Settings": "app",
+    "Stats & Gacha History": "stats",
+    "Epione": "stats",
+}
+GROUP_COLOURS = {
+    "gear": "accent",
+    "progress": "green",
+    "app": "purple",
+    "stats": "yellow",
+}
+
 # The tab a launch opens on, and the one a first launch opens on
 # instead: the proxy and certificate setup, without which nothing else
 # has data.

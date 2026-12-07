@@ -3,7 +3,8 @@
 The tabs fall into groups -- the gear tabs, the progress tabs, the
 program's own, and the account's records (Stats & Gacha History,
 Epione) -- and a group's colour along the top of its tabs finds a tab
-faster than reading their titles does.
+faster than reading their titles does. Which tab is in which group, and
+each group's colour, are `views.shell`'s, shared with the Qt shell.
 
 **ttk has no per-tab colour.** `TNotebook.Tab` styles every tab of a
 notebook at once, and a tab's state is only `normal` / `disabled` /
@@ -38,32 +39,10 @@ never moves.
 import tkinter as tk
 from tkinter import font as tkfont
 
+from views.shell import GROUP_COLOURS, TAB_GROUPS
+
 from ..scaling import px
 from .style_once import first_time
-
-# Each tab's group, by its title, and each group's colour, a key of the
-# palette (`COLORS`). A tab not listed carries no bar. Green and yellow
-# read alike, so they are never neighbours; red is the alert's.
-TAB_GROUPS = {
-    "Optimizer": "gear",
-    "Memory Fragments": "gear",
-    "Gear Score": "gear",
-    "Combatants": "gear",
-    "Substat Readjustment": "gear",
-    "Materials": "progress",
-    "Checklist": "progress",
-    "Galactic Disaster": "progress",
-    "Capture": "app",
-    "Setup & Settings": "app",
-    "Stats & Gacha History": "stats",
-    "Epione": "stats",
-}
-GROUP_COLOURS = {
-    "gear": "accent",
-    "progress": "green",
-    "app": "purple",
-    "stats": "yellow",
-}
 
 # The tab's padding at 100%, and the selected tab's: the theme maps
 # `selected` to its own, which wins over the app's (`scale_theme`

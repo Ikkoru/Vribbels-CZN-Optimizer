@@ -68,7 +68,7 @@ def _groups(tab_bars, colors):
     for title in titles:
         if title not in tab_bars.TAB_GROUPS:
             out.append(
-                f"the {title!r} tab has no group in `tab_bars.TAB_GROUPS`, "
+                f"the {title!r} tab has no group in `views.shell.TAB_GROUPS`, "
                 f"so it carries no bar among tabs that all do.")
     for group, key in tab_bars.GROUP_COLOURS.items():
         if key not in colors:
@@ -255,9 +255,9 @@ def run():
 
 
 FAULTS = [
-    ("a tab without a group", "ui.utils.tab_bars:TAB_GROUPS",
+    ("a tab without a group", "views.shell:TAB_GROUPS",
      '    "Checklist": "progress",\n', "", "no group"),
-    ("green beside yellow", "ui.utils.tab_bars:GROUP_COLOURS",
+    ("green beside yellow", "views.shell:GROUP_COLOURS",
      '"app": "purple",', '"app": "yellow",', "read alike"),
     ("a tiny tab image", "ui.utils.tab_bars:TAB_IMAGE",
      "(600, 120)", "(3, 3)", "a copy per tile"),

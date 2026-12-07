@@ -24,7 +24,8 @@ import sys
 import threading
 
 from PySide6.QtCore import QObject, QTimer, Signal
-from PySide6.QtWidgets import (QLabel, QMainWindow, QMessageBox,
+from PySide6.QtGui import QColor, QPainter
+from PySide6.QtWidgets import (QLabel, QMainWindow, QMessageBox, QTabBar,
                                QTabWidget, QWidget)
 
 import defaults_sync
@@ -33,6 +34,7 @@ import launch
 import perf_log
 import release_check
 from views import shell
+from views.palette import COLORS
 
 from . import notices, spacing, theme
 
@@ -43,6 +45,32 @@ IDLE_BUILD_MS = 50
 # times before it gives up and the shipped names stand.
 CLIENT_POLL_MS = 100
 CLIENT_POLLS = 600
+
+
+class GroupTabBar(QTabBar):
+    """The tab strip, each tab carrying a bar of its group's colour
+    along its top edge (`views.shell.TAB_GROUPS`). The style sheet's
+    tab padding leaves the room above the title; the bar stops short of
+    the tab's left edge, so neighbours of one group read as two tabs."""
+
+    def bar_colour(self, index):
+        """The colour of tab `index`'s bar, or None for no bar."""
+        title = self.tabText(index).replace("&&", "&")
+        group = shell.TAB_GROUPS.get(title)
+        return COLORS[shell.GROUP_COLOURS[group]] if group else None
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        painter = QPainter(self)
+        for index in range(self.count()):
+            colour = self.bar_colour(index)
+            if colour is None:
+                continue
+            rect = self.tabRect(index)
+            painter.fillRect(rect.left() + theme.TAB_BAR_LEFT_PX, rect.top(),
+                             rect.width() - theme.TAB_BAR_LEFT_PX,
+                             theme.TAB_BAR_PX, QColor(colour))
+        painter.end()
 
 
 class Placeholder(QWidget):
@@ -134,6 +162,8 @@ class MainWindow(QMainWindow):
         self._size_to_screen()
         self.tabs = QTabWidget(self)
         self.tabs.setObjectName("tabs")
+        # Before any tab is added: setTabBar takes the tabs' place.
+        self.tabs.setTabBar(GroupTabBar(self.tabs))
         self.tabs.setDocumentMode(True)
         # No base: Fusion draws one along the strip past the last tab,
         # a dark line over a light one.

@@ -138,6 +138,46 @@ def _strip_is_plain(window):
     return []
 
 
+def _group_bars(window):
+    """Each tab, as drawn, carries its group's bar along its top edge:
+    the group's colour across the tab, not in its first column (which
+    parts it from the tab before), and not below the bar's height,
+    where the title's room begins."""
+    from ui_qt import theme
+    from views import shell
+    from views.palette import COLORS
+    out = []
+    bar = window.tabs.tabBar()
+    shot = bar.grab().toImage()
+    for index in range(bar.count()):
+        title = bar.tabText(index).replace("&&", "&")
+        group = shell.TAB_GROUPS.get(title)
+        if group is None:
+            out.append(f"the {title!r} tab has no group in "
+                       f"views.shell.TAB_GROUPS, so it carries no bar "
+                       f"among tabs that all do")
+            continue
+        want = COLORS[shell.GROUP_COLOURS[group]]
+        rect = bar.tabRect(index)
+        middle, top = rect.center().x(), rect.top()
+
+        def at(x, y):
+            return shot.pixelColor(x, y).name()
+        across = {at(x, top + theme.TAB_BAR_PX - 1)
+                  for x in range(rect.left() + theme.TAB_BAR_LEFT_PX,
+                                 rect.right() + 1)}
+        if across != {want} or at(middle, top) != want:
+            out.append(f"the {title!r} tab's bar reads {sorted(across)}, "
+                       f"not its group's {want} across the tab")
+        if at(rect.left(), top) == want:
+            out.append(f"the {title!r} tab's bar runs into its left edge, "
+                       f"so it meets the bar of the tab before")
+        if at(middle, top + theme.TAB_BAR_PX) == want:
+            out.append(f"the {title!r} tab's bar is taller than "
+                       f"theme.TAB_BAR_PX")
+    return out
+
+
 def _tabs(work):
     """Lazy building and whole first paints, over real data."""
     from app_core import AppCore
@@ -173,6 +213,7 @@ def _tabs(work):
     window.show()
     pump()
     out.extend(_strip_is_plain(window))
+    out.extend(_group_bars(window))
     for key, _title in shell.TABS:
         window.tabs.setCurrentWidget(window.slots[key].holder)
         pump(SWITCH_WAIT_MS)
@@ -350,6 +391,27 @@ def _base_drawn():
     main_window.MainWindow.__init__ = init
 
 
+def _plain_tab_bar():
+    from PySide6.QtWidgets import QTabBar
+
+    from ui_qt import main_window
+    main_window.GroupTabBar.paintEvent = QTabBar.paintEvent
+
+
+def _deep_bar():
+    from ui_qt import main_window, theme
+    painted = main_window.GroupTabBar.paintEvent
+
+    def paint(self, event):
+        theme.TAB_BAR_PX += 2
+        try:
+            painted(self, event)
+        finally:
+            theme.TAB_BAR_PX -= 2
+
+    main_window.GroupTabBar.paintEvent = paint
+
+
 FAULTS = [
     ("a tab built after its switch paints",
      "ui_qt.main_window:MainWindow._on_tab_changed",
@@ -421,4 +483,12 @@ FAULTS = [
      "raised in a slot"),
     ("the tab bar's base drawn", _base_drawn, None, None,
      "a line runs along it"),
+    ("the plain tab bar kept", _plain_tab_bar, None, None,
+     "not its group's"),
+    ("a tab without a group", "views.shell:TAB_GROUPS",
+     '    "Capture": "app",\n', "", "has no group"),
+    ("the bar from the very left", "ui_qt.theme:TAB_BAR_LEFT_PX",
+     "TAB_BAR_LEFT_PX = 1", "TAB_BAR_LEFT_PX = 0", "runs into its left"),
+    ("the bar drawn deeper than its height", _deep_bar, None, None,
+     "taller than"),
 ]

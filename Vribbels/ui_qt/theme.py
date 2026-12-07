@@ -95,6 +95,14 @@ def palette(colors=COLORS):
     return pal
 
 
+# The group bar along a tab's top edge (`main_window.GroupTabBar`): its
+# height, the room between it and the title, and its distance from the
+# tab's left edge, which parts one tab's bar from the next.
+TAB_BAR_PX = 4
+TAB_BAR_SPACE_PX = 4
+TAB_BAR_LEFT_PX = 1
+
+
 def style_sheet(colors=COLORS):
     """What the palette cannot reach: the tab strip's ground and the
     selected tab, the scrollbars' thickness and colours, the tooltips'
@@ -105,7 +113,7 @@ QTabWidget::pane {{ border: none; }}
 QTabBar {{ background: {c['bg_strip']}; }}
 QTabBar::tab {{
     background: {c['bg_strip']}; color: {c['fg_dim']};
-    padding: 4px 10px; border: none;
+    padding: {TAB_BAR_PX + TAB_BAR_SPACE_PX}px 10px 4px 10px; border: none;
 }}
 QTabBar::tab:selected {{
     background: {c['bg']}; color: {c['fg']};

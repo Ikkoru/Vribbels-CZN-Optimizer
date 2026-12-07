@@ -528,6 +528,38 @@ def _exclude_keeps_a_row_when_empty(tab):
     return []
 
 
+def _fields_under_captions(tab):
+    """As in the Tk tab: the combatant picker under "Combatant:" and
+    the level stepper under "Optimize for LVL:", each starting where
+    its caption starts; Start and Stop on the fields' row."""
+    from PySide6.QtWidgets import QLabel
+    block = tab.parts.combatant
+    out = []
+
+    def box(widget):
+        return widget.geometry().translated(
+            widget.parentWidget().mapTo(block, widget.parentWidget()
+                                        .rect().topLeft()))
+    captions = {w.text(): w for w in block.findChildren(QLabel)}
+    for text, field in (("Combatant:", block.combo),
+                        ("Optimize for LVL:", block.level)):
+        caption = captions.get(text)
+        if caption is None:
+            out.append(f"no {text!r} caption in the run bar.")
+            continue
+        above, below = box(caption), box(field)
+        if below.top() < above.bottom() or below.left() != above.left():
+            out.append(f"{text!r} spans {above.getCoords()} and its field "
+                       f"{below.getCoords()}: the field is not under it, "
+                       f"from its left edge.")
+    start, combo = box(tab.parts.buttons.start), box(block.combo)
+    if abs(start.center().y() - combo.center().y()) > 2:
+        out.append(f"Start is centred at y {start.center().y()}, the "
+                   f"combatant picker at {combo.center().y()}: not on the "
+                   f"fields' row.")
+    return out
+
+
 def _drag_from(listing, row):
     """Press on the name at `row` and move the mouse past the drag
     distance, through the window system as a real mouse would, then
@@ -874,6 +906,7 @@ def _check(work):
     core, tab, snap = _build(work)
     out = []
     for name, step in (
+            ("_fields_under_captions", _fields_under_captions),
             ("_every_field_reaches_the_run", _every_field_reaches_the_run),
             ("_percent_fields_are_clamped", _percent_fields_are_clamped),
             ("_level_stepper_offers_auto", _level_stepper_offers_auto),
@@ -948,6 +981,20 @@ def _drop_not_saved():
         self.model().rowsMoved.disconnect(self._moved)
 
     optimizer_panels.FlowList.__init__ = init
+
+
+def _level_beside_its_caption():
+    from PySide6.QtCore import Qt
+
+    from ui_qt import optimizer_panels
+    made = optimizer_panels.CombatantBlock.__init__
+
+    def init(self, *args, **kwargs):
+        made(self, *args, **kwargs)
+        self.fields.removeWidget(self.level)
+        self.fields.addWidget(self.level, 0, 2, Qt.AlignLeft)
+
+    optimizer_panels.CombatantBlock.__init__ = init
 
 
 def _selection_left_lit():
@@ -1089,6 +1136,13 @@ FAULTS = [
      "no drag starts unless"),
     ("a dragged name left selected", _selection_left_lit, None, None,
      "stays selected"),
+    ("the level stepper beside its caption", _level_beside_its_caption,
+     None, None, "the field is not under it"),
+    ("Start and Stop above the fields' row",
+     "ui_qt.optimizer_panels:CombatantBlock.beside_fields",
+     "self.fields.addWidget(widget, 1, 2,",
+     "self.fields.addWidget(widget, 0, 2,",
+     "not on the fields' row"),
     ("Reset Sort Order asks over a sorted order",
      "ui_qt.optimizer_tab:OptimizerTab.reset_order",
      "if names != sorted(names) and not self.ask(",
