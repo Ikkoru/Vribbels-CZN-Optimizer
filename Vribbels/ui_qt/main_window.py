@@ -15,7 +15,9 @@ install, the game data's problems, then once the client read settles,
 what the startup sync changed and (from source) where the client and
 the tables part; the update check whenever GitHub answers.
 
-Until each tab is ported, `PLACEHOLDERS` builds it: a page saying so.
+`PLACEHOLDERS` builds each tab: a ported tab's own page, or a page
+saying it is not ported yet. A tab that shows loaded data connects to
+`data_loaded`, emitted after every snapshot load.
 """
 
 import sys
@@ -64,9 +66,15 @@ def _placeholder(key):
     return lambda window: Placeholder(key)
 
 
-# key -> a function of the window making that tab's page. A ported tab
-# replaces its entry.
+def _optimizer(window):
+    # Imported when first built: a launch on another tab need not wait.
+    from .optimizer_tab import OptimizerTab
+    return OptimizerTab(window.core, window)
+
+
+# key -> a function of the window making that tab's page.
 PLACEHOLDERS = {key: _placeholder(key) for key, _title in shell.TABS}
+PLACEHOLDERS["optimizer"] = _optimizer
 
 
 class TabSlot:
@@ -111,6 +119,8 @@ class MainWindow(QMainWindow):
     """The window over one `AppCore`."""
 
     tab_built = Signal(str)
+    # A snapshot loaded into the optimizer: at startup or a capture's.
+    data_loaded = Signal()
 
     def __init__(self, core, capture_manager=None, factories=None,
                  quiet=False):
@@ -266,6 +276,7 @@ class MainWindow(QMainWindow):
             error_log.note(f"loading {latest}", exc)
             self.warn("Error", f"Failed to load: {exc}")
             return False
+        self.data_loaded.emit()
         return True
 
     def reload_latest(self):
@@ -274,6 +285,7 @@ class MainWindow(QMainWindow):
         latest = self.capture_manager.get_latest_capture()
         if latest:
             self.core.load(latest)
+            self.data_loaded.emit()
 
     # ------------------------------------------------------------ notices
 

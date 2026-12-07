@@ -167,7 +167,16 @@ def _child(target, args):
     # in force when it is made.
     application = qt_app.make_application()
     module_name, _, name = target.partition(":")
-    value = getattr(importlib.import_module(module_name), name)(*args)
+    try:
+        value = getattr(importlib.import_module(module_name), name)(*args)
+    finally:
+        # Load-bearing: the child leaves by `os._exit`, which skips the
+        # optimizer's atexit shutdown of its worker pool, and the
+        # workers inherit this process's stdout. Left running they hold
+        # the pipe open, and `in_qt` waits on it past its timeout.
+        parallel = sys.modules.get("optimizer.parallel")
+        if parallel is not None:
+            parallel._shutdown_pool()
     for widget in application.topLevelWidgets():
         widget.close()
     return value

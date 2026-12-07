@@ -259,6 +259,16 @@ def _grid(layout, root, out):
                         for c in range(col, col + cols))
     if not occupied:
         return
+    # Load-bearing: `cellRect` is the grid's last distribution, and a
+    # size query since (a sizeHint of the grid or of a layout holding it,
+    # which every re-activation makes) resets the rows' sizes without
+    # placing them again, so it reads rows 0 px tall though every widget
+    # sits right. Placed again at its own rect, the grid distributes
+    # afresh and nothing moves. Without it the Optimizer tab's body grid
+    # reads as overlapping rows (check_qt_spacing_audit's faults).
+    placed = layout.geometry()
+    layout.invalidate()
+    layout.setGeometry(placed)
     cols = sorted({c for _, c in occupied})
     rows = sorted({r for r, _ in occupied})
     any_row, any_col = rows[0], cols[0]

@@ -162,9 +162,11 @@ class _Settings(dict):
 
 def canned_core():
     """What a window needs from an `AppCore` to be built and shown, and
-    nothing more: no data, no files."""
+    nothing more: an empty optimizer, no other manager, no files."""
+    from optimizer import GearOptimizer
     settings = _Settings(first_launch_done=True)
-    return SimpleNamespace(settings_manager=settings, optimizer=None)
+    return SimpleNamespace(settings_manager=settings,
+                           optimizer=GearOptimizer())
 
 
 def _shell():

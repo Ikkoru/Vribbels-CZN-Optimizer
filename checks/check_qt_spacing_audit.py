@@ -33,12 +33,21 @@ def _clean():
         widget = mockups.build(name)
         widget.show()
         pump()
-        if name == "shell":
-            for key in widget.slots:
-                widget.build_tab(key)
+        if name != "shell":
+            out.extend(f"{name}: {finding}"
+                       for finding in spacing_audit.audit(widget))
+            widget.close()
+            continue
+        # Each tab shown in turn: the audit reads only what is on
+        # screen, and the window shows one page at a time.
+        seen = set()
+        for key, slot in widget.slots.items():
+            widget.tabs.setCurrentWidget(slot.holder)
             pump()
-        out.extend(f"{name}: {finding}"
-                   for finding in spacing_audit.audit(widget))
+            for finding in map(str, spacing_audit.audit(widget)):
+                if finding not in seen:
+                    seen.add(finding)
+                    out.append(f"{name}, {key} shown: {finding}")
         widget.close()
     # A gap in a layout with spacing of its own, which the box puts on
     # both sides of the gap's spacer.
@@ -338,4 +347,9 @@ FAULTS = [
      "                if any(g is None for g in gaps):",
      "                if False:",
      "the wrong panel 'unnamed spacer'"),
+    ("a grid's cells read from a stale distribution",
+     "ui_qt.spacing_audit:_grid",
+     "    layout.invalidate()\n    layout.setGeometry(placed)\n",
+     "",
+     "optimizer_tab"),
 ]
