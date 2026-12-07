@@ -261,6 +261,12 @@ GAUGE_FIELD = "psychosis_exp"
 GAUGE_FULL = 10000
 PER_STRESS = 20
 PER_COLLAPSE = 2500
+# A Link Crash fills the gauge; the runs' average leaves it out
+# (`run_gain`). A day adds no more than DAY_LIMIT. The capture script
+# holds its own copies (`capture.addon.GAUGE_*`), held equal by
+# `check_epione`.
+PER_CRASH = 10000
+DAY_LIMIT = 10000
 # What a filed run keeps of each member (`Addon._note_chaos`): {res_id:
 # [stress taken over the run, in-run Breakdowns, Link Crashes]}.
 RUN_STRESS = "stress"
@@ -289,7 +295,8 @@ def stress_left(gauge, awaiting=False):
 
 def run_gain(member):
     """What one run's member record (`RUN_STRESS`) added to the gauge,
-    a Link Crash left out: its weight is not known (`docs/epione.md`)."""
+    a Link Crash left out (`PER_CRASH`): the Apx. runs column assumes
+    runs that do not crash."""
     stress, collapses = member[0], member[1]
     return PER_STRESS * stress + PER_COLLAPSE * collapses
 

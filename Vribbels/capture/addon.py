@@ -122,6 +122,21 @@ RUN_OPEN_FIELD = "chaos_run_open"
 PSYCHOSIS_FIELDS = ("psychosis_id", "psychosis_recover_price_id",
                     "psychosis_day_id", "psychosis_exp", "psychosis_exp_today")
 
+# The breakdown gauge, `psychosis_exp` (`docs/epione.md`, "The
+# breakdown gauge"): what a Chaos run's close adds to it per point of
+# stress, per in-run Breakdown and per Link Crash; full; and the most a
+# day may add. A day is the game's, numbered from 2022-12-31 18:00 UTC
+# (`weekly_reset.DAY_EPOCH`). `epione` and `weekly_reset` hold the same
+# figures, which this script may not import; `check_epione` holds the
+# copies equal.
+GAUGE_FULL = 10000
+GAUGE_PER_STRESS = 20
+GAUGE_PER_COLLAPSE = 2500
+GAUGE_PER_CRASH = 10000
+GAUGE_DAY_LIMIT = 10000
+GAUGE_DAY_EPOCH = 1672509600
+GAUGE_DAY = 24 * 3600
+
 # How much of a payload the wire catalogue keeps as an example, and how
 # many entries it will hold. The sample says what SHAPE a field is, not
 # what is in it -- a reader who wants the whole thing turns debug
@@ -439,6 +454,33 @@ def _run_stress(rows):
             n if isinstance(n, int) and not isinstance(n, bool) else 0
             for n in counts]
     return out
+
+
+def _gauge_after(row, member, now):
+    """The breakdown fields of roster `row` once a Chaos run's close at
+    `now` (epoch seconds) has charged it `member`, a `_run_stress`
+    record; None to leave the row as it is.
+
+    The close restates a combatant only if it broke down
+    (`psychosis_chars`); the rest move only at the next login, so the
+    capture works them out the way the game does: 20 a point of stress
+    (rounded down), 2500 an in-run Breakdown, a Link Crash the whole
+    gauge; no more than fills it, nor than the day has left of its
+    limit. One awaiting counseling is full and gains nothing."""
+    exp = row.get("psychosis_exp")
+    if (not isinstance(exp, int) or isinstance(exp, bool)
+            or row.get("psychosis_id") or not isinstance(now, (int, float))):
+        return None
+    day = int((now - GAUGE_DAY_EPOCH) // GAUGE_DAY)
+    today = row.get("psychosis_exp_today") \
+        if row.get("psychosis_day_id") == day else 0
+    today = today if isinstance(today, int) else 0
+    stress, collapses, crashes = member[:3]
+    gain = (round(stress * 100) * GAUGE_PER_STRESS // 100
+            + GAUGE_PER_COLLAPSE * collapses + GAUGE_PER_CRASH * crashes)
+    gain = max(0, min(gain, GAUGE_FULL - exp, GAUGE_DAY_LIMIT - today))
+    return {"psychosis_exp": exp + gain, "psychosis_exp_today": today + gain,
+            "psychosis_day_id": day}
 
 
 def _by_operation(table):
@@ -4157,25 +4199,34 @@ class Addon:
         res_id = self.pending_counselings.pop(qid, None) \
             if qid is not None else None
         if res_id is not None:
-            fields = {"psychosis_id": None, "psychosis_recover_price_id": None}
+            fields = {"psychosis_id": None, "psychosis_recover_price_id": None,
+                      "psychosis_exp": 0}
             if isinstance(data.get("friendship_exp"), int):
                 fields["friendship_exp"] = data["friendship_exp"]
             if self._patch_combatant(res_id, fields):
                 self._save_pending = True
 
-    def _patch_combatant(self, res_id, fields):
-        """Set `fields` on the cached roster row of combatant `res_id`.
-        Returns whether anything changed. A combatant's row carries no
-        instance `id`; a partner card's does, and is never this."""
-        rows = (self.character_data or {}).get("characters")
+    def _combatant_row(self, res_id):
+        """The cached roster row of combatant `res_id`, or None. A
+        combatant's row carries no instance `id`; a partner card's
+        does, and is never this."""
+        rows = (self.character_data or {}).get("characters") \
+            if isinstance(self.character_data, dict) else None
         for row in rows if isinstance(rows, list) else ():
             if (isinstance(row, dict) and "id" not in row
                     and str(row.get("res_id")) == str(res_id)):
-                changed = any(row.get(key) != value
-                              for key, value in fields.items())
-                row.update(fields)
-                return changed
-        return False
+                return row
+        return None
+
+    def _patch_combatant(self, res_id, fields):
+        """Set `fields` on the cached roster row of combatant `res_id`.
+        Returns whether anything changed."""
+        row = self._combatant_row(res_id)
+        if row is None:
+            return False
+        changed = any(row.get(key) != value for key, value in fields.items())
+        row.update(fields)
+        return changed
 
     def _bank_run(self):
         """The open run has ended: its counts join the finished runs'."""
@@ -4915,6 +4966,14 @@ class Addon:
             stress = _run_stress(data.get("stage_chars"))
             if stress:
                 run[RUN_STRESS] = stress
+            # Each member's breakdown gauge, moved now rather than at
+            # the next login. Those it broke down the close restates,
+            # and `_note_counseling` puts that over this.
+            for res_id, member in stress.items():
+                row = self._combatant_row(res_id)
+                after = _gauge_after(row or {}, member, run["closed"])
+                if after and self._patch_combatant(res_id, after):
+                    self._save_pending = True
             if isinstance(ret, dict) and isinstance(
                     ret.get("confirm_drop_item"), list):
                 run["restated"] = [

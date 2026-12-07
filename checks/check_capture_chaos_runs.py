@@ -225,6 +225,37 @@ STAGE_CHARS = [
 STAGE_STRESS = {"1003": [41.6, 1, 0], "1010": [12, 0, 1]}
 
 
+def _the_gauges(Addon):
+    """A close moves each member's breakdown gauge on the roster: 1003
+    (41.6 stress, a Breakdown) by 832 + 2500 on a new day; 1010 (a Link
+    Crash) to full, the day's gain what filled it; 1020, named without
+    its stress, and the partner card sharing 1003's res_id, not at all.
+    """
+    addon = _new(Addon)
+    _setup(addon)
+    addon.character_data = {"characters": [
+        {"res_id": 1003, "id": 7, "psychosis_exp": 5},
+        {"res_id": 1003, "psychosis_exp": 1000, "psychosis_exp_today": 400,
+         "psychosis_day_id": 1300},
+        {"res_id": 1010, "psychosis_exp": 500, "psychosis_exp_today": 0,
+         "psychosis_day_id": 1300},
+        {"res_id": 1020, "psychosis_exp": 9000, "psychosis_exp_today": 0,
+         "psychosis_day_id": 1300}]}
+    _play(addon, closed=1790365000)
+    got = [(r.get("psychosis_exp"), r.get("psychosis_exp_today"),
+            r.get("psychosis_day_id"))
+           for r in addon.character_data["characters"]]
+    want = [(5, None, None), (4332, 3332, 1364), (10000, 9500, 1364),
+            (9000, 0, 1300)]
+    if got != want:
+        return [f"after a close, the roster's gauges read {got}, not {want}: "
+                f"(exp, today, day) for the partner card, a member with a "
+                f"Breakdown, one with a Link Crash, one with no stress. "
+                f"Without it the Epione tab's Stress left stays on the "
+                f"login's gauge all session (`_gauge_after`)."]
+    return []
+
+
 def _new(Addon, folder=None, log=None):
     folder = folder or Path(tempfile.mkdtemp(prefix="capture_chaos_"))
     return Addon(folder, log_callback=(log.append if log is not None
@@ -416,6 +447,7 @@ def run():
                 f"sees it."]
     _the_run(addon.chaos_runs[0], failures)
     _zero_run(Addon, failures)
+    failures.extend(_the_gauges(Addon))
 
     for by_hand in (False, True):
         how = "by hand" if by_hand else "accelerated"
@@ -1630,6 +1662,24 @@ FAULTS = [
      "        if isinstance(stress, bool):", "the run's members' stress reads"),
     ("a Link Crash dropped", "capture.addon:_run_stress",
      '"link_crash_experience_count")', ')', "the run's members' stress reads"),
+    ("the gauges left to the next login", "capture.addon:Addon",
+     "                if after and self._patch_combatant(res_id, after):",
+     "                if False:", "the roster's gauges read"),
+    ("a Link Crash not filling the gauge", "capture.addon:_gauge_after",
+     "+ GAUGE_PER_CRASH * crashes)", ")", "the roster's gauges read"),
+    ("a new day's gain added to the last day's", "capture.addon:_gauge_after",
+     'if row.get("psychosis_day_id") == day else 0',
+     'if row.get("psychosis_day_id") == day else row.get("psychosis_exp_today")',
+     "the roster's gauges read"),
+    ("a partner card's gauge moved", "capture.addon:Addon",
+     '        for row in rows if isinstance(rows, list) else ():\n'
+     '            if (isinstance(row, dict) and "id" not in row\n'
+     '                    and str(row.get("res_id")) == str(res_id)):\n'
+     '                return row',
+     '        for row in rows if isinstance(rows, list) else ():\n'
+     '            if (isinstance(row, dict)\n'
+     '                    and str(row.get("res_id")) == str(res_id)):\n'
+     '                return row', "the roster's gauges read"),
     ("a run left by its capture not taken up",
      "capture.addon:Addon",
      "        if self.chaos_run is None and asked in CHAOS_RESUMES:\n"

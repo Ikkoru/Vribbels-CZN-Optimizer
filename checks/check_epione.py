@@ -35,6 +35,7 @@ import json
 import tempfile
 from itertools import product
 from pathlib import Path
+from types import SimpleNamespace
 
 from ._harness import add_source_to_path
 
@@ -253,7 +254,8 @@ def _capture_failures():
         "changed_counseling_archive_array": [
             _entry(1003, {f"{STORY}_1": True, f"{STORY}_5": True})],
         "psychosis_chars": [{"res_id": 1003, "psychosis_id": "psychosis_1",
-                             "psychosis_recover_price_id": 61}]})
+                             "psychosis_recover_price_id": 61,
+                             "psychosis_exp": 10000}]})
     if (_row(addon, 1003) or {}).get("psychosis_id") != "psychosis_1":
         out.append("a run's psychosis_chars did not reach the roster: a "
                    "combatant broken down is not shown awaiting counseling "
@@ -274,6 +276,9 @@ def _capture_failures():
     if row.get("psychosis_id") or row.get("psychosis_recover_price_id"):
         out.append("a counseling's reply left the breakdown on the roster: "
                    "the combatant stays red after it is cured")
+    if row.get("psychosis_exp") != 0:
+        out.append(f"a counseling left the gauge at {row.get('psychosis_exp')}"
+                   f", not 0: Stress left reads 0 until the next login")
     if row.get("friendship_exp") != 115:
         out.append(f"a counseling's friendship_exp did not reach the roster "
                    f"(it reads {row.get('friendship_exp')})")
@@ -499,13 +504,62 @@ def _backfill_writes_a_run_lost():
 def _gauge_failures():
     import chaos_store
     import epione
-    from capture import addon
+    import capture.manager as manager
     from views import epione as view
+    # The script as a capture runs it, from the file the manager names:
+    # where `faults.py` breaks it.
+    space = {}
+    exec(compile(manager.addon_source(), str(manager.ADDON_PATH), "exec"),
+         space)
+    addon = SimpleNamespace(**space)
     out = []
     if addon.RUN_STRESS != epione.RUN_STRESS:
         out.append(f"the capture files a run's stress under "
                    f"{addon.RUN_STRESS!r} and the tab reads "
                    f"{epione.RUN_STRESS!r}: every Apx. runs reads -")
+    import weekly_reset
+    pairs = {"GAUGE_FULL": epione.GAUGE_FULL,
+             "GAUGE_PER_STRESS": epione.PER_STRESS,
+             "GAUGE_PER_COLLAPSE": epione.PER_COLLAPSE,
+             "GAUGE_PER_CRASH": epione.PER_CRASH,
+             "GAUGE_DAY_LIMIT": epione.DAY_LIMIT,
+             "GAUGE_DAY_EPOCH": weekly_reset.DAY_EPOCH,
+             "GAUGE_DAY": weekly_reset.DAY}
+    for name, value in pairs.items():
+        if getattr(addon, name, None) != value:
+            out.append(f"the capture's {name} is {getattr(addon, name, None)}"
+                       f" where the program's copy is {value}: the gauges it "
+                       f"moves at a close part from the tab's figures")
+    # A close's charge: the newest captures' own (2026-12-07), Rei with
+    # a Breakdown and a Link Crash from 992, Sereniel's 15.06 stress
+    # rounded down, on a new day; then the day's limit, and one
+    # awaiting counseling left alone.
+    at = 1796605787
+    cases = [
+        ({"psychosis_exp": 992, "psychosis_exp_today": 79,
+          "psychosis_day_id": 1430}, [50, 1, 1],
+         {"psychosis_exp": 10000, "psychosis_exp_today": 9008,
+          "psychosis_day_id": 1436}),
+        ({"psychosis_exp": 1650, "psychosis_exp_today": 422,
+          "psychosis_day_id": 1397}, [15.06, 0, 0],
+         {"psychosis_exp": 1951, "psychosis_exp_today": 301,
+          "psychosis_day_id": 1436}),
+        ({"psychosis_exp": 0, "psychosis_exp_today": 9000,
+          "psychosis_day_id": 1436}, [100, 0, 0],
+         {"psychosis_exp": 1000, "psychosis_exp_today": 10000,
+          "psychosis_day_id": 1436}),
+        ({"psychosis_exp": 10000, "psychosis_id": "p",
+          "psychosis_day_id": 1436}, [30, 0, 0], None)]
+    for row, member, want in cases:
+        got = addon._gauge_after(row, member, at)
+        if got != want:
+            out.append(f"a close charging {member} to {row} gives {got}, not "
+                       f"{want} (`_gauge_after`)")
+    if addon._gauge_after({"psychosis_exp": 0}, [1, 0, 0],
+                          weekly_reset.DAY_EPOCH + 1436 * weekly_reset.DAY
+                          - 1)["psychosis_day_id"] != 1435:
+        out.append("a close a second before the daily reset counted on the "
+                   "day after")
     got = {res_id: epione.stress_left(gauge) for res_id, gauge in
            ((1, 0), (2, 9990), (3, 9981), (4, 10000), (5, 12000))}
     if got != {1: 500, 2: 1, 3: 1, 4: 0, 5: 0}:
@@ -631,14 +685,29 @@ FAULTS = [
      '        entries = data.get("changed_counseling_archive_array")',
      "        entries = None", "changed_counseling_archive_array did not"),
     ("a counseling not ending the breakdown", "capture.addon:Addon",
-     '            fields = {"psychosis_id": None, "psychosis_recover_price_id": None}',
-     "            fields = {}", "left the breakdown"),
+     '            fields = {"psychosis_id": None, "psychosis_recover_price_id": None,',
+     "            fields = {", "left the breakdown"),
     ("a counseling never tracked", "capture.addon:Addon",
      "                    self.pending_counselings[qid] = int(res_id)",
      "                    pass", "left the breakdown"),
     ("a partner card patched", "capture.addon:Addon",
      '            if (isinstance(row, dict) and "id" not in row\n',
      "            if (isinstance(row, dict)\n", "partner card's row"),
+    ("a counseling leaving the gauge full", "capture.addon:Addon",
+     ',\n                      "psychosis_exp": 0}', "}",
+     "a counseling left the gauge"),
+    ("a close's stress rounded up", "capture.addon:_gauge_after",
+     "round(stress * 100) * GAUGE_PER_STRESS // 100",
+     "-(-round(stress * 100) * GAUGE_PER_STRESS // 100)",
+     "a close charging [15.06"),
+    ("the day's limit ignored", "capture.addon:_gauge_after",
+     ", GAUGE_DAY_LIMIT - today)", ")", "a close charging [100"),
+    ("the capture's stress weight drifted", "capture.addon:GAUGE_PER_STRESS",
+     "GAUGE_PER_STRESS = 20", "GAUGE_PER_STRESS = 25",
+     "the capture's GAUGE_PER_STRESS"),
+    ("the gauge's day from midnight UTC", "capture.addon:GAUGE_DAY_EPOCH",
+     "GAUGE_DAY_EPOCH = 1672509600", "GAUGE_DAY_EPOCH = 1672531200",
+     "the capture's GAUGE_DAY_EPOCH"),
     ("an unclaimed pick not counted", "epione:_combatant",
      "wire in picked, picked.get(wire) is True",
      "picked.get(wire) is True, picked.get(wire) is True",

@@ -70,33 +70,38 @@ A combatant whose roster row carries a `psychosis_id` awaits counseling. It stay
 
 ### The breakdown gauge
 
-**A breakdown is a gauge filling, not a roll.** Each combatant's roster row carries it:
+**A breakdown is a gauge filling, not a roll.** The game calls the state it leaves a combatant in, awaiting counseling, **Deep Trauma**; a Breakdown in its own words is the in-run one (stress reaching 50 in a battle). These docs and the code say breakdown for the first. Each combatant's roster row carries the gauge:
 
 | Field | What it is |
 | ----- | ---------- |
 | `psychosis_exp` | the gauge, 0 to 10000. A Chaos run's close that takes it to 10000 breaks the combatant down |
 | `psychosis_exp_today` | what the gauge gained on the day `psychosis_day_id` names |
-| `psychosis_day_id` | the day of the last gain, counted from 2023-01-01; Korea time (UTC+9) fits 35 of the 39 closes that sent it |
-| `psychosis_id` | on a login's roster row, set while the combatant awaits counseling (the breakdown it has). The rows a Nightmare Mode entry sends carry it always (a Nightmare-off entry's, never): there it is the combatant's Breakdown in a run (the client's `collapse_passive`'s `link_psychosis_id`) |
+| `psychosis_day_id` | the day of the last gain: the game's day number, turning at the daily reset, 18:00 UTC (`weekly_reset.day_index`); every close that sent one fits it |
+| `psychosis_id` | on a login's roster row, set while the combatant awaits counseling (the breakdown it has). The rows a Nightmare Mode entry sends carry it always (a Nightmare-off entry's, never): there it is the combatant's Nightmare penalty in the run (below) |
 | `psychosis_recover_price_id` | set with the breakdown, a row of `psychosis_recover_price@psychosis_recover_price` (the cost of the paid recovery) |
+| `is_experienced_psychosis` | on a run's member rows: whether the combatant has ever broken down. It is what lets the player turn Nightmare Mode on by hand |
 
 **What a run adds, at its close**, per combatant played:
 
 ```
-gain = 20 x stress_up_value + 2500 x collapse_experience_count + (a Link Crash: see below)
-psychosis_exp = min(10000, psychosis_exp + gain)
+gain = floor(20 x stress_up_value) + 2500 x collapse_experience_count + 10000 x link_crash_experience_count
+gain = min(gain, 10000 - psychosis_exp, 10000 - what the day has already added)
+psychosis_exp += gain
 ```
 
-- `stress_up_value` is the stress the combatant took over the run, all of it, not what it holds at the end: the in-run rows (`chars`, `stage_chars`) carry it as it grows. 20 is the client's `obtain_psychosis_by_stress` (0.2) on the gauge's scale of 100 to a point.
+- `stress_up_value` is the stress the combatant took over the run, all of it: healing lowers the stress held (`ego_stress`), never this. Over every capture, a member's held stress fell 1338 times with `stress_up_value` standing still, and no close ever named it below the stress held. So healing and Rest keep a run short of an in-run Breakdown, but take nothing off the gauge; a Shield that blocks all the damage does, as the stress never comes. 20 is the client's `obtain_psychosis_by_stress` (0.2) on the gauge's scale of 100 to a point.
+- **Rounded down from the game's own figure**, which carries more places than the two the wire sends, so a gain worked out from the wire is a point off now and then (3 of 195 closes checked).
 - `collapse_experience_count` is the run's in-run Breakdowns, stress reaching the client's `collapse_gauge_max` (50). Each adds 2500, the client's `obtain_psychosis_by_collapse` (25).
-- `link_crash_experience_count` counts the run's Link Crashes. The client's `obtain_psychosis_by_crash` is 100, a full gauge; every combatant a capture saw Link Crash (7) also broke down at that close, so what one adds cannot be told from the captures.
+- `link_crash_experience_count` counts the run's Link Crashes. **One fills the gauge**, the client's `obtain_psychosis_by_crash` (100). A run made to Link Crash with a nearly empty gauge settled it (2026-12-07): Rei went from 992 to 10000, of which stress (50) and a Breakdown gave 3500.
 - The close's `stage_chars` rows carry both counts.
-- Nightmare Mode (`is_psychosis_mode`) changes nothing here: the two Nightmare-off runs captured (2026-12-01) added the same.
+- **Nightmare Mode adds stress, not gauge.** A point of stress weighs the same in or out of it (the three Nightmare-off runs captured, 2026-12-01 and 2026-12-07). What it adds is each member's Nightmare penalty, the client's `psychosis` table under the member's `psychosis_id`: a trigger that raises that combatant's stress, such as 4 Stress each time it equips Equipment, or 2 when a battle opens on 3 or more monsters. The game's help calls Nightmare Mode "enhanced penalties", and turns it on by itself when a member enters awaiting counseling. How much stress a penalty adds in a run depends on the run; three Nightmare-off runs are too few to put a number on it.
 - A loss adds nothing of its own: in the three lost runs captured, the members without a Link Crash gained exactly the above.
-- A counseling (`mentalclinic/recover_char_counseling`) sets the gauge back to 0.
-- The client's `obtain_psychosis_day_limit` (100, a full gauge) caps a day's gain; `psychosis_exp_today` reached 10000 once (Mika, 2026-10-21) and no further.
+- A counseling (`mentalclinic/recover_char_counseling`) sets the gauge back to 0, and leaves the day's gain as it is.
+- **A day adds no more than 10000**, the client's `obtain_psychosis_day_limit` (100). One awaiting counseling is full, so a run gains it nothing. Counseled the same day, it fills again only as far as the day has left: having gained something on the way to its breakdown, it can never reach 10000 again that day. So a combatant breaks down at most once a day. Mika broke down twice on consecutive game days (2026-10-20 and 21); the second filled the day's gain to exactly 10000.
 
 **The evidence.** Carried from each reading through every run captured from 2026-09-07 (when the closes began sending the counts) to 2026-12-06, the rule puts every breakdown at the close that sent it (33) and none at any other (261), and gives the next reading exactly in 286 of 292. Of the six it misses, three are a run still open at a reading, which adds nothing until it closes, and three follow two to five days without a capture. The client's `psychosis_probability` (30) plays no part in any of it.
+
+**The capture moves the gauge at each close** (`_gauge_after`), since the close itself restates it only for a combatant it broke down (`psychosis_chars`), and the rest only at the next login. It does so for a run it is following (one it saw open, or took up from the capture before), and sets the gauge to 0 at a counseling. Replaying each capture holding a close and holding its roster to the next login's: 237 of 257 members exact, 13 a point off (the rounding above), 6 after days without a capture, and 1 counseled after that login.
 
 **How far off a breakdown is** is `(10000 - psychosis_exp) / 20` points of stress more, an in-run Breakdown taking 125 of them at once. In runs, it depends on the run: a combatant's run added from 0 to 7443 (Mika, 55 runs), and over all 294 member-runs the median was 644 and the mean 1243.
 
@@ -118,7 +123,7 @@ python docs/chaos_runs_stress.py --write
 - A combatant awaiting counseling is red in the list, and its status line says so. **One newly broken down is selected**: a refresh finding a combatant awaiting that was not at the last one shows it, the first by name where a run broke down two.
 - A combatant held whom the client gives no counseling is listed with `-`.
 - **Stress left** is the stress a combatant may still take before a run's close breaks it down, `(10000 - psychosis_exp) / 20` rounded up (`epione.stress_left`): a part of a point still counts. 0 while it awaits counseling; `-` with no gauge on its roster row.
-- **Apx. runs** is the runs at the combatant's average before one fills the gauge, rounded up, the one that fills it counted (`epione.runs_left`). The average is over the filed runs that keep the combatant's stress (above) and were neither lost nor left, 20 a stress and 2500 an in-run Breakdown (`epione.average_gains`). A Link Crash is left out, its weight not being known; so is a loss, which adds nothing of its own but takes the run's Link Crash with it. 0 while awaiting counseling; `-` with no such run filed. The heading's tip says what it assumes (`views.epione.RUNS_TIP`).
+- **Apx. runs** is the runs at the combatant's average before one fills the gauge, rounded up, the one that fills it counted (`epione.runs_left`). The average is over the filed runs that keep the combatant's stress (above) and were neither lost nor left, 20 a stress and 2500 an in-run Breakdown (`epione.average_gains`). A Link Crash is left out, as the column assumes runs that succeed; so is a lost run, which ends in one. 0 while awaiting counseling; `-` with no such run filed. The heading's tip says what it assumes (`views.epione.RUNS_TIP`).
 
 ## The whiffs
 
