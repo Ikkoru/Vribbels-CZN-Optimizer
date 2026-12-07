@@ -60,7 +60,7 @@ class Level:
 
 # Across.
 CONTROL = Level("CONTROL", "h", 5)
-SET = Level("SET", "h", 8)
+SET = Level("SET", "h", 4)
 GROUP = Level("GROUP", "h", 12)
 # Down.
 ROWS = Level("ROWS", "v", 4)
