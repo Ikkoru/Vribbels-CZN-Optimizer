@@ -1,11 +1,11 @@
-"""Watch a debug capture's login reach the Qt window, on screen, at the
-pace it was captured.
+"""Watch a debug capture's login reach the Qt window, on screen, ten
+times as fast as it was captured.
 
     python docs/qt_replay_login.py [log] [--speed N] [--no-seed]
 
 The capture is replayed through the real addon (`replay_log.py`); its
 Capture Log lines are then fed to the real reader and capture bridge on
-the capture's own timing, and each reload the bridge decides on loads
+the capture's own timing, quickened, and each reload the bridge decides on loads
 the snapshot that had been saved by that line. `log` is as `replay_log`
 takes it, the newest loose debug capture by default. The window starts
 from the snapshot the program held when the log began (`--no-seed`:
@@ -14,8 +14,9 @@ from nothing, as a first capture does) and opens on the Checklist.
 It runs over a scratch copy of `settings/`, removed on close: a tick or
 a `Finished?` answer given while watching changes nothing of the
 program's own. It takes no single-instance lock, so it runs beside the
-program. `--speed 4` plays four times as fast; the login hold reads the
-same quickened clock, so the reloads come where they would.
+program. It plays ten times as fast as captured (`SPEED`); `--speed 1`
+plays at the captured pace. The login hold reads the same quickened
+clock, so the reloads come where they would.
 
 This is how a login is watched in the Qt build until it can start a
 capture itself, which waits for its Capture tab.
@@ -38,11 +39,15 @@ for path in (REPO, REPO / "Vribbels", DOCS):
 
 import replay_log  # noqa: E402
 
+# How many times faster than captured the login plays by default: a
+# real login's pauses (loading screens, menus) are mostly waiting.
+SPEED = 10.0
+
 
 def _arguments(argv):
     parser = argparse.ArgumentParser(prog="qt_replay_login.py")
     parser.add_argument("log", nargs="?")
-    parser.add_argument("--speed", type=float, default=1.0)
+    parser.add_argument("--speed", type=float, default=SPEED)
     parser.add_argument("--no-seed", action="store_true")
     return parser.parse_args(argv)
 
