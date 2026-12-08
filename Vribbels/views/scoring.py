@@ -34,6 +34,48 @@ STAT_DISPLAY_NAMES = [
 # the whole UI to this.
 ASSIGNED_ICON = "\u221E"   # infinity, drawn as a chain link
 
+# The left half's text, "How Gear Score Works". Its two aligned lists
+# (the rolls, and Potential's Low and High) line up on tab stops each
+# tab sets from its own labels.
+EXPLANATION = """GEAR SCORE (GS) EXPLANATION
+
+The Gear Score measures how well a Memory Fragment (MF) rolled.
+0 is the worst possible outcome. 100 is the best.
+These measurements are calculated based on the weights to the right →.
+Change the values based on how important each stat is to your build, then press "Apply Current Weights".
+This program comes with presets for each character, but you may also create and save your own.
+These weights affect the Memory Fragments and Combatants tabs. The Optimizer tab is not affected (almost).
+
+GS:
+Gear Score is normalized to between 0 and 100. Negative weights are allowed (mark a stat as harmful), but normalization will clamp to 0 if the score goes below the theoretical floor.
+
+PRESETS:
+Save weight configurations as presets and switch between them with double-click, or by pressing the "Apply Selected Preset" button.
+In the Combatants tab, set a default preset for each character. This affects the Combatants tab, Memory Fragment tab's "Highest GS/Potential: Assigned Presets Only" option, Capture tab's Upgrade Log Settings, and which MFs are filtered out by the Optimizer.
+Creating presets for each character is useful for finding and dismantling MFs that no character wants.
+Use the "Highest GS" and "Highest Pot." columns in the Memory Fragments tab for this. These columns use all the presets, so an MF with a low "Highest Pot." would be mediocre for all currently existing characters.
+
+POTENTIAL:
+The possible Gear Score that an MF can get after being fully upgraded.
+ - Low:	every remaining upgrade rolls minimum on the worst-weighted stat
+ - High:	every remaining upgrade rolls maximum on the best-weighted stat
+  
+Notes:
+ - The Optimizer does not consider bad MFs (to speed up calculations). It uses assigned Presets to know which MFs are bad.
+ - In the Combatants tab, total character GS is the sum of equipped MF scores — the max is 600.
+ - GS is calculated from substats only — the main stat itself doesn't add to the score. An MF not being able to have a substat that is the same as the main stat is accounted for by the normalization system.
+ - Rare MFs cap below 100 (fewer upgrade rolls than that of Legendary MFs).
+
+STAT MIN - MAX ROLLS:
+ - Flat ATK:	5 - 8
+ - Flat DEF:	3 - 5
+ - Flat HP:	10 - 12
+ - ATK%/DEF%/HP%:	0.8 - 1.3%
+ - CRate:	1.2 - 2.0%
+ - CDMG:	2.4 - 4.0%
+ - Extra DMG%/DoT%:	2.7 - 3.4%
+ - Ego:	2 - 5"""
+
 # What the status line says after an apply.
 APPLIED = "Applied %s"
 APPLIED_CUSTOM = "Applied custom weights"
@@ -101,3 +143,57 @@ def delete_question(names):
         f"{'s' if len(names) > 1 else ''}?\n\n{listing}\n\n"
         f"This cannot be undone."
     )
+
+
+def default_weights():
+    """Every stat row's weight at 1.0: the default preset."""
+    return {stat: 1.0 for stat, _label in STAT_DISPLAY_NAMES}
+
+
+def padded(weights):
+    """`weights` with a 1.0 for every stat row it leaves out, as the
+    fields show a preset."""
+    return {stat: float((weights or {}).get(stat, 1.0))
+            for stat, _label in STAT_DISPLAY_NAMES}
+
+
+class AppliedWeights:
+    """The weights every fragment's Gear Score and Potential are worked
+    out with, and the preset they came from: what the Gear Score tab
+    applied, which the Memory Fragments tab names and scores by.
+
+    Held apart from any tab, so a snapshot is scored before the Gear
+    Score tab is built: a launch starts on the preset selected in the
+    settings, or on the default weights where none is (or the presets
+    file would not read)."""
+
+    def __init__(self, preset_manager=None):
+        self.preset = None
+        self.weights = default_weights()
+        pm = preset_manager
+        if pm is None or pm.is_corrupted():
+            return
+        chosen = pm.selected_preset
+        if chosen and pm.has_preset(chosen):
+            self.preset = chosen
+            self.weights = padded(pm.get_preset(chosen))
+
+    def apply(self, weights, preset=None):
+        """Take `weights` as the ones in effect, from `preset` or none."""
+        self.weights = padded(weights)
+        self.preset = preset
+
+    def name(self):
+        """The applied preset's name, else Default or Custom."""
+        return weights_name(self.preset, self.weights)
+
+    def status(self):
+        """What the Gear Score tab's status line says before anything
+        is applied: the preset's name, else the default weights. After
+        an apply it says what that button did (`APPLIED_CUSTOM` for
+        Apply Current Weights, whatever the weights)."""
+        return APPLIED % self.preset if self.preset else APPLIED_DEFAULT
+
+    def score(self, fragments):
+        """Every fragment of `fragments` scored with these weights."""
+        score(fragments, self.weights)

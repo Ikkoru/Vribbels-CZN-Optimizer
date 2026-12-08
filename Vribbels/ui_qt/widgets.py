@@ -1,6 +1,10 @@
 """Small widgets more than one tab is built from: a titled panel, text
 in a named colour, a label that toggles a checkbox, a slider and spin
-boxes whose wheel steps one unit, and a table over plain rows.
+boxes whose wheel steps one unit, a table over plain rows, a tab's
+header, the All/None row under a set of checkboxes, read-only text
+whose spans carry tooltips, and `Asks`, a tab's message boxes and
+Yes/No questions, which a quiet window (a check's) keeps instead of
+showing.
 
 Colours are set on a widget's palette by name (`views.palette.COLORS`,
 or any `#rrggbb`), never by a style sheet: a style sheet rule on a
@@ -8,12 +12,14 @@ widget switches it to Qt's style-sheet painter, which ignores the rest
 of its palette.
 """
 
-from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPalette, QStandardItem, QStandardItemModel
+from PySide6.QtCore import QEvent, QPoint, QSize, Qt, Signal
+from PySide6.QtGui import (QColor, QFont, QPalette, QStandardItem,
+                           QStandardItemModel, QTextCursor)
 from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox,
                                QDoubleSpinBox, QFrame, QHeaderView, QLabel,
-                               QSizePolicy, QSlider, QSpinBox, QTableView,
-                               QWidget)
+                               QMessageBox, QPushButton, QSizePolicy,
+                               QSlider, QSpinBox, QTableView, QTextEdit,
+                               QToolTip, QWidget)
 
 from views.palette import COLORS
 
@@ -348,3 +354,127 @@ def separator(parent=None):
     line.setFrameShape(QFrame.HLine)
     line.setObjectName("rule")
     return line
+
+
+def tab_header(title, subtitle, parent=None):
+    """A tab's heading with its subtitle beside it, on one baseline:
+    a row layout for the tab to place."""
+    row = spacing.hbox(None, spacing.GROUP)
+    heading = label(title, parent, font="heading")
+    heading.setObjectName("tab_heading")
+    row.addWidget(heading, 0, Qt.AlignBottom)
+    row.addWidget(label(subtitle, parent, tone="fg_dim"), 0,
+                  Qt.AlignBottom)
+    row.addStretch(1)
+    return row
+
+
+def all_none_row(parent, on_all, on_none):
+    """The All and None buttons under a set of checkboxes: (row layout,
+    All, None)."""
+    row = spacing.hbox(None, spacing.SET)
+    every = QPushButton("All", parent)
+    none = QPushButton("None", parent)
+    every.setObjectName("all")
+    none.setObjectName("none")
+    every.clicked.connect(on_all)
+    none.clicked.connect(on_none)
+    row.addWidget(every)
+    row.addWidget(none)
+    row.addStretch(1)
+    return row, every, none
+
+
+class Asks:
+    """`tell` and `ask` for a tab: a message box or a Yes/No question
+    over it, or, for a tab built alone or in a check's window, only
+    kept in `told` (a question then answers No, or the next of
+    `answers`, which a check fills)."""
+
+    def _init_asks(self, window):
+        self.window_ = window
+        self.told = []
+        self.answers = []
+
+    def quiet(self):
+        return self.window_ is None or getattr(self.window_, "quiet", False)
+
+    def tell(self, title, text, icon=QMessageBox.Information):
+        from . import notices
+        self.told.append((title, text))
+        if self.quiet():
+            return None
+        return notices.message(self, title, text, icon)
+
+    def ask(self, title, text):
+        self.told.append((title, text))
+        if self.quiet():
+            return self.answers.pop(0) if self.answers else False
+        return QMessageBox.question(
+            self, title, text, QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No) == QMessageBox.Yes
+
+
+class TipText(QTextEdit):
+    """Read-only rich text whose character formats carry tooltips
+    (`QTextCharFormat.setToolTip`): the tip of the text under the
+    pointer shows, and nothing where it carries none.
+
+    Its text sits `inset` (across, down) inside its background. A
+    document has one margin for its four sides, and `setPlainText` and
+    `clear` put it back to Qt's own, so the inset goes on the root
+    frame's four margins after each (`show_text`, `apply_inset`)."""
+
+    def __init__(self, parent=None, *, wrap=True, framed=False,
+                 inset=(4, 4)):
+        super().__init__(parent)
+        self.setReadOnly(True)
+        self.setUndoRedoEnabled(False)
+        self.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.setLineWrapMode(QTextEdit.WidgetWidth if wrap
+                             else QTextEdit.NoWrap)
+        if not framed:
+            self.setFrameShape(QFrame.NoFrame)
+        self.inset = inset
+        self.apply_inset()
+
+    def apply_inset(self):
+        root = self.document().rootFrame()
+        fmt = root.frameFormat()
+        across, down = self.inset
+        fmt.setLeftMargin(across)
+        fmt.setRightMargin(across)
+        fmt.setTopMargin(down)
+        fmt.setBottomMargin(down)
+        root.setFrameFormat(fmt)
+
+    def show_text(self, text):
+        """`text`, plain, inside the inset, from the top."""
+        self.setPlainText(text)
+        self.apply_inset()
+        self.moveCursor(QTextCursor.Start)
+
+    def tip_at(self, point):
+        """The tip of the character at viewport `point`, or ""."""
+        position = self.document().documentLayout().hitTest(
+            point + QPoint(self.horizontalScrollBar().value(),
+                           self.verticalScrollBar().value()),
+            Qt.ExactHit)
+        if position < 0:
+            return ""
+        cursor = QTextCursor(self.document())
+        cursor.setPosition(position)
+        cursor.movePosition(QTextCursor.NextCharacter,
+                            QTextCursor.KeepAnchor)
+        return cursor.charFormat().toolTip()
+
+    def viewportEvent(self, event):
+        if event.type() == QEvent.ToolTip:
+            tip = self.tip_at(event.pos())
+            if tip:
+                QToolTip.showText(event.globalPos(), tip, self.viewport())
+            else:
+                QToolTip.hideText()
+                event.ignore()
+            return True
+        return super().viewportEvent(event)

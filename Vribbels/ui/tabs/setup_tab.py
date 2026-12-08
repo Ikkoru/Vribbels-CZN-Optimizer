@@ -1132,7 +1132,7 @@ class SetupTab(BaseTab):
         unlinked, which is the only undo there is.
         """
         from capture import archive
-        from ui.utils.recycle import recycle
+        from recycle import recycle
 
         folder = self._archive_folder()
         book = folder / archive.ARCHIVE_NAME if folder else None

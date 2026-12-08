@@ -34,7 +34,8 @@ from ui.title_bar import apply_title_bar
 # shell shares.
 from release_check import (  # noqa: F401 (read here by checks)
     GITHUB_REPO, IGNORE_KEY, IGNORE_TEXT, LATER_TEXT, NOTICE_TITLE,
-    OPEN_TEXT, RELEASES_API_URL, RELEASES_HTML_URL, current_version,
+    OPEN_TEXT, RELEASES_API_URL, RELEASES_HTML_URL, RESERVED_READINGS,
+    current_version,
     fetch_latest, format_age, is_newer, notice_text, record_result,
     startup_check_due, version_core,
 )
@@ -85,13 +86,6 @@ LABEL_TO_VALUE = 2   # spacing: label ↔ its element -- label, label ↔
 PITCH_READINGS = 2   # spacing: config panel row ↕ row -- label, label ↕
 PITCH_VERDICT = 1    # spacing: config panel row ↕ row -- label, label ↕
 PITCH_BUTTON = 6     # spacing: config panel row ↕ row -- label, button ↕
-
-# The readings the value column is held wide enough for, so the panel
-# keeps one width whatever it shows. The widest of `format_age`'s
-# answers, and this build's own version as an up-to-date check shows it
-# (added in `UpdateStatus`). A reading wider than all of them widens the
-# panel, and Client Status beside it gives the width up.
-RESERVED_READINGS = ("999 days ago", "59 minutes ago", "59 seconds ago")
 
 
 # ------------------------------------------------------------ the launch

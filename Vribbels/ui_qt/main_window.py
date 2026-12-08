@@ -18,12 +18,19 @@ the tables part; the update check whenever GitHub answers.
 `PLACEHOLDERS` builds each tab: a ported tab's own page, or a page
 saying it is not ported yet. A tab that shows loaded data connects to
 `data_loaded`, emitted after every snapshot load.
+
+**Tabs reach each other only through the window**: its signals
+(`weights_applied`, `presets_changed`, `log_settings_changed`) say
+what changed, and what a tab built later needs is held here rather
+than in the tab that made it: the applied weights, and the Capture
+Log's lines said before that tab existed (`take_backlog`). A failure
+raised where the user is not looking marks its tab (`mark_tab`).
 """
 
 import sys
 import threading
 
-from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtCore import QObject, QSize, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (QLabel, QMainWindow, QMessageBox, QTabBar,
                                QTabWidget, QWidget)
@@ -45,16 +52,55 @@ IDLE_BUILD_MS = 50
 # times before it gives up and the shipped names stand.
 CLIENT_POLL_MS = 100
 CLIENT_POLLS = 600
+# How fast a marked tab's bar blinks.
+ALERT_BLINK_MS = 700
 
 
 class GroupTabBar(QTabBar):
     """The tab strip, each tab carrying a bar of its group's colour
     along its top edge (`views.shell.TAB_GROUPS`). The style sheet's
     tab padding leaves the room above the title; the bar stops short of
-    the tab's left edge, so neighbours of one group read as two tabs."""
+    the tab's left edge, so neighbours of one group read as two tabs.
+
+    **A tab can be marked** (`mark`): its bar blinks red, every
+    `ALERT_BLINK_MS`, until the tab is shown. For a failure the user
+    must act on, raised where they are not looking."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.marked = set()
+        self.lit = False
+        self._blink = QTimer(self)
+        self._blink.setInterval(ALERT_BLINK_MS)
+        self._blink.timeout.connect(self._step)
+        self.currentChanged.connect(self._shown)
+
+    def mark(self, index):
+        """Mark tab `index`, unless it is the one showing. Whether it
+        was marked."""
+        if index == self.currentIndex():
+            return False
+        self.marked.add(index)
+        self.lit = True
+        self._blink.start()
+        self.update()
+        return True
+
+    def _step(self):
+        self.lit = not self.lit
+        self.update()
+
+    def _shown(self, index):
+        if index in self.marked:
+            self.marked.discard(index)
+            if not self.marked:
+                self._blink.stop()
+            self.update()
 
     def bar_colour(self, index):
         """The colour of tab `index`'s bar, or None for no bar."""
+        if index in self.marked and self.lit:
+            return COLORS["red"]
         title = self.tabText(index).replace("&&", "&")
         group = shell.TAB_GROUPS.get(title)
         return COLORS[shell.GROUP_COLOURS[group]] if group else None
@@ -108,10 +154,29 @@ def _checklist(window):
     return ChecklistTab(window.core, window)
 
 
+def _ported(module, name):
+    """A tab's factory: the tab over the window's core, or alone over
+    the mockups' canned one."""
+    def make(window):
+        import importlib
+        cls = getattr(importlib.import_module(f".{module}", __package__),
+                      name)
+        if window is None:
+            from .mockups import canned_core
+            return cls(canned_core())
+        return cls(window.core, window)
+    return make
+
+
 # key -> a function of the window making that tab's page.
 PLACEHOLDERS = {key: _placeholder(key) for key, _title in shell.TABS}
 PLACEHOLDERS["optimizer"] = _optimizer
 PLACEHOLDERS["checklist"] = _checklist
+PLACEHOLDERS["scoring"] = _ported("scoring_tab", "ScoringTab")
+PLACEHOLDERS["heroes"] = _ported("heroes_tab", "HeroesTab")
+PLACEHOLDERS["inventory"] = _ported("inventory_tab", "InventoryTab")
+PLACEHOLDERS["capture"] = _ported("capture_tab", "CaptureTab")
+PLACEHOLDERS["setup"] = _ported("setup_tab", "SetupTab")
 
 
 class TabSlot:
@@ -156,13 +221,27 @@ class MainWindow(QMainWindow):
     """The window over one `AppCore`."""
 
     tab_built = Signal(str)
-    # A snapshot loaded into the optimizer: at startup or a capture's.
+    # A snapshot loaded into the optimizer, its fragments scored with
+    # the applied weights: at startup or a capture's.
     data_loaded = Signal()
+    # The Gear Score tab applied other weights, and rescored.
+    weights_applied = Signal()
+    # A preset saved, deleted or restored, or one assigned to a
+    # combatant: what lists presets or scores by them redraws.
+    presets_changed = Signal()
+    # An Upgrade Log setting changed (the Capture tab's): what follows
+    # them redraws.
+    log_settings_changed = Signal()
 
     def __init__(self, core, capture_manager=None, factories=None,
                  quiet=False):
         super().__init__()
         self.core = core
+        # The weights every fragment is scored with: the Gear Score
+        # tab's to change, held here so a load before that tab is built
+        # is scored too.
+        from views.scoring import AppliedWeights
+        self.scoring = AppliedWeights(getattr(core, "preset_manager", None))
         # A check's window: nothing raised, nothing asked of GitHub.
         self.quiet = quiet
         self.notices = []
@@ -193,10 +272,15 @@ class MainWindow(QMainWindow):
 
         self.capture_manager = capture_manager
         self.bridge = None
+        self.backlog = None
         if capture_manager is not None:
             from .capture_bridge import CaptureBridge
             self.bridge = CaptureBridge(capture_manager, self.reload_latest,
                                         core, parent=self)
+            # Lines said before the Capture tab is built, for it to
+            # take when it is (`take_backlog`).
+            self.backlog = []
+            self.bridge.line.connect(self._hold_line)
             # The first error of a session: where the log is, once.
             error_log.first_write_callback = lambda path: \
                 self.bridge.line.emit(
@@ -229,22 +313,32 @@ class MainWindow(QMainWindow):
         differ in scale, the default position can be read against
         another monitor's, and Qt then opens the window that monitor's
         scale times too large, mostly off every screen."""
-        screen = self.screen()
-        room = screen.availableGeometry() if screen is not None else None
-
-        def fit(width, height):
-            if room is None:
-                return width, height
-            return min(width, room.width()), min(height, room.height())
-
-        self.setMinimumSize(*fit(shell.WINDOW_MIN_W, shell.WINDOW_MIN_H))
-        width, height = fit(shell.WINDOW_W, shell.WINDOW_H)
-        self.resize(width, height)
+        room = self._room()
+        self.setMinimumSize(self._fit(shell.WINDOW_MIN_W, shell.WINDOW_MIN_H))
+        size = self.default_size()
+        self.resize(size)
         if room is not None:
             # A top-level widget's `move` places its frame, title bar
             # included, so this puts the title bar's top row on the
             # area's first.
-            self.move(room.x() + (room.width() - width) // 2, room.y())
+            self.move(room.x() + (room.width() - size.width()) // 2,
+                      room.y())
+
+    def _room(self):
+        screen = self.screen()
+        return screen.availableGeometry() if screen is not None else None
+
+    def _fit(self, width, height):
+        """(width, height) held to the screen's working area."""
+        room = self._room()
+        if room is None:
+            return QSize(width, height)
+        return QSize(min(width, room.width()), min(height, room.height()))
+
+    def default_size(self):
+        """A fresh launch's size, held to the screen's working area:
+        what Setup & Settings' Window Size puts back."""
+        return self._fit(shell.WINDOW_W, shell.WINDOW_H)
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -291,6 +385,12 @@ class MainWindow(QMainWindow):
                 slot.build(self)
                 return
 
+    def mark_tab(self, key):
+        """Blink tab `key`'s bar until it is shown; not where it is the
+        one showing. Whether it was marked."""
+        index = self.tabs.indexOf(self.slots[key].holder)
+        return self.tabs.tabBar().mark(index)
+
     def build_unbuilt_when_idle(self):
         """Every tab not built yet, one per idle moment, unseen."""
         self._idle.start(IDLE_BUILD_MS)
@@ -301,6 +401,39 @@ class MainWindow(QMainWindow):
                 slot.build(self)
                 self._idle.start(IDLE_BUILD_MS)
                 return
+
+    # ------------------------------------------------------------ capture
+
+    def _hold_line(self, text, tag, stamp):
+        if self.backlog is not None:
+            self.backlog.append((text, tag, stamp))
+
+    def take_backlog(self):
+        """The lines said before the Capture tab was built, once; after
+        this the tab shows every line itself."""
+        held, self.backlog = self.backlog or [], None
+        return held
+
+    def _start_capture_jobs(self):
+        """The launch's two jobs over the captures folder, beside the
+        UI: superseded captures folded into the archive (not where the
+        archive setting is Off: no thread starts at all), then the old
+        debug captures read for stats, if they want reading. **The
+        reading waits for the archiver**, which rewrites the archive it
+        reads. Each says what it did in the Capture Log."""
+        import stats_history
+        from capture import archive
+        config = getattr(self.core, "config", None)
+        chosen = getattr(config, "capture_archive", None)
+        folder = self.capture_manager.output_folder
+        say = self.bridge.background_say
+        archiver = None
+        if chosen in archive.PRESETS:
+            archiver = archive.compact_in_background(folder, preset=chosen,
+                                                     say=say)
+        stats_history.read_in_background(
+            folder, self.core.settings_dir, say,
+            self.bridge.stats_written.emit, wait_for=archiver)
 
     # ------------------------------------------------------------ data
 
@@ -318,6 +451,7 @@ class MainWindow(QMainWindow):
             error_log.note(f"loading {latest}", exc)
             self.warn("Error", f"Failed to load: {exc}")
             return False
+        self.rescore()
         self.data_loaded.emit()
         return True
 
@@ -328,7 +462,16 @@ class MainWindow(QMainWindow):
         if latest:
             self._let_the_checklist_record()
             self.core.load(latest)
+            self.rescore()
             self.data_loaded.emit()
+
+    def rescore(self):
+        """Every loaded fragment's Gear Score and Potential, worked out
+        with the applied weights. **Before `data_loaded`**: a load makes
+        new fragment objects, which carry no score until this runs, and
+        the Memory Fragments list reads theirs."""
+        self.scoring.score(getattr(self.core.optimizer, "fragments", None)
+                           or [])
 
     def _let_the_checklist_record(self):
         """Build the Checklist before a reload replaces the snapshot, if
@@ -364,6 +507,12 @@ class MainWindow(QMainWindow):
         self._client_timer.start(CLIENT_POLL_MS)
         if not self.quiet:
             self._start_update_check()
+        if self.bridge is not None:
+            # Before the jobs that write to its log, and before the
+            # idle builder: its probe starts when it is built.
+            self.build_tab("capture")
+            if not self.quiet:
+                self._start_capture_jobs()
         self.build_unbuilt_when_idle()
 
     def _start_data_check(self):
@@ -403,6 +552,29 @@ class MainWindow(QMainWindow):
             self.warn("Substat rolls moved", launch.ROLLS_MOVED)
         self._report_defaults_updates()
         self._report_client_parts()
+
+    def reread_client(self):
+        """Find and read the game client again, after its folder was set
+        (`game_client_dir`): from the cache at once where it holds that
+        install's build, else on a worker, polled as at launch. Then
+        what shows the client's names is drawn again. The presets'
+        following and the launch's notices are the launch's alone."""
+        self.core.client_read()
+        self._reread_polls = 0
+        timer = getattr(self, "_reread_timer", None)
+        if timer is None:
+            timer = self._reread_timer = QTimer(self)
+            timer.timeout.connect(self._poll_reread)
+        timer.start(CLIENT_POLL_MS)
+
+    def _poll_reread(self):
+        self._reread_polls += 1
+        if self.core.client_reading and self._reread_polls < CLIENT_POLLS:
+            return
+        self._reread_timer.stop()
+        self.core.apply_client_facts()
+        self.rescore()
+        self.data_loaded.emit()
 
     def _report_defaults_updates(self):
         report = defaults_sync.report

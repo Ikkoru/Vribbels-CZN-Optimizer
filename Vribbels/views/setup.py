@@ -570,3 +570,84 @@ def restore_summary(counts, refreshed):
     parts = [f"{n} {what}" for n, what in counts if n]
     return ("Done: " + ", ".join(parts) + ".\n\n"
             f"The {refreshed} tab has been refreshed.")
+
+
+# The tab a restore of each kind refreshes, by the name the summary
+# gives it.
+RESTORE_REFRESHES = {"presets": "Gear Score", "character_preset": "Combatants",
+                     "optimizer_settings": "Optimizer"}
+
+
+def apply_restore(kind, mgr, default_raw, restore, replace, renames=None):
+    """Write a restore: the keys in `restore` (missing ones) and
+    `replace` (changed ones) taken from the bundled defaults
+    `default_raw`. For presets, `renames` {name: new name} keeps the
+    user's preset under its new name before the default replaces it.
+    Returns what the finished restore says."""
+    if kind == "presets":
+        return _apply_presets(mgr, default_raw, restore, replace,
+                              renames or {})
+    if kind == "character_preset":
+        return _apply_character_preset(mgr, default_raw, restore, replace)
+    if kind == "optimizer_settings":
+        return _apply_optimizer_settings(mgr, default_raw, restore, replace)
+    return "Done."
+
+
+def _apply_presets(preset_mgr, default_raw, restore, replace, renames):
+    default_presets = default_raw.get("presets", {})
+    if not isinstance(default_presets, dict):
+        raise ValueError("Bundled defaults file is structurally invalid.")
+    # As the dialog offered them: re-worked where the client's rolls
+    # moved them.
+    default_presets = effective_presets(default_presets)
+    targets = {name: rename_target(text) for name, text in renames.items()}
+    targets = {name: new for name, new in targets.items() if new}
+    replace_only = [name for name in replace if name not in targets]
+    for orig, new_name in targets.items():
+        user_weights = preset_mgr.presets.get(orig, {})
+        preset_mgr.save_preset(new_name, dict(user_weights),
+                               set_selected=False)
+    for name in [*targets, *replace_only, *restore]:
+        weights = default_presets.get(name)
+        if isinstance(weights, dict):
+            preset_mgr.save_preset(name, dict(weights), set_selected=False)
+    return restore_summary(
+        [(len(restore), "restored"), (len(targets), "renamed + replaced"),
+         (len(replace_only), "replaced")], RESTORE_REFRESHES["presets"])
+
+
+def _apply_character_preset(char_preset_mgr, default_raw, restore, replace):
+    from character_preset_manager import normalize_to_v2
+    default_v2 = normalize_to_v2(default_raw)
+    assignments = default_v2.get("assignments", {})
+    hints = default_v2.get("name_hints", {})
+    for rid in [*restore, *replace]:
+        char_preset_mgr.set_preset_by_id(rid, assignments.get(rid),
+                                         name_hint=hints.get(rid, ""))
+    return restore_summary(
+        [(len(restore), "restored"), (len(replace), "replaced")],
+        RESTORE_REFRESHES["character_preset"])
+
+
+def _apply_optimizer_settings(opt_settings_mgr, default_raw, restore,
+                              replace):
+    import copy
+    default_chars = default_raw.get("characters", {})
+    if not isinstance(default_chars, dict):
+        raise ValueError("Bundled defaults file is structurally invalid.")
+    user_chars = opt_settings_mgr.data.setdefault("characters", {})
+    counts = []
+    for keys in (restore, replace):
+        done = 0
+        for rid in keys:
+            entry = default_chars.get(rid)
+            if isinstance(entry, dict):
+                user_chars[rid] = copy.deepcopy(entry)
+                done += 1
+        counts.append(done)
+    # The manager's own write: the whole file, atomically.
+    opt_settings_mgr._write()
+    return restore_summary(
+        [(counts[0], "restored"), (counts[1], "replaced")],
+        RESTORE_REFRESHES["optimizer_settings"])

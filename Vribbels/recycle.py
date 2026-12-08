@@ -1,7 +1,8 @@
 """Delete a file to the Recycle Bin, where the drive has one.
 
 Used for the ONE deletion in the app that no verified copy stands
-behind: the capture archive, removed by hand from the Setup tab.
+behind: the capture archive, removed by hand from the Setup tab. Kept
+out of `ui/`, whose package loads Tk, so the Qt shell shares it.
 Everything else the archiver deletes was matched against its archived
 member a moment earlier, and sending those to the bin would guard a
 failure that verification has already ruled out while filling a user's

@@ -280,3 +280,128 @@ def row_values(f, no_presets):
 
 def row_tag(f):
     return f"r{f.rarity_num}"
+
+
+# ------------------------------------------------ the Highest columns
+
+def presets_for_highest(preset_manager, character_preset_manager,
+                        assigned_only):
+    """(name, weights) of every preset the Highest columns choose among:
+    every stored one, or with `assigned_only` those a combatant is
+    assigned. Empty where there are none."""
+    pm = preset_manager
+    if pm is None:
+        return []
+    names = list(pm.get_preset_names())
+    if names and assigned_only:
+        cpm = character_preset_manager
+        if cpm is None:
+            return []
+        assigned = {p for p in cpm.assignments.values() if p}
+        names = [n for n in names if n in assigned]
+    return [(name, pm.get_preset(name) or {}) for name in names]
+
+
+def log_filter(core):
+    """A fragment -> preset names test: the presets the Upgrade Log
+    Settings let through for it (`upgrade_log_filters`).
+
+    **One answer per main stat and slot, kept for the test's life.** The
+    filters read nothing of a fragment but those two, and the list asks
+    once per fragment per preset, which ran them over a million times a
+    refresh: most of what a capture's reload cost.
+    `check_upgrade_log_filters` hands the filters a fragment carrying
+    nothing else, so one that starts reading more fails there before it
+    can make this cache wrong."""
+    from upgrade_log_filters import (filter_flags, presets_for_fragment,
+                                     selected_log_presets)
+    selected = selected_log_presets(
+        getattr(core, "character_preset_manager", None),
+        getattr(core, "preset_manager", None),
+        getattr(core, "log_presets_manager", None))
+    flags = filter_flags(getattr(core, "settings_manager", None))
+    osm = getattr(core, "optimizer_settings_manager", None)
+    answers = {}
+
+    def allowed(fragment):
+        main = fragment.main_stat.name if fragment.main_stat else None
+        key = (main, fragment.slot_num)
+        if key not in answers:
+            answers[key] = frozenset(
+                presets_for_fragment(fragment, selected, flags, osm))
+        return answers[key]
+    return allowed
+
+
+def highest_scope(log_settings, assigned_only):
+    """The presets the Highest columns choose among, for their tips."""
+    if log_settings:
+        return "the presets the Upgrade Log would show"
+    if assigned_only:
+        return "assigned Custom Presets"
+    return "all Custom Presets"
+
+
+def column_tip(column, scope):
+    """A heading's tip, or None: the two Highest columns'."""
+    if column == "highest_gs":
+        return (f"Shows the highest Gear Score out of {scope}.\n"
+                "Useful for finding bad MFs.")
+    if column == "highest_potential":
+        return (f"Shows the highest Potential Gear Score out of {scope}, "
+                "and the preset it comes from.\n"
+                "\"GS [preset]\" names the preset behind Highest GS where "
+                "that is a different one; a maxed MF shows \"- [preset]\" "
+                "with that preset.\n"
+                "Useful for finding bad MFs.")
+    return None
+
+
+def score_rows(fragments, preset_data, allowed, likely, applied, band):
+    """Work out what the Potential, Highest GS and Highest Potential
+    columns show, onto each fragment, and return those left pending as
+    (fragment, ranked, bounds) for `finish_band`.
+
+    `band(fragment, weights, bounds)` is a middle-80% band, or None for
+    one not worked out yet (a refresh's time budget is spent): such a
+    fragment shows its plain range and `PENDING_CELL` meanwhile. With
+    `likely` off no band is asked for. `applied` is the applied weights,
+    whose band the Potential column shows."""
+    applied_bounds = {}
+    bounds_cache = {}
+    pending = []
+    for f in fragments:
+        main_name = f.main_stat.name if f.main_stat else None
+        shown = (f.potential_low, f.potential_high)
+        if likely:
+            if main_name not in applied_bounds:
+                applied_bounds[main_name] = compute_gs_bounds(
+                    applied, exclude_stat=main_name)
+            shown = band(f, applied, applied_bounds[main_name])
+        best_gs, best_gs_name, ranked = rank_presets(
+            f, preset_data, allowed, bounds_cache)
+        best = best_potential(f, ranked, likely, band)
+        f.band_pending = shown is None or best is PENDING
+        if f.band_pending:
+            pending.append((f, ranked, applied_bounds[main_name]))
+            shown = (f.potential_low, f.potential_high)
+            best = best_potential(f, ranked, False)
+        f.shown_potential = shown
+        f.highest_preset_gs = best_gs if best_gs > float("-inf") else 0.0
+        f.highest_preset_gs_name = best_gs_name
+        _set_best(f, best)
+    return pending
+
+
+def _set_best(f, best):
+    f.highest_preset_potential_low = best[0] if best else 0.0
+    f.highest_preset_potential_high = best[1] if best else 0.0
+    f.highest_preset_potential_name = best[2] if best else None
+
+
+def finish_band(entry, applied):
+    """One pending fragment's bands worked out, onto it."""
+    f, ranked, bounds = entry
+    f.shown_potential = compute_fragment_potential_band(f, applied, bounds)
+    _set_best(f, best_potential(f, ranked, True))
+    f.band_pending = False

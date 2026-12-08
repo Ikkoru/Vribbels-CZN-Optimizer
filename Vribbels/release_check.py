@@ -76,6 +76,14 @@ def is_newer(latest: str, current: str) -> bool:
         return False
 
 
+# The readings Update Status' value column is held wide enough for, in
+# both shells, so the panel keeps one width whatever it shows. The
+# widest of `format_age`'s answers; each shell adds this build's own
+# version as an up-to-date check shows it. A reading wider than all of
+# them widens the panel, and Client Status beside it gives the width up.
+RESERVED_READINGS = ("999 days ago", "59 minutes ago", "59 seconds ago")
+
+
 def format_age(iso_ts: str) -> str:
     """An ISO timestamp as a relative age, or `Never`."""
     if not iso_ts:

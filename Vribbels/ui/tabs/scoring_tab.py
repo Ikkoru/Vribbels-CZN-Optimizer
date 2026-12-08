@@ -157,44 +157,7 @@ class ScoringTab(BaseTab):
                            padx=(px_after(2, 2), px(2)),
                            pady=(px(2), px_after(2, 2)))
 
-        explanation = """GEAR SCORE (GS) EXPLANATION
-
-The Gear Score measures how well a Memory Fragment (MF) rolled.
-0 is the worst possible outcome. 100 is the best.
-These measurements are calculated based on the weights to the right →.
-Change the values based on how important each stat is to your build, then press "Apply Current Weights".
-This program comes with presets for each character, but you may also create and save your own.
-These weights affect the Memory Fragments and Combatants tabs. The Optimizer tab is not affected (almost).
-
-GS:
-Gear Score is normalized to between 0 and 100. Negative weights are allowed (mark a stat as harmful), but normalization will clamp to 0 if the score goes below the theoretical floor.
-
-PRESETS:
-Save weight configurations as presets and switch between them with double-click, or by pressing the "Apply Selected Preset" button.
-In the Combatants tab, set a default preset for each character. This affects the Combatants tab, Memory Fragment tab's "Highest GS/Potential: Assigned Presets Only" option, Capture tab's Upgrade Log Settings, and which MFs are filtered out by the Optimizer.
-Creating presets for each character is useful for finding and dismantling MFs that no character wants.
-Use the "Highest GS" and "Highest Pot." columns in the Memory Fragments tab for this. These columns use all the presets, so an MF with a low "Highest Pot." would be mediocre for all currently existing characters.
-
-POTENTIAL:
-The possible Gear Score that an MF can get after being fully upgraded.
- - Low:	every remaining upgrade rolls minimum on the worst-weighted stat
- - High:	every remaining upgrade rolls maximum on the best-weighted stat
-  
-Notes:
- - The Optimizer does not consider bad MFs (to speed up calculations). It uses assigned Presets to know which MFs are bad.
- - In the Combatants tab, total character GS is the sum of equipped MF scores — the max is 600.
- - GS is calculated from substats only — the main stat itself doesn't add to the score. An MF not being able to have a substat that is the same as the main stat is accounted for by the normalization system.
- - Rare MFs cap below 100 (fewer upgrade rolls than that of Legendary MFs).
-
-STAT MIN - MAX ROLLS:
- - Flat ATK:	5 - 8
- - Flat DEF:	3 - 5
- - Flat HP:	10 - 12
- - ATK%/DEF%/HP%:	0.8 - 1.3%
- - CRate:	1.2 - 2.0%
- - CDMG:	2.4 - 4.0%
- - Extra DMG%/DoT%:	2.7 - 3.4%
- - Ego:	2 - 5"""
+        explanation = view.EXPLANATION
 
         # spacing: border edge -> first non-button element -- panel, text ↔↕
         # The panel's inset sits here rather than on the LabelFrame,
