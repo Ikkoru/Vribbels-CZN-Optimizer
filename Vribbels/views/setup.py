@@ -9,7 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from capture import find_mitmdump
+from capture import (MITMDUMP_VERSION_TIMEOUT_S, MITMPROXY_BROKEN,
+                     MITMPROXY_OK, MITMPROXY_SLOW, check_mitmproxy)
 from defaults_sync import effective_presets
 
 
@@ -174,6 +175,21 @@ def run_version(cmd) -> str:
             or (result.stderr or "").strip())
 
 
+def mitmproxy_status(found):
+    """Setup Status' mitmproxy line, (text, colour name), for a
+    `capture.MitmproxyCheck`. A mitmdump too slow to answer is not
+    called broken: the machine is busy, and Check Status asks again."""
+    if found.state == MITMPROXY_OK:
+        return ((f"[OK] mitmproxy {found.version}", "green") if found.version
+                else ("[OK] mitmproxy installed", "green"))
+    if found.state == MITMPROXY_SLOW:
+        return (f"[?] mitmproxy did not answer in "
+                f"{MITMDUMP_VERSION_TIMEOUT_S} s", "yellow")
+    if found.state == MITMPROXY_BROKEN:
+        return ("[X] mitmproxy not working", "red")
+    return ("[X] mitmproxy not found", "red")
+
+
 def prerequisites(settings_manager):
     """What Setup Status says, by key: (text, colour name) for each of
     `CHECKING`'s keys, and `client_path`, the game client's folder or
@@ -183,19 +199,7 @@ def prerequisites(settings_manager):
     version = run_version(["python", "--version"])
     status["python"] = ((f"[OK] {version}", "green") if version
                         else ("[X] Python not found", "red"))
-
-    mitmdump_path = find_mitmdump()
-    if not mitmdump_path:
-        status["mitmproxy"] = ("[X] mitmproxy not found", "red")
-    else:
-        version = run_version([mitmdump_path, "--version"])
-        parts = version.split()
-        if len(parts) >= 2:
-            status["mitmproxy"] = (f"[OK] mitmproxy {parts[1]}", "green")
-        elif version:
-            status["mitmproxy"] = ("[OK] mitmproxy installed", "green")
-        else:
-            status["mitmproxy"] = ("[X] mitmproxy not working", "red")
+    status["mitmproxy"] = mitmproxy_status(check_mitmproxy())
 
     cert_path = Path.home() / ".mitmproxy" / "mitmproxy-ca-cert.cer"
     status["cert"] = (("[OK] Certificate exists", "green")

@@ -6,7 +6,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from tkinter import font as tkfont
 import threading
-from capture import check_prerequisites, CaptureError
+from capture import MITMPROXY_SLOW, check_prerequisites, CaptureError
 from game_data.constants import RARITY_COLORS
 from ..base_tab import BaseTab
 from ..utils.alert import BLINK_MS, TabAlert
@@ -1325,13 +1325,15 @@ class CaptureTab(BaseTab):
             log("  See Setup & Settings tab", "info")
 
         # Resolving is pointless without mitmproxy.
-        if status.has_mitmproxy:
-            log(f"[OK] mitmproxy version {status.mitmproxy_version}",
-                "success")
-        else:
-            log("[X] mitmproxy not found!", "error")
+        if not status.has_mitmproxy:
+            log(view.MITMPROXY_LINES[status.mitmproxy_state], "error")
             log("  See Setup & Settings tab", "info")
             return False
+        if status.mitmproxy_state == MITMPROXY_SLOW:
+            log(view.MITMPROXY_LINES[MITMPROXY_SLOW], "warning")
+        else:
+            log(f"[OK] mitmproxy version {status.mitmproxy_version}",
+                "success")
 
         if status.has_certificate:
             log("[OK] Certificate found", "success")

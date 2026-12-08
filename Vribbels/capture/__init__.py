@@ -38,9 +38,15 @@ from .setup import (
     install_mitmproxy,
     setup_certificate,
     check_prerequisites,
+    check_mitmproxy,
     open_certificate,
     remove_certificate,
-    PrerequisiteStatus
+    PrerequisiteStatus,
+    MITMDUMP_VERSION_TIMEOUT_S,
+    MITMPROXY_BROKEN,
+    MITMPROXY_MISSING,
+    MITMPROXY_OK,
+    MITMPROXY_SLOW,
 )
 from .constants import PROXY_PORT, GAME_PORT, OUTPUT_DIR
 
@@ -55,6 +61,12 @@ __all__ = [
     'install_mitmproxy',
     'setup_certificate',
     'check_prerequisites',
+    'check_mitmproxy',
+    'MITMDUMP_VERSION_TIMEOUT_S',
+    'MITMPROXY_BROKEN',
+    'MITMPROXY_MISSING',
+    'MITMPROXY_OK',
+    'MITMPROXY_SLOW',
     'open_certificate',
     'remove_certificate',
     'PrerequisiteStatus',

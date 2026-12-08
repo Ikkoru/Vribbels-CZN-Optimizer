@@ -36,7 +36,7 @@ from PySide6.QtWidgets import (QCheckBox, QFrame, QLineEdit, QMessageBox,
                                QPlainTextEdit, QPushButton, QTextEdit,
                                QWidget)
 
-from capture import CaptureError, check_prerequisites
+from capture import MITMPROXY_SLOW, CaptureError, check_prerequisites
 from game_data.constants import RARITY_COLORS
 from upgrade_log_filters import (SLOT6_ATK_HEAL_ABOVE_KEY,
                                  SLOT6_ATK_HEAL_FILTER, filter_flags)
@@ -752,13 +752,15 @@ class CaptureTab(QWidget, Asks):
         else:
             log("[!] Game client not found", "warning")
             log("  See Setup & Settings tab", "info")
-        if status.has_mitmproxy:
-            log(f"[OK] mitmproxy version {status.mitmproxy_version}",
-                "success")
-        else:
-            log("[X] mitmproxy not found!", "error")
+        if not status.has_mitmproxy:
+            log(view.MITMPROXY_LINES[status.mitmproxy_state], "error")
             log("  See Setup & Settings tab", "info")
             return False
+        if status.mitmproxy_state == MITMPROXY_SLOW:
+            log(view.MITMPROXY_LINES[MITMPROXY_SLOW], "warning")
+        else:
+            log(f"[OK] mitmproxy version {status.mitmproxy_version}",
+                "success")
         if status.has_certificate:
             log("[OK] Certificate found", "success")
         else:

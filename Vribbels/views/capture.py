@@ -3,6 +3,8 @@
 
 import re
 from capture.constants import SERVERS
+from capture.setup import (MITMDUMP_VERSION_TIMEOUT_S, MITMPROXY_BROKEN,
+                           MITMPROXY_MISSING, MITMPROXY_SLOW)
 from game_data.characters import ATTRIBUTE_COLORS, CHARACTERS
 from game_data.constants import PROVISIONAL_NAMES, item_names
 
@@ -57,6 +59,17 @@ def lag_text(stamp, shown):
     parts.append("pipe " + ms(stamp["said"], stamp["read"]))
     parts.append("UI " + ms(stamp["read"], shown))
     return "  (%s ms)" % ", ".join(parts)
+
+# The prerequisite probe's mitmproxy line where it is not a plain OK, by
+# `capture.check_mitmproxy`'s state. Slow is a warning and the capture
+# may still start: mitmdump was found, and starts the same way, later.
+MITMPROXY_LINES = {
+    MITMPROXY_MISSING: "[X] mitmproxy not found!",
+    MITMPROXY_BROKEN: "[X] mitmproxy not working",
+    MITMPROXY_SLOW: (f"[!] mitmproxy did not answer in "
+                     f"{MITMDUMP_VERSION_TIMEOUT_S} s: the computer may be "
+                     f"busy, and a capture slow to start"),
+}
 
 # What the Region readout says before a capture has seen a connection.
 REGION_UNKNOWN = "not detected yet"

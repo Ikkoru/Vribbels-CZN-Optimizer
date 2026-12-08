@@ -69,14 +69,70 @@ def find_mitmdump() -> str | None:
     return None
 
 
+# How long `mitmdump --version` may take to answer. It imports all of
+# mitmproxy first, which on a machine whose cores another job holds has
+# taken half a minute; a wait that runs out says "slow", never "broken".
+MITMDUMP_VERSION_TIMEOUT_S = 60
+
+# What `check_mitmproxy` found.
+MITMPROXY_OK = "ok"
+MITMPROXY_SLOW = "slow"        # did not answer within the timeout
+MITMPROXY_BROKEN = "broken"    # answered, but with a failure
+MITMPROXY_MISSING = "missing"  # no mitmdump found
+
+
+@dataclass
+class MitmproxyCheck:
+    """What `mitmdump --version` said: `state` one of the MITMPROXY_*
+    words, `version` where it answered with one."""
+    state: str
+    version: str | None = None
+    path: str | None = None
+
+
+def check_mitmproxy(timeout: float = MITMDUMP_VERSION_TIMEOUT_S
+                    ) -> MitmproxyCheck:
+    """Find mitmdump and ask it its version.
+
+    Blocks for up to `timeout`, so callers run it off the UI thread.
+    stdin is closed and no console window opens: this runs under a GUI
+    process, where an inherited console makes a window flash over the
+    UI and a child waiting on input would sit out the whole timeout.
+    """
+    path = find_mitmdump()
+    if not path:
+        return MitmproxyCheck(MITMPROXY_MISSING)
+    kwargs = {}
+    if sys.platform == "win32":
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        result = subprocess.run(
+            [path, "--version"], capture_output=True, text=True,
+            timeout=timeout, stdin=subprocess.DEVNULL, check=False,
+            **kwargs)
+    except subprocess.TimeoutExpired:
+        return MitmproxyCheck(MITMPROXY_SLOW, path=path)
+    except (OSError, subprocess.SubprocessError):
+        return MitmproxyCheck(MITMPROXY_BROKEN, path=path)
+    if result.returncode != 0:
+        return MitmproxyCheck(MITMPROXY_BROKEN, path=path)
+    # "Mitmproxy: 12.2.3" on its first line.
+    words = (result.stdout or "").split()
+    return MitmproxyCheck(MITMPROXY_OK,
+                          words[1] if len(words) >= 2 else None, path)
+
+
 @dataclass
 class PrerequisiteStatus:
-    """Status of capture system prerequisites."""
+    """Status of capture system prerequisites. `has_mitmproxy` holds
+    where mitmdump answered, or was found but did not answer in time
+    (`mitmproxy_state` says which)."""
     is_admin: bool
     has_mitmproxy: bool
     mitmproxy_version: str | None
     has_certificate: bool
     certificate_path: Path | None
+    mitmproxy_state: str = MITMPROXY_MISSING
 
 
 def check_prerequisites() -> PrerequisiteStatus:
@@ -93,37 +149,12 @@ def check_prerequisites() -> PrerequisiteStatus:
     except Exception:
         pass
 
-    # Check mitmproxy installation
-    has_mitmproxy = False
-    mitmproxy_version = None
-    mitmdump_path = find_mitmdump()
-    if mitmdump_path:
-        try:
-            # stdin closed and no console window: this runs under a GUI
-            # process, where an inherited console makes a window flash
-            # over the UI and a child waiting on input would sit out the
-            # whole timeout. Callers must still run this off the UI
-            # thread -- the timeout bounds the wait, it doesn't remove it.
-            kwargs = {}
-            if sys.platform == "win32":
-                kwargs["creationflags"] = getattr(
-                    subprocess, "CREATE_NO_WINDOW", 0
-                )
-            result = subprocess.run(
-                [mitmdump_path, "--version"],
-                capture_output=True,
-                text=True,
-                timeout=5,
-                stdin=subprocess.DEVNULL,
-                **kwargs,
-                check=False,
-            )
-            if result.returncode == 0:
-                has_mitmproxy = True
-                # Extract version from output (e.g., "Mitmproxy 10.1.1")
-                mitmproxy_version = result.stdout.split()[1] if result.stdout else "unknown"
-        except (OSError, subprocess.SubprocessError):
-            pass
+    # A slow mitmdump still counts as installed: a capture starts it
+    # the same way, only later.
+    mitmproxy = check_mitmproxy()
+    has_mitmproxy = mitmproxy.state in (MITMPROXY_OK, MITMPROXY_SLOW)
+    mitmproxy_version = (mitmproxy.version or "unknown"
+                         if mitmproxy.state == MITMPROXY_OK else None)
 
     # Check certificate
     cert_path = Path.home() / ".mitmproxy" / "mitmproxy-ca-cert.cer"
@@ -134,7 +165,8 @@ def check_prerequisites() -> PrerequisiteStatus:
         has_mitmproxy=has_mitmproxy,
         mitmproxy_version=mitmproxy_version,
         has_certificate=has_certificate,
-        certificate_path=cert_path if has_certificate else None
+        certificate_path=cert_path if has_certificate else None,
+        mitmproxy_state=mitmproxy.state,
     )
 
 

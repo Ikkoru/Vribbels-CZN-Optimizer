@@ -112,6 +112,7 @@ from checks import (                                    # noqa: E402
     check_qt_fragments,
     check_qt_capture,
     check_qt_setup,
+    check_mitmproxy_probe,
     check_optimizer_starts_unselected,
     check_period_items,
     check_potential_nodes,
@@ -282,6 +283,7 @@ CHECKS = [
     check_qt_fragments,
     check_qt_capture,
     check_qt_setup,
+    check_mitmproxy_probe,
     check_optimizer_parity,
     check_optimizer_exact,
 ]
