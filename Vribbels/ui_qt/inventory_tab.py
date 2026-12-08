@@ -44,7 +44,7 @@ from views.scoring import AppliedWeights
 from . import spacing
 from .tables import KeyedTable, KeyedTableView
 from .widgets import (ClickLabel, Panel, all_none_row, colour, label,
-                      paint_text, struck)
+                      paint_text, set_tip, struck)
 
 # How long a refresh works out middle-80% bands before leaving the rest
 # for later, and how long each later slice runs.
@@ -345,7 +345,7 @@ class InventoryTab(QWidget):
         paint_text(box, left)
         tip = set_bonus(sid) if sid is not None else ""
         if tip:
-            box.setToolTip(tip)
+            set_tip(box, tip)
         box.toggled.connect(lambda _on: self.refresh_inventory())
         number = ClickLabel(f"({count})", parent)
         paint_text(number, right)

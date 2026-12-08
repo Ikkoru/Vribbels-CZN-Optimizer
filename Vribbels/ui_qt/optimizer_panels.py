@@ -24,7 +24,7 @@ from game_data import RARITY_COLORS
 
 from . import spacing
 from .widgets import (ClickLabel, LevelSpin, Panel, RowsTable, StepSlider,
-                      TenthSpin, label, paint_text, spin, struck)
+                      TenthSpin, label, paint_text, set_tip, spin, struck)
 
 
 def _blocked(*widgets):
@@ -60,11 +60,10 @@ class CombatantBlock(QWidget):
         self.combo.textActivated.connect(self.picked.emit)
         self.fields.addWidget(self.combo, 1, 0)
         caption = label("Optimize for LVL:", self)
-        caption.setToolTip(view.LEVEL_TOOLTIP)
+        set_tip(caption, view.LEVEL_TOOLTIP)
         self.fields.addWidget(caption, 0, 1)
         self.level = LevelSpin(view.LEVEL_CHOICES, view.snap_level, self)
         self.level.setObjectName("level")
-        self.level.setToolTip(view.LEVEL_TOOLTIP)
         self.level.valueChanged.connect(
             lambda _v: self.level_edited.emit(
                 view.level_setting(self.level.text_value())))
@@ -134,7 +133,7 @@ class FiltersBlock(QWidget):
         self.offelement = QCheckBox(view.OFFELEMENT_LABEL, self)
         self.offelement.setObjectName("offelement")
         self.offelement.setLayoutDirection(Qt.RightToLeft)
-        self.offelement.setToolTip(view.OFFELEMENT_TOOLTIP)
+        set_tip(self.offelement, view.OFFELEMENT_TOOLTIP)
         self.offelement.toggled.connect(self.offelement_edited.emit)
         column.addWidget(self.offelement, 0, align)
         column.setAlignment(row, align)
@@ -355,7 +354,7 @@ class HavePanel(Panel):
                                ("full", "Full Effect", view.P7_FULL_TOOLTIP)):
             button = QPushButton(text, self)
             button.setObjectName(f"p7_{key}")
-            button.setToolTip(tip)
+            set_tip(button, tip)
             button.setEnabled(False)
             button.clicked.connect(
                 lambda _c=False, full=key == "full": self.fill.emit(full))
@@ -457,7 +456,7 @@ class SetsPanel(Panel):
         name = ClickLabel(entry["name"], self)
         if entry["name_colour"]:
             paint_text(name, entry["name_colour"])
-        name.setToolTip(entry["tooltip"])
+        set_tip(name, entry["tooltip"])
         name.clicked.connect(box.toggle)
         cell.addWidget(box)
         cell.addWidget(name)

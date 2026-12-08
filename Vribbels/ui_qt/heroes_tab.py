@@ -38,7 +38,7 @@ from views.palette import COLORS
 
 from . import spacing
 from .tables import KeyedTable, KeyedTableView
-from .widgets import Asks, Panel, TipText, label
+from .widgets import Asks, Panel, TipText, label, tip_format
 
 # The Character card's tab stops, logical px from the text's left edge:
 # the stat block's two label-value pairs (each carries the indent as
@@ -164,7 +164,7 @@ class CharacterCard(TipText):
                                QTextCursor.KeepAnchor)
             fmt = QTextCharFormat()
             fmt.setFontUnderline(True)
-            fmt.setToolTip(node_words(res_id, wires[tag]) or "")
+            tip_format(fmt, node_words(res_id, wires[tag]) or "")
             cursor.mergeCharFormat(fmt)
         self.moveCursor(QTextCursor.Start)
 
@@ -215,7 +215,7 @@ class GearCell(TipText):
         if any(t in GEAR_BOLD for t in tags):
             fmt.setFontWeight(QFont.Bold)
         if "quality" in tags:
-            fmt.setToolTip(QUALITY_TIP)
+            tip_format(fmt, QUALITY_TIP)
         return fmt
 
     def _render(self, lines, rarity="fg_dim"):

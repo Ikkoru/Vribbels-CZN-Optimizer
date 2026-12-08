@@ -54,7 +54,7 @@ from views.setup import (ARCHIVE_NOTE, ARCHIVE_WORDS, CERT_DANGER,
 
 from . import spacing, theme
 from .widgets import (Asks, ClickLabel, Panel, TipText, all_none_row,
-                      label, paint_text, tab_header)
+                      label, paint_text, set_tip, tab_header)
 
 # The prerequisite probe's start, after the tab is built: the window
 # paints first.
@@ -506,7 +506,7 @@ class SetupTab(QWidget, Asks):
         row.addStretch(1)
         danger = spacing.hbox(None, spacing.CONTROL)
         warning = label(CERT_DANGER, self, tone="red")
-        warning.setToolTip(CERT_DANGER_TIP)
+        set_tip(warning, CERT_DANGER_TIP)
         danger.addWidget(warning)
         self.delete_cert_button = QPushButton(CERT_DELETE, self)
         self.delete_cert_button.setObjectName("delete_cert")
@@ -563,7 +563,7 @@ class SetupTab(QWidget, Asks):
         sm = self.settings_manager
         self.follow = QCheckBox(FOLLOW_TEXT, frame)
         self.follow.setObjectName(FOLLOW_KEY)
-        self.follow.setToolTip(FOLLOW_TIP)
+        set_tip(self.follow, FOLLOW_TIP)
         self.follow.setChecked(bool(sm.get(FOLLOW_KEY, True))
                                if sm is not None else True)
         self.follow.toggled.connect(lambda on: self._save(FOLLOW_KEY,
@@ -699,7 +699,7 @@ class SetupTab(QWidget, Asks):
         button = QPushButton(text, parent)
         paint_text(button, "accent")
         button.setCursor(Qt.PointingHandCursor)
-        button.setToolTip(url)
+        set_tip(button, url)
         button.clicked.connect(lambda _c=False, u=url: webbrowser.open(u))
         self.link_buttons.append(button)
         return button
@@ -719,7 +719,7 @@ class SetupTab(QWidget, Asks):
         badge.setObjectName("kofi")
         badge.setPixmap(picture)
         badge.setCursor(Qt.PointingHandCursor)
-        badge.setToolTip(KOFI_URL)
+        set_tip(badge, KOFI_URL)
         badge.clicked.connect(lambda: webbrowser.open(KOFI_URL))
         return badge
 
@@ -945,7 +945,7 @@ class SetupTab(QWidget, Asks):
                 sum(shared_facts.tally(facts).values()))
         paint_text(self.share_status, tone)
         self.share_status.setText(text)
-        self.share_status.setToolTip(text)
+        set_tip(self.share_status, text)
 
     def export_facts(self, path=None):
         """Save what the program does not have yet, and offer to open a
@@ -1068,7 +1068,7 @@ class SetupTab(QWidget, Asks):
         self._archive_tip()
 
     def _archive_tip(self):
-        self.archive_size.setToolTip(view.archive_tip(
+        set_tip(self.archive_size, view.archive_tip(
             self.archive_current, self.archive_counted, self.archive_error,
             self.archive_held))
 

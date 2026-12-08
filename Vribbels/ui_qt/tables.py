@@ -14,14 +14,14 @@ A cell is (text, colour name or None); the colour is per cell, so a
 row may be one colour (the Tk lists could do no other) or several.
 """
 
-from PySide6.QtCore import (QAbstractTableModel, QModelIndex, QSize, Qt,
-                            Signal)
+from PySide6.QtCore import (QAbstractTableModel, QEvent, QModelIndex, QSize,
+                            Qt, Signal)
 from PySide6.QtWidgets import (QAbstractItemView, QHeaderView, QSizePolicy,
                                QTableView)
 
 from . import theme
 from .checklist_models import steady
-from .widgets import ALIGN, CELL_SLACK, colour
+from .widgets import ALIGN, CELL_SLACK, TIP_CURSOR, colour
 
 KEY_ROLE = Qt.UserRole + 1
 
@@ -84,6 +84,11 @@ class KeyedTable(QAbstractTableModel):
             return self.aligns[section]
         if role == Qt.ToolTipRole:
             return self.tips(self.columns[section][0])
+        if role == Qt.FontRole and self.tips(self.columns[section][0]):
+            # Underlined, as `widgets.tip` marks a widget with a tip.
+            font = theme.font("body")
+            font.setUnderline(True)
+            return font
         return None
 
     # ------------------------------------------------------------ writing
@@ -221,11 +226,31 @@ class KeyedTableView(QTableView):
         header.setMinimumSectionSize(1)
         header.sectionClicked.connect(
             lambda index: self.heading.emit(model.columns[index][0]))
+        # The pointer over a heading with a tip, as over any tip-bearer.
+        header.setMouseTracking(True)
+        header.viewport().installEventFilter(self)
         self.widths = []
         self.fit_columns({})
         self.selectionModel().selectionChanged.connect(self._selected)
         if rows_shown is not None:
             self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+
+    def heading_tip_at(self, x):
+        """The tip of the heading at viewport `x`, or None."""
+        section = self.horizontalHeader().logicalIndexAt(x)
+        if section < 0:
+            return None
+        return self.model().headerData(section, Qt.Horizontal,
+                                       Qt.ToolTipRole)
+
+    def eventFilter(self, watched, event):
+        header = self.horizontalHeader()
+        if watched is header.viewport() and \
+                event.type() == QEvent.MouseMove:
+            watched.setCursor(
+                TIP_CURSOR if self.heading_tip_at(event.position().x())
+                else Qt.ArrowCursor)
+        return super().eventFilter(watched, event)
 
     def fit_columns(self, samples):
         """Each column as wide as its title or its widest sample text,

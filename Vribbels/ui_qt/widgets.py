@@ -40,6 +40,44 @@ def paint_text(widget, name):
     return widget
 
 
+# What the pointer becomes over anything carrying a tip. The underline
+# says there is more to read; the pointer says it shows on hover.
+TIP_CURSOR = Qt.WhatsThisCursor
+
+
+def set_tip(widget, text):
+    """`text` as `widget`'s tooltip, and the widget marked while it has
+    one: its words underlined and the pointer `TIP_CURSOR` over it.
+    An empty `text` takes the tip and both marks away.
+
+    The one way a tab gives a widget a tip, so that no tip goes
+    unmarked: `check_qt_tips` holds `ui_qt/` to it. A widget with no
+    words (a picture) shows the pointer alone. Give tips to labels and
+    buttons, never to a field: underlined digits and a question-arrow
+    pointer over a text field read wrong, and a field's caption carries
+    its tip instead."""
+    text = text or ""
+    widget.setToolTip(text)
+    font = widget.font()
+    if font.underline() != bool(text):
+        font.setUnderline(bool(text))
+        widget.setFont(font)
+    if text:
+        widget.setCursor(TIP_CURSOR)
+    else:
+        widget.unsetCursor()
+    return widget
+
+
+def tip_format(fmt, text):
+    """`text` as the tooltip of the text `fmt` formats, underlined as
+    `set_tip` underlines a widget: the mark of a span in a
+    `TipText`."""
+    fmt.setToolTip(text or "")
+    fmt.setFontUnderline(bool(text))
+    return fmt
+
+
 def label(text, parent=None, *, tone=None, wrap=False, font=None):
     """A QLabel, in the colour `tone` where given."""
     made = QLabel(text, parent)
@@ -437,6 +475,8 @@ class TipText(QTextEdit):
             self.setFrameShape(QFrame.NoFrame)
         self.inset = inset
         self.apply_inset()
+        # Move events with no button held, for the pointer over tips.
+        self.viewport().setMouseTracking(True)
 
     def apply_inset(self):
         root = self.document().rootFrame()
@@ -469,6 +509,12 @@ class TipText(QTextEdit):
         return cursor.charFormat().toolTip()
 
     def viewportEvent(self, event):
+        if event.type() == QEvent.MouseMove:
+            # `TIP_CURSOR` over a span carrying a tip, as `set_tip` gives a
+            # widget carrying one; the text cursor elsewhere.
+            self.viewport().setCursor(
+                TIP_CURSOR if self.tip_at(event.position().toPoint())
+                else Qt.IBeamCursor)
         if event.type() == QEvent.ToolTip:
             tip = self.tip_at(event.pos())
             if tip:

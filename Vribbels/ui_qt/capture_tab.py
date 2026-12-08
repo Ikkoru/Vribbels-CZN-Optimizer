@@ -44,8 +44,8 @@ from views import capture as view
 from views.palette import COLORS
 
 from . import spacing, theme
-from .widgets import (Asks, ClickLabel, Panel, label, paint_text, spin,
-                      tab_header)
+from .widgets import (Asks, ClickLabel, Panel, label, paint_text, set_tip,
+                      spin, tab_header)
 
 # The log keeps this many lines; the oldest go as new ones come.
 LOG_MAX_LINES = 20000
@@ -329,7 +329,7 @@ class CaptureTab(QWidget, Asks):
             box.setObjectName(key)
             box.setChecked(bool(sm.get(key, default)) if sm else default)
             if tip:
-                box.setToolTip(tip)
+                set_tip(box, tip)
             box.toggled.connect(lambda on, k=key: self._option(k, on))
             self.options[key] = box
             grid.addWidget(box, row, col)
