@@ -1285,24 +1285,36 @@ def _a_click_ticks_a_product_and_answers_a_question(tab):
 
 
 def _the_pointer_gets_the_tip(tab):
-    """The tip reaches the pointer: a tooltip event on a shop heading's
-    name shows its tip; and one over no row, which the view hands the
-    delegate with an invalid index, shows nothing and raises nothing."""
-    from PySide6.QtCore import QEvent, QModelIndex, QPoint
-    from PySide6.QtGui import QHelpEvent
-    from PySide6.QtWidgets import (QApplication, QStyleOptionViewItem,
-                                   QToolTip)
+    """The tip reaches the pointer: the pointer onto a shop heading's
+    name arms its tip (`ui_qt.tips`), which is what goes up; Qt's own
+    tooltip event shows no `QToolTip` beside it; and the pointer over
+    no row, where the view finds an invalid index, arms nothing and
+    raises nothing."""
+    from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+    from PySide6.QtGui import QHelpEvent, QMouseEvent
+    from PySide6.QtWidgets import QApplication, QToolTip
 
+    from ui_qt.tips import TIPS
     from views import checklist as view
     out = []
     column = tab.columns[0]
-    nowhere = QHelpEvent(QEvent.ToolTip, QPoint(0, 0), QPoint(0, 0))
+    port = column.view.viewport()
+
+    def move(at):
+        # Called directly rather than sent: an exception in a Python
+        # override that Qt calls is printed and swallowed.
+        column.view.mouseMoveEvent(QMouseEvent(
+            QEvent.MouseMove, QPointF(at), QPointF(port.mapToGlobal(at)),
+            Qt.NoButton, Qt.NoButton, Qt.NoModifier))
+
     try:
-        column.view.itemDelegate().helpEvent(
-            nowhere, column.view, QStyleOptionViewItem(), QModelIndex())
+        move(QPoint(-1, -1))
     except Exception as exc:                            # noqa: BLE001
-        out.append(f"a tooltip event over no row raised {exc!r}: the "
+        out.append(f"the pointer over no row raised {exc!r}: the "
                    f"pointer between rows breaks the tab's tips.")
+    if TIPS.owner is port:
+        out.append("the pointer over no row armed a tip.")
+    TIPS.hide()
     heads = [(column, row, key, runs) for column, row, key, _d, runs
              in _rows(tab) if key.startswith(view.SHOP_HEAD_PREFIX)
              and key in tab.shop_tips]
@@ -1314,14 +1326,21 @@ def _the_pointer_gets_the_tip(tab):
     label = next(r for r in runs if r.kind == "label")
     at = _run_centre(column, row, label)
     port = column.view.viewport()
+    QToolTip.hideText()
     QApplication.sendEvent(port, QHelpEvent(QEvent.ToolTip, at,
                                             port.mapToGlobal(at)))
     pump()
-    shown = QToolTip.text()
-    QToolTip.hideText()
+    if QToolTip.text():
+        out.append(f"Qt's tooltip event on {key!r}'s name showed a "
+                   f"QToolTip, beside the tab's own tip.")
+        QToolTip.hideText()
+    move(at)
+    TIPS.show_now()
+    shown = TIPS.shown()
+    TIPS.hide()
     want = tab.tip_for(key, "label")
     if shown != want:
-        out.append(f"a tooltip event on {key!r}'s name showed {shown!r}, "
+        out.append(f"the pointer on {key!r}'s name showed {shown!r}, "
                    f"not its tip.")
     return out
 
@@ -1456,6 +1475,29 @@ def _line_under_its_box():
 def _wheel_swallowed():
     from ui_qt import checklist_tab
     checklist_tab.ColumnView.wheelEvent = lambda self, event: event.accept()
+
+
+def _move_arms_nothing():
+    from ui_qt import checklist_tab
+    from ui_qt.tips import TIPS
+    made = checklist_tab.ColumnView.mouseMoveEvent
+
+    def move(self, event):
+        made(self, event)
+        TIPS.leave(self.viewport())
+
+    checklist_tab.ColumnView.mouseMoveEvent = move
+
+
+def _no_row_asked():
+    from ui_qt import checklist_tab
+
+    def move(self, event):
+        at = event.position().toPoint()
+        index = self.indexAt(at)
+        self.itemDelegate().tip_at(self.visualRect(index), index, at)
+
+    checklist_tab.ColumnView.mouseMoveEvent = move
 
 
 def _expiring_hangs_close():
@@ -1642,20 +1684,14 @@ FAULTS = [
      '        if run.kind == "finished":\n',
      "        if False:\n",
      "`Finished?` box left it"),
-    ("the tooltip event shows nothing",
-     "ui_qt.checklist_tab:RowDelegate.helpEvent",
-     "            QToolTip.showText(event.globalPos(), tip, view_)\n",
-     "            QToolTip.hideText()\n",
+    ("the pointer on a tip arms nothing", _move_arms_nothing, None, None,
      "not its tip"),
     ("a reload replaces a snapshot the Checklist never read",
      "ui_qt.main_window:MainWindow.reload_latest",
      "            self._let_the_checklist_record()\n",
      "",
      "without the unbuilt Checklist reading it"),
-    ("a tip asked over no row",
-     "ui_qt.checklist_tab:RowDelegate.run_at",
-     "        if not index.isValid():\n            return None\n",
-     "",
+    ("a tip asked over no row", _no_row_asked, None, None,
      "over no row raised"),
     ("Expiring Items runs past a short tab's edge",
      "ui_qt.checklist_tab:ExpiringView._relayout",

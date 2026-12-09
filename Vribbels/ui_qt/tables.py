@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHeaderView, QSizePolicy,
 
 from . import theme
 from .checklist_models import steady
+from .tips import TIPS
 from .widgets import ALIGN, CELL_SLACK, TIP_CURSOR, colour
 
 KEY_ROLE = Qt.UserRole + 1
@@ -245,11 +246,18 @@ class KeyedTableView(QTableView):
 
     def eventFilter(self, watched, event):
         header = self.horizontalHeader()
-        if watched is header.viewport() and \
-                event.type() == QEvent.MouseMove:
-            watched.setCursor(
-                TIP_CURSOR if self.heading_tip_at(event.position().x())
-                else Qt.ArrowCursor)
+        if watched is header.viewport():
+            kind = event.type()
+            if kind == QEvent.MouseMove:
+                x = event.position().x()
+                tip = self.heading_tip_at(x)
+                watched.setCursor(TIP_CURSOR if tip else Qt.ArrowCursor)
+                TIPS.hover(watched, tip, key=header.logicalIndexAt(x))
+            elif kind == QEvent.Leave:
+                TIPS.leave(watched)
+            elif kind == QEvent.ToolTip:
+                # The heading's tip shows through `tips`, not QToolTip.
+                return True
         return super().eventFilter(watched, event)
 
     def fit_columns(self, samples):

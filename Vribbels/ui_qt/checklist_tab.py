@@ -42,7 +42,7 @@ from PySide6.QtGui import QFont, QFontMetrics, QPainter
 from PySide6.QtWidgets import (QAbstractItemView, QFrame,
                                QLabel, QListView, QSizePolicy,
                                QStyle, QStyledItemDelegate,
-                               QStyleOptionButton, QToolTip, QWidget)
+                               QStyleOptionButton, QWidget)
 
 import shop_stock
 from views import checklist as view
@@ -52,6 +52,7 @@ from views import shell
 from . import spacing, theme
 from .checklist_layout import column_geometry, expiring_layout, place
 from .checklist_models import BLINK_ROLE, KEY_ROLE, ColumnRows, ExpiringRows
+from .tips import TIPS
 from .widgets import colour, paint_text
 
 # The rows' face, a point above the body text: this tab is read rather
@@ -135,10 +136,8 @@ class RowDelegate(QStyledItemDelegate):
         return QRect(rect.left() + run.x, top, run.width, self.column.line)
 
     def run_at(self, rect, index, pos):
-        # The view asks for a tip with an invalid index where the
-        # pointer is over no row.
-        if not index.isValid():
-            return None
+        """The run of the row `index` (a valid one) drawn at `rect`
+        that holds `pos`, or None."""
         for run in self.runs(index):
             if self.run_rect(rect, index, run).contains(pos):
                 return run
@@ -212,17 +211,6 @@ class RowDelegate(QStyledItemDelegate):
         key = index.model().keys[index.row()]
         return self.column.tip_for(key, run.kind)
 
-    def helpEvent(self, event, view_, option, index):
-        if event.type() != QEvent.ToolTip:
-            return super().helpEvent(event, view_, option, index)
-        tip = self.tip_at(option.rect, index, event.pos())
-        if tip:
-            QToolTip.showText(event.globalPos(), tip, view_)
-        else:
-            QToolTip.hideText()
-            event.ignore()
-        return True
-
 
 class ColumnView(QListView):
     """One column's rows: as wide as the column's geometry and as tall
@@ -261,14 +249,25 @@ class ColumnView(QListView):
                      min(self.content_height(), self.column.line))
 
     def mouseMoveEvent(self, event):
-        """The pointer says where a tip is, as the Tk tab's did."""
+        """The pointer says where a tip is, as the Tk tab's did, and the
+        tip under it is armed (`tips`)."""
         super().mouseMoveEvent(event)
         index = self.indexAt(event.position().toPoint())
         tip = None
+        # Invalid over no row: the delegate reads a row's runs.
         if index.isValid():
             tip = self.itemDelegate().tip_at(
                 self.visualRect(index), index, event.position().toPoint())
         self.viewport().setCursor(TIP_CURSOR if tip else Qt.ArrowCursor)
+        TIPS.hover(self.viewport(), tip)
+
+    def viewportEvent(self, event):
+        if event.type() == QEvent.Leave:
+            TIPS.leave(self.viewport())
+        elif event.type() == QEvent.ToolTip:
+            # The row's tip shows through `tips`, not QToolTip.
+            return True
+        return super().viewportEvent(event)
 
 
 class Column(QWidget):
@@ -503,20 +502,18 @@ class ExpiringView(QWidget):
         return None
 
     def event(self, event):
-        if event.type() == QEvent.ToolTip:
-            tip = self.tip_at(event.pos())
-            if tip:
-                QToolTip.showText(event.globalPos(), tip, self)
-            else:
-                QToolTip.hideText()
-                event.ignore()
+        if event.type() == QEvent.Leave:
+            TIPS.leave(self)
+        elif event.type() == QEvent.ToolTip:
+            # The name's tip shows through `tips`, not QToolTip.
             return True
         return super().event(event)
 
     def mouseMoveEvent(self, event):
         super().mouseMoveEvent(event)
-        self.setCursor(TIP_CURSOR if self.tip_at(event.position().toPoint())
-                       else Qt.ArrowCursor)
+        tip = self.tip_at(event.position().toPoint())
+        self.setCursor(TIP_CURSOR if tip else Qt.ArrowCursor)
+        TIPS.hover(self, tip)
 
 
 class ChecklistTab(QWidget):

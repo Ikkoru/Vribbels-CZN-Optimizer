@@ -16,6 +16,15 @@ their tips, and then
   `TIP_CURSOR` over it and the text cursor off it;
 - every table heading with a tip underlined, and the pointer
   `TIP_CURSOR` over it and the arrow over a heading without one.
+
+**And the tip itself** (`ui_qt.tips`), timed and placed as Tk's
+`Tooltip`: its figures are Tk's; the pointer onto a span or a heading
+arms that part's tip, and moving within it does not restart the delay;
+the pointer onto a tipped widget, again and again, arms the full delay
+every time and puts the tip up every time, its bottom-right corner
+above the pointer; leaving, a click and Escape take it down; and Qt's
+own tooltip event never shows a `QToolTip`. The source half also holds
+`ui_qt/` to no `QToolTip` at all.
 """
 
 import ast
@@ -25,15 +34,16 @@ from pathlib import Path
 from ._harness import SOURCE_ROOT, add_source_to_path, newest_snapshot, note
 from ._qt_harness import in_qt, pump, require_qt, scratch_data
 
-NAME = "every Qt tooltip is marked"
+NAME = "every Qt tooltip is marked, and shows as Tk's does"
 
 # The functions allowed to call `setToolTip`: they mark what they tip.
 MARKERS = {("widgets.py", "set_tip"), ("widgets.py", "tip_format")}
 
 
 def _bare_tips():
-    """`setToolTip` calls in `ui_qt/` outside `MARKERS`, as
-    "file:line" strings."""
+    """What `ui_qt/`'s source does with tips that it should not, a
+    complaint each: `setToolTip` outside `MARKERS`, and any use of
+    `QToolTip`."""
     found = []
     for path in sorted((SOURCE_ROOT / "ui_qt").glob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -47,7 +57,14 @@ def _bare_tips():
                     and isinstance(node.func, ast.Attribute)
                     and node.func.attr == "setToolTip"
                     and (path.name, owners.get(id(node))) not in MARKERS):
-                found.append(f"{path.name}:{node.lineno}")
+                found.append(f"{path.name}:{node.lineno} calls setToolTip: "
+                             f"give tips with `widgets.set_tip` or "
+                             f"`widgets.tip_format`, which mark them.")
+            if (isinstance(node, ast.Name) and node.id == "QToolTip") or \
+                    (isinstance(node, ast.alias) and node.name == "QToolTip"):
+                found.append(f"{path.name}:{getattr(node, 'lineno', '?')} "
+                             f"uses QToolTip: tips show through "
+                             f"`ui_qt.tips`, timed and placed as Tk's.")
     return found
 
 
@@ -85,6 +102,174 @@ def _move(widget, point):
                         QPointF(widget.mapToGlobal(point)), Qt.NoButton,
                         Qt.NoButton, Qt.NoModifier)
     QApplication.sendEvent(widget, event)
+
+
+def _armed(owner, tip, what):
+    """The pointer has just moved onto `what`, a part of `owner`: its
+    tip `tip` armed, or none of `owner`'s when it has none."""
+    from ui_qt.tips import TIPS
+    if tip:
+        if TIPS.owner is not owner or TIPS.text != tip:
+            return [f"the pointer onto {what} armed {TIPS.text!r}, not its "
+                    f"tip."]
+    elif TIPS.owner is owner:
+        return [f"the pointer onto {what}, which has no tip, armed "
+                f"{TIPS.text!r}."]
+    return []
+
+
+def _no_restart(owner, at, what):
+    """Moving within `what`, armed at `at` of `owner`, keeps the delay
+    running rather than starting it again, as Tk's does: Tk arms on the
+    way in and not on each move."""
+    from PySide6.QtCore import QPoint
+    from PySide6.QtTest import QTest
+
+    from ui_qt.tips import DELAY_MS, TIPS
+    QTest.qWait(150)
+    _move(owner, at + QPoint(1, 0))
+    left = TIPS.timer.remainingTime()
+    if TIPS.owner is owner and TIPS.timer.isActive() and \
+            left > DELAY_MS - 100:
+        return [f"moving within {what} started its tip's delay again "
+                f"({left} ms to go of {DELAY_MS})."]
+    return []
+
+
+def _no_qtooltip(widget, at, what):
+    """Qt's own tooltip event at `at` of `widget` shows no QToolTip."""
+    from PySide6.QtCore import QEvent
+    from PySide6.QtGui import QHelpEvent
+    from PySide6.QtWidgets import QApplication, QToolTip
+    QToolTip.hideText()
+    QApplication.sendEvent(widget, QHelpEvent(QEvent.ToolTip, at,
+                                              widget.mapToGlobal(at)))
+    pump()
+    shown = QToolTip.text()
+    QToolTip.hideText()
+    if shown:
+        return [f"Qt's tooltip event over {what} showed a QToolTip "
+                f"({shown[:40]!r}) beside the tip."]
+    return []
+
+
+def _figures():
+    """The tip's figures are Tk's, and `place` puts its corner where
+    Tk's `_place` does, inside the window."""
+    from PySide6.QtCore import QPoint, QRect, QSize
+
+    from ui.utils import tooltip as tk_tip
+    from ui_qt import tips
+    out = []
+    for name, qt, tk in (("delay", tips.DELAY_MS, tk_tip.Tooltip.DELAY_MS),
+                         ("wrap", tips.WRAP_PX, tk_tip.Tooltip.WRAP_PX),
+                         ("offset across", tips.OFFSET_X, tk_tip.OFFSET_X),
+                         ("offset down", tips.OFFSET_Y, tk_tip.OFFSET_Y),
+                         ("edge", tips.EDGE, tk_tip.EDGE)):
+        if qt != tk:
+            out.append(f"the tip's {name} is {qt}, where the Tk build's is "
+                       f"{tk}.")
+    client, frame = QRect(100, 130, 800, 600), QRect(92, 100, 816, 638)
+    for size, pointer, want, case in (
+            (QSize(200, 50), QPoint(500, 400),
+             QPoint(500 - tips.OFFSET_X - 200, 400 - tips.OFFSET_Y - 50),
+             "in the open"),
+            (QSize(200, 50), QPoint(110, 135),
+             QPoint(100 - tips.EDGE, 100 - tips.EDGE),
+             "by the window's top-left corner, the title bar counted"),
+            (QSize(200, 50), QPoint(2000, 2000),
+             QPoint(900 - 200 + tips.EDGE, 730 - 50 + tips.EDGE),
+             "past the window's bottom-right corner")):
+        got = tips.place(size, pointer, client, frame)
+        if got != want:
+            out.append(f"a tip {case} goes at ({got.x()}, {got.y()}), not "
+                       f"({want.x()}, {want.y()}).")
+    return out
+
+
+def _hover_behaves(holder, window):
+    """A tipped widget hovered again and again, as the maintainer does:
+    each time the full delay, then the tip, its corner above-left of the
+    pointer; gone when the pointer leaves, on a click and on Escape; and
+    no QToolTip from Qt's own tooltip event."""
+    import time
+
+    from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+    from PySide6.QtGui import QCursor, QKeyEvent, QMouseEvent
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import (QAbstractButton, QApplication, QLabel,
+                                   QWidget)
+
+    from ui_qt import tips
+    from ui_qt.tips import TIPS
+    out = []
+    room = tips.WRAP_PX + 2 * (tips.PAD + tips.BORDER) + 20
+    tipped = [w for w in holder.findChildren(QWidget)
+              if isinstance(w, (QLabel, QAbstractButton)) and w.toolTip()
+              and w.isVisible()]
+    if not tipped:
+        return ["no visible widget with a tip to hover."], 0
+    client = window.geometry()
+
+    def open_(widget):
+        at = widget.mapToGlobal(widget.rect().center())
+        return at.x() - client.left() > room and \
+            at.y() - client.top() > 120
+    target = next((w for w in tipped if open_(w)), tipped[0])
+    who = _who(target)
+    centre = target.rect().center()
+    bar = window.tabs.tabBar()
+    for turn in range(1, 6):
+        QTest.mouseMove(bar, QPoint(2, 2))
+        pump()
+        if TIPS.shown() or TIPS.timer.isActive():
+            out.append(f"hover {turn}: the tip of {who} stayed up or armed "
+                       f"after the pointer left it.")
+            break
+        QTest.mouseMove(target, centre)
+        pump()
+        if TIPS.owner is not target or not TIPS.timer.isActive():
+            out.append(f"hover {turn}: the pointer onto {who} armed no tip.")
+            break
+        left = TIPS.timer.remainingTime()
+        if TIPS.shown() or left < tips.DELAY_MS - 100:
+            out.append(f"hover {turn}: the tip of {who} was due in {left} "
+                       f"ms, not after the full {tips.DELAY_MS}.")
+        start = time.perf_counter()
+        while not TIPS.shown() and time.perf_counter() - start < 3:
+            QTest.qWait(10)
+        if TIPS.shown() != target.toolTip():
+            out.append(f"hover {turn}: the tip of {who} did not go up "
+                       f"(showing {TIPS.shown()!r}).")
+            break
+        if open_(target):
+            box = TIPS.popup.geometry()
+            corner = QPoint(box.right() + 1, box.bottom() + 1)
+            want = QCursor.pos() - QPoint(tips.OFFSET_X, tips.OFFSET_Y)
+            if corner != want:
+                out.append(f"hover {turn}: the tip's bottom-right corner "
+                           f"sat at ({corner.x()}, {corner.y()}), not "
+                           f"({want.x()}, {want.y()}), above-left of the "
+                           f"pointer.")
+    for name, dismiss in (
+            ("a click", lambda: QApplication.sendEvent(holder, QMouseEvent(
+                QEvent.MouseButtonPress, QPointF(1, 1),
+                QPointF(holder.mapToGlobal(QPoint(1, 1))), Qt.LeftButton,
+                Qt.LeftButton, Qt.NoModifier))),
+            ("Escape", lambda: QApplication.sendEvent(window, QKeyEvent(
+                QEvent.KeyPress, Qt.Key_Escape, Qt.NoModifier)))):
+        QTest.mouseMove(bar, QPoint(2, 2))
+        QTest.mouseMove(target, centre)
+        pump()
+        TIPS.show_now()
+        dismiss()
+        pump()
+        if TIPS.shown():
+            out.append(f"{name} left the tip of {who} up.")
+    out.extend(_no_qtooltip(target, centre, who))
+    QTest.mouseMove(bar, QPoint(2, 2))
+    TIPS.hide()
+    return out, 1
 
 
 def _who(widget):
@@ -148,6 +333,13 @@ def _spans_marked(window):
                         out.append(f"the pointer over the span "
                                    f"{words[:30]!r} is not the question "
                                    f"arrow.")
+                    out.extend(_armed(text.viewport(), fmt.toolTip(),
+                                      f"the span {words[:30]!r}"))
+                    if seen == 1:
+                        out.extend(_no_restart(text.viewport(), at,
+                                               f"the span {words[:30]!r}"))
+                        out.extend(_no_qtooltip(text.viewport(), at,
+                                                f"the span {words[:30]!r}"))
                 it += 1
             block = block.next()
         if seen:
@@ -204,6 +396,13 @@ def _headings_marked(window):
             if not tipped and shape == TIP_CURSOR:
                 out.append(f"the pointer over the heading {title!r}, which "
                            f"has no tip, is the question arrow.")
+            tip = model.headerData(section, Qt.Horizontal, Qt.ToolTipRole)
+            out.extend(_armed(header.viewport(), tip,
+                              f"the heading {title!r}"))
+            if tipped and hovered[0] == 1:
+                out.extend(_no_qtooltip(
+                    header.viewport(), QPoint(x, header.height() // 2),
+                    f"the heading {title!r}"))
     if seen and not hovered[0]:
         out.append("no heading with a tip was hovered, so the pointer over "
                    "one was not read.")
@@ -212,7 +411,7 @@ def _headings_marked(window):
 
 def _check(work):
     window = _build(work)
-    out, seen = [], {}
+    out, seen = _figures(), {}
     # Each tab shown in turn: a span's place and a heading's pointer
     # are read off a laid-out, visible page.
     for key, slot in window.slots.items():
@@ -229,6 +428,11 @@ def _check(work):
             found, count = step(slot.holder)
             out.extend(f"{key}: {text}" for text in found)
             seen[name] = seen.get(name, 0) + count
+        if key == "setup":
+            found, _count = _hover_behaves(slot.holder, window)
+            out.extend(f"{key}: {text}" for text in found)
+    from ui_qt.tips import TIPS
+    TIPS.hide()
     notes = [f"no {name} with a tip were found, so their marks were not "
              f"read" for name, count in seen.items() if not count]
     window.close()
@@ -238,8 +442,7 @@ def _check(work):
 def run():
     require_qt()
     add_source_to_path()
-    out = [f"{at} calls setToolTip: give tips with `widgets.set_tip` or "
-           f"`widgets.tip_format`, which mark them." for at in _bare_tips()]
+    out = _bare_tips()
     got = in_qt("checks.check_qt_tips:_check",
                 args=(tempfile.mkdtemp(prefix="qt_tips_"),))
     for text in got["notes"]:
@@ -281,7 +484,124 @@ def _heading_pointer_left():
     tables.KeyedTableView.eventFilter = event_filter
 
 
+def _span_tip_left():
+    from PySide6.QtCore import QEvent
+
+    from ui_qt import widgets
+    from ui_qt.tips import TIPS
+
+    def viewport_event(self, event):
+        handled = made(self, event)
+        if event.type() == QEvent.MouseMove:
+            TIPS.leave(self.viewport())
+        return handled
+
+    made = widgets.TipText.viewportEvent
+    widgets.TipText.viewportEvent = viewport_event
+
+
+def _span_qtooltip():
+    from PySide6.QtCore import QEvent
+    from PySide6.QtWidgets import QTextEdit
+
+    from ui_qt import widgets
+
+    def viewport_event(self, event):
+        if event.type() == QEvent.ToolTip:
+            return QTextEdit.viewportEvent(self, event)
+        return made(self, event)
+
+    made = widgets.TipText.viewportEvent
+    widgets.TipText.viewportEvent = viewport_event
+
+
+def _heading_tip_left():
+    from PySide6.QtCore import QEvent
+
+    from ui_qt import tables
+    from ui_qt.tips import TIPS
+
+    def event_filter(self, watched, event):
+        handled = made(self, watched, event)
+        if watched is self.horizontalHeader().viewport() and \
+                event.type() == QEvent.MouseMove:
+            TIPS.leave(watched)
+        return handled
+
+    made = tables.KeyedTableView.eventFilter
+    tables.KeyedTableView.eventFilter = event_filter
+
+
+def _heading_qtooltip():
+    from PySide6.QtCore import QEvent
+    from PySide6.QtWidgets import QTableView
+
+    from ui_qt import tables
+
+    def event_filter(self, watched, event):
+        if watched is self.horizontalHeader().viewport() and \
+                event.type() == QEvent.ToolTip:
+            return QTableView.eventFilter(self, watched, event)
+        return made(self, watched, event)
+
+    made = tables.KeyedTableView.eventFilter
+    tables.KeyedTableView.eventFilter = event_filter
+
+
 FAULTS = [
+    ("the tip's delay is not Tk's",
+     "ui_qt.tips:DELAY_MS",
+     "DELAY_MS = 400", "DELAY_MS = 700",
+     "where the Tk build's is"),
+    ("the tip below-right of the pointer",
+     "ui_qt.tips:place",
+     "    x = pointer.x() - OFFSET_X - width\n"
+     "    y = pointer.y() - OFFSET_Y - height\n",
+     "    x = pointer.x() + OFFSET_X\n"
+     "    y = pointer.y() + OFFSET_Y\n",
+     "goes at"),
+    ("the live tip placed off the pointer",
+     "ui_qt.tips:Tips.show_now",
+     "        popup.move(place(popup.size(), QCursor.pos(), "
+     "window.geometry(),\n",
+     "        popup.move(place(popup.size(), QCursor.pos() + QPoint(0, 40), "
+     "window.geometry(),\n",
+     "above-left of the pointer"),
+    ("a recent tip shortens the delay, as QToolTip's does",
+     "ui_qt.tips:Tips.hover",
+     "        self.timer.start()\n",
+     "        self.timer.start(20 if self.popup is not None else DELAY_MS)\n",
+     "not after the full"),
+    ("moving within a part restarts the delay",
+     "ui_qt.tips:Tips.hover",
+     "        if self.owner is owner and self.key == key:\n"
+     "            return\n", "",
+     "started its tip's delay again"),
+    ("the tip stays when the pointer leaves",
+     "ui_qt.tips:Tips.leave",
+     "        if self.owner is owner:\n            self.hide()\n",
+     "        pass\n",
+     "stayed up or armed"),
+    ("a click and Escape leave the tip up",
+     "ui_qt.tips:Tips.eventFilter",
+     "            self.hide()\n", "            pass\n",
+     "left the tip"),
+    ("set_tip gives no hover",
+     "ui_qt.widgets:set_tip",
+     "    track(widget)\n", "",
+     "armed no tip"),
+    ("a widget shows Qt's QToolTip",
+     "ui_qt.tips:_Track.eventFilter",
+     "        elif kind == QEvent.ToolTip:\n            return True\n", "",
+     "showed a QToolTip"),
+    ("the pointer onto a span arms nothing", _span_tip_left, None, None,
+     "the pointer onto the span"),
+    ("a span shows Qt's QToolTip", _span_qtooltip, None, None,
+     "over the span"),
+    ("the pointer onto a heading arms nothing", _heading_tip_left, None,
+     None, "the pointer onto the heading"),
+    ("a heading shows Qt's QToolTip", _heading_qtooltip, None, None,
+     "over the heading"),
     ("set_tip leaves the words plain",
      "ui_qt.widgets:set_tip",
      "    if font.underline() != bool(text):\n",

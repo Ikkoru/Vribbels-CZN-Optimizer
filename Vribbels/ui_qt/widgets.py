@@ -19,11 +19,12 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox,
                                QDoubleSpinBox, QFrame, QHeaderView, QLabel,
                                QMessageBox, QPushButton, QSizePolicy,
                                QSlider, QSpinBox, QTableView, QTextEdit,
-                               QToolTip, QWidget)
+                               QWidget)
 
 from views.palette import COLORS
 
 from . import spacing, theme
+from .tips import TIPS, track
 
 
 def colour(value):
@@ -55,9 +56,14 @@ def set_tip(widget, text):
     words (a picture) shows the pointer alone. Give tips to labels and
     buttons, never to a field: underlined digits and a question-arrow
     pointer over a text field read wrong, and a field's caption carries
-    its tip instead."""
+    its tip instead.
+
+    The tip shows through `tips.track`, never as a `QToolTip`."""
     text = text or ""
     widget.setToolTip(text)
+    track(widget)
+    if not text:
+        TIPS.leave(widget)
     font = widget.font()
     if font.underline() != bool(text):
         font.setUnderline(bool(text))
@@ -509,18 +515,16 @@ class TipText(QTextEdit):
         return cursor.charFormat().toolTip()
 
     def viewportEvent(self, event):
-        if event.type() == QEvent.MouseMove:
+        kind = event.type()
+        if kind == QEvent.MouseMove:
             # `TIP_CURSOR` over a span carrying a tip, as `set_tip` gives a
-            # widget carrying one; the text cursor elsewhere.
-            self.viewport().setCursor(
-                TIP_CURSOR if self.tip_at(event.position().toPoint())
-                else Qt.IBeamCursor)
-        if event.type() == QEvent.ToolTip:
-            tip = self.tip_at(event.pos())
-            if tip:
-                QToolTip.showText(event.globalPos(), tip, self.viewport())
-            else:
-                QToolTip.hideText()
-                event.ignore()
+            # widget carrying one; the text cursor elsewhere. The span's
+            # tip is armed as the pointer comes onto it (`tips`).
+            tip = self.tip_at(event.position().toPoint())
+            self.viewport().setCursor(TIP_CURSOR if tip else Qt.IBeamCursor)
+            TIPS.hover(self.viewport(), tip)
+        elif kind == QEvent.Leave:
+            TIPS.leave(self.viewport())
+        elif kind == QEvent.ToolTip:
             return True
         return super().viewportEvent(event)
