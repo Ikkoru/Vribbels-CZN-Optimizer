@@ -177,6 +177,7 @@ PLACEHOLDERS["heroes"] = _ported("heroes_tab", "HeroesTab")
 PLACEHOLDERS["inventory"] = _ported("inventory_tab", "InventoryTab")
 PLACEHOLDERS["capture"] = _ported("capture_tab", "CaptureTab")
 PLACEHOLDERS["setup"] = _ported("setup_tab", "SetupTab")
+PLACEHOLDERS["materials"] = _ported("materials_tab", "MaterialsTab")
 
 
 class TabSlot:
