@@ -7,6 +7,10 @@
         [--level NAME=PX ...]                  ... with a spacing level tried
     python czn_optimizer_qt.py --scale 150%    this run at a UI scale, the
                                                saved setting untouched
+    python czn_optimizer_qt.py --look NAME     this run in another look
+        [--look KEY=VALUE ...]                 (`ui_qt/theme.py`, LOOKS),
+                                               program or mockup alike;
+                                               --level works in both too
 
 The port of `czn_optimizer_gui.py` (`plan_qt_port.md`). The two are two
 programs over the same `settings/` and `snapshots/`, kept apart by the
@@ -34,6 +38,8 @@ def _arguments(argv):
     parser.add_argument("--shot", metavar="FILE")
     parser.add_argument("--level", action="append", default=[],
                         metavar="NAME=PX")
+    parser.add_argument("--look", action="append", default=[],
+                        metavar="NAME|KEY=VALUE")
     # Choices, not any word: `scale_choices.parse` reads an unknown one
     # as 100% without a word.
     from scale_choices import SCALE_CHOICES
@@ -43,6 +49,19 @@ def _arguments(argv):
     return parser.parse_args(argv)
 
 
+def _trials(opts):
+    """`--look` and `--level`, for this run only; before the
+    application is made, which reads both from the environment
+    (`theme.LOOK_ENV`, `spacing.LEVELS_ENV`)."""
+    import os
+
+    from ui_qt import spacing, theme
+    if opts.look:
+        os.environ[theme.LOOK_ENV] = ",".join(opts.look)
+    if opts.level:
+        os.environ[spacing.LEVELS_ENV] = ",".join(opts.level)
+
+
 def _mockup(opts):
     """`--mockup`: no data, no lock, no prompt."""
     from ui_qt import app as qt_app
@@ -50,11 +69,9 @@ def _mockup(opts):
         qt_app.use_offscreen()
     if opts.scale:
         qt_app.use_scale(opts.scale)
+    _trials(opts)
     application = qt_app.make_application()
-    from ui_qt import mockups, spacing
-    for pair in opts.level:
-        name, _, px = pair.partition("=")
-        spacing.override(name.strip().upper(), int(px))
+    from ui_qt import mockups
     if opts.mockup not in mockups.MOCKUPS:
         print(f"no mockup {opts.mockup!r}; there are: "
               f"{', '.join(mockups.MOCKUPS)}", file=sys.stderr)
@@ -104,6 +121,7 @@ def main(argv=None):
 
     data_dir = launch.user_data_dir()
     qt_app.install_error_hooks(data_dir)
+    _trials(opts)
     application = qt_app.make_application()
 
     import perf_log

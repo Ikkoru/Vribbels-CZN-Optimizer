@@ -122,7 +122,11 @@ class Panel(QWidget):
             self.setObjectName(name)
         outer = spacing.vbox(self, spacing.BLOCK)
         self.header = spacing.hbox(None, spacing.GROUP)
-        self.title = label(title, self, tone="accent")
+        self.title = label(title, self, tone=theme.LOOK.title_tone)
+        if theme.LOOK.title_bold:
+            bold = self.title.font()
+            bold.setBold(True)
+            self.title.setFont(bold)
         self.header.addWidget(self.title)
         self.header.addStretch(1)
         outer.addLayout(self.header)

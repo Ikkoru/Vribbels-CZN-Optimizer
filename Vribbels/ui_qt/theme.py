@@ -18,12 +18,95 @@ points at 96 logical dpi on Windows and scales logical pixels to device
 pixels itself, per monitor, so nothing here knows the UI scale.
 """
 
-from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QColor, QFont, QPalette
+import os
+from dataclasses import dataclass, fields, replace
+
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPalette, QPen
 from PySide6.QtWidgets import (QApplication, QProxyStyle, QStyle,
                                QStyleFactory, QStyleOptionButton)
 
 from views.palette import COLORS
+
+
+@dataclass(frozen=True)
+class Look:
+    """What the shared look can vary, each a paint-only choice: none of
+    them changes a widget's size, so the spacing levels and every fit a
+    check holds stay where they are.
+
+    `outline`: the frame line Fusion draws round fields, spin boxes,
+    dropdowns, buttons and checkbox indicators, as a colour, or None for
+    Fusion's own (the window colour darkened, near-invisible on this
+    ground). `panel`: how a `widgets.Panel` sets its content off --
+    "line" a 1px border, "card" a filled ground with no line, "open" a
+    rule under the title and nothing round the content. `panel_line`,
+    `card`: their colours. `radius`: a panel's corners. `title_tone`,
+    `title_bold`: a panel title's colour name and weight. `check`:
+    "plain" for Fusion's tick, "accent" for a checked indicator filled
+    in `accent`. `header`: a table header's ground. `base`: the ground
+    of lists, tables and fields, None for `bg_light`."""
+
+    outline: str = None
+    base: str = None
+    panel: str = "line"
+    panel_line: str = "#363650"
+    card: str = "#24243a"
+    radius: int = 3
+    title_tone: str = "accent"
+    title_bold: bool = False
+    check: str = "plain"
+    header: str = "#363650"
+
+
+# Each a whole look, to compare on screen: `--look NAME`, or
+# `--look KEY=VALUE` on top of the one in use (`use_look`).
+LOOKS = {
+    "classic": Look(),
+    "outlined": Look(outline="#45455f", panel_line="#45455f",
+                     title_bold=True, check="accent", header="#2e2e46"),
+    "cards": Look(outline="#45455f", panel="card", card="#2a2a3e",
+                  base="#1f1f30", radius=6, title_bold=True,
+                  check="accent", header="#33334c"),
+    "open": Look(outline="#4f4f6e", panel="open", panel_line="#45455f",
+                 title_tone="fg", title_bold=True, check="accent",
+                 header="#191926"),
+}
+LOOK = LOOKS["classic"]
+# The environment variable a `--look` reaches a check's child process
+# through: `qt_shot.py` and the program's own flag both set it.
+LOOK_ENV = "VRIBBELS_QT_LOOK"
+
+
+def use_look(words=None):
+    """The look `apply` paints with: `words` (a list, or one string
+    split on ","), each a name in `LOOKS` or a `KEY=VALUE` laid over
+    what came before; `LOOK_ENV` when `words` is None. Before `apply`.
+    Returns the look."""
+    global LOOK
+    if words is None:
+        words = os.environ.get(LOOK_ENV, "")
+    if isinstance(words, str):
+        words = [w for w in words.split(",") if w.strip()]
+    look = LOOK
+    kinds = {f.name: f.type for f in fields(Look)}
+    for word in words:
+        key, sep, value = word.strip().partition("=")
+        if not sep:
+            look = LOOKS[key]
+            continue
+        if key not in kinds:
+            raise KeyError(f"no look setting {key!r}: {', '.join(kinds)}")
+        current = getattr(look, key)
+        if isinstance(current, bool):
+            value = value.lower() in ("1", "true", "yes", "on")
+        elif isinstance(current, int):
+            value = int(value)
+        elif value.lower() == "none":
+            value = None
+        look = replace(look, **{key: value})
+    LOOK = look
+    return look
 
 # (face, points, bold). `docs/ui_styles.md`, *Fonts in use*.
 FONTS = {
@@ -65,7 +148,7 @@ def palette(colors=COLORS):
         QPalette.WindowText: c["fg"],
         # Lists, tables and text fields: a step lighter than the window,
         # as the Tk lists stand on it.
-        QPalette.Base: c["bg_light"],
+        QPalette.Base: QColor(LOOK.base) if LOOK.base else c["bg_light"],
         QPalette.AlternateBase: c["bg_lighter"],
         QPalette.Text: c["fg"],
         QPalette.PlaceholderText: c["fg_dim"],
@@ -136,8 +219,23 @@ QToolTip {{
     color: {c['fg']}; background: {c['bg_light']};
     border: 1px solid {c['bg_lighter']};
 }}
-QFrame#panel {{ border: 1px solid {c['bg_lighter']}; border-radius: 3px; }}
+{_panel_rule(LOOK)}
 """
+
+
+def _panel_rule(look):
+    """The style sheet's rule for a `widgets.Panel`'s frame, by
+    `look.panel`. Every kind keeps the 1px border's room, so a panel's
+    content sits where it does under any look."""
+    if look.panel == "card":
+        return (f"QFrame#panel {{ background: {look.card}; "
+                f"border: 1px solid {look.card}; "
+                f"border-radius: {look.radius}px; }}")
+    if look.panel == "open":
+        return ("QFrame#panel { border: 1px solid transparent; "
+                f"border-top-color: {look.panel_line}; }}")
+    return (f"QFrame#panel {{ border: 1px solid {look.panel_line}; "
+            f"border-radius: {look.radius}px; }}")
 
 
 class TightStyle(QProxyStyle):
@@ -169,11 +267,84 @@ class TightStyle(QProxyStyle):
                                       widget), contents.height())
         return QSize(width, height)
 
+    # Painting, by `LOOK`. Fusion draws every frame line in its
+    # `outline`, the palette's Window darkened by 140, and offers no
+    # other lever for it: so a part is painted with an option whose
+    # Window darkens to `LOOK.outline` (`_outlined`). Sizes are not
+    # touched.
+
+    def _outlined(self, option):
+        look = LOOK
+        if option is None or look.outline is None:
+            return option
+        made = type(option)(option)
+        pal = QPalette(made.palette)
+        if look.outline is not None:
+            pal.setColor(QPalette.Window, _undarken(look.outline))
+        made.palette = pal
+        return made
+
+    def drawPrimitive(self, element, option, painter, widget=None):
+        if (element == QStyle.PE_IndicatorCheckBox and LOOK.check == "accent"
+                and option is not None and option.state & QStyle.State_On):
+            _accent_tick(option, painter)
+            return
+        super().drawPrimitive(element, self._outlined(option), painter,
+                              widget)
+
+    def drawControl(self, element, option, painter, widget=None):
+        if element in (QStyle.CE_HeaderSection, QStyle.CE_Header) \
+                and option is not None:
+            made = type(option)(option)
+            pal = QPalette(made.palette)
+            pal.setColor(QPalette.Button, QColor(LOOK.header))
+            made.palette = pal
+            option = made
+        super().drawControl(element, self._outlined(option), painter,
+                            widget)
+
+    def drawComplexControl(self, element, option, painter, widget=None):
+        super().drawComplexControl(element, self._outlined(option),
+                                   painter, widget)
+
+
+def _undarken(outline):
+    """The Window colour Fusion darkens (by 140) into `outline`."""
+    c = QColor(outline)
+    h, s, v, _a = c.getHsv()
+    return QColor.fromHsv(max(h, 0), s, min(255, round(v * 1.4)))
+
+
+def _accent_tick(option, painter):
+    """A checked checkbox's indicator as a box filled in `accent` with
+    the tick in the window's colour; dimmed when disabled."""
+    rect = QRectF(option.rect).adjusted(0.5, 0.5, -0.5, -0.5)
+    fill = QColor(COLORS["accent"])
+    if not option.state & QStyle.State_Enabled:
+        fill = QColor(COLORS["fg_dim"])
+    painter.save()
+    painter.setRenderHint(QPainter.Antialiasing, True)
+    painter.setPen(QPen(fill, 1))
+    painter.setBrush(fill)
+    painter.drawRoundedRect(rect, 2, 2)
+    pen = QPen(QColor(COLORS["bg"]), max(1.5, rect.width() / 7))
+    pen.setCapStyle(Qt.RoundCap)
+    pen.setJoinStyle(Qt.RoundJoin)
+    painter.setPen(pen)
+    painter.setBrush(Qt.NoBrush)
+    w, h, x, y = rect.width(), rect.height(), rect.x(), rect.y()
+    tick = QPainterPath(QPointF(x + w * 0.24, y + h * 0.52))
+    tick.lineTo(QPointF(x + w * 0.43, y + h * 0.71))
+    tick.lineTo(QPointF(x + w * 0.77, y + h * 0.31))
+    painter.drawPath(tick)
+    painter.restore()
+
 
 def apply(app: QApplication, colors=COLORS):
     """Fusion (as `TightStyle`), the palette, the body font, the style
     sheet and the dark colour scheme, on `app`. Once, before the first
-    window."""
+    window. The look is `LOOK`, once `use_look` has read `LOOK_ENV`."""
+    use_look()
     app.setStyle(TightStyle(QStyleFactory.create("Fusion")))
     app.setPalette(palette(colors))
     app.setFont(font("body"))

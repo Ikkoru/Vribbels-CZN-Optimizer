@@ -2,6 +2,8 @@
 screen, and the live settings are never touched.
 
     python checks/qt_shot.py TAB OUT.png [--scale 1.5] [--select NAME]
+                                         [--look NAME|KEY=VALUE ...]
+                                         [--level NAME=PX ...]
     python checks/qt_shot.py --list
 
 The window is built as the checks build it (`_qt_harness.in_qt`): a
@@ -9,7 +11,8 @@ quiet `MainWindow` over a scratch copy of `settings/` and the newest
 snapshot, at the design size (`views.shell.WINDOW_W` x `WINDOW_H`), at
 the UI scale given (1 by default). `TAB` is a tab's key, as `--list`
 prints them. `--select NAME` picks a row in the tab's list first (a
-combatant's name on Combatants). The image is the whole window, at the
+combatant's name on Combatants). `--look` paints it in another look
+(`ui_qt/theme.py`, `LOOKS`). The image is the whole window, at the
 scale's pixels.
 
 For looking at a tab, a mockup's successor or a style change without
@@ -17,6 +20,7 @@ opening the program; a measurement belongs in a check instead.
 """
 
 import argparse
+import os
 import shutil
 import sys
 import tempfile
@@ -80,9 +84,16 @@ def main(argv=None):
     parser.add_argument("--scale", type=float, default=1.0)
     parser.add_argument("--select")
     parser.add_argument("--list", action="store_true")
+    parser.add_argument("--look", action="append", default=[])
+    parser.add_argument("--level", action="append", default=[])
     opts = parser.parse_args(argv)
     require_qt()
     add_source_to_path()
+    # The child process reads them in `app.make_application`.
+    if opts.look:
+        os.environ["VRIBBELS_QT_LOOK"] = ",".join(opts.look)
+    if opts.level:
+        os.environ["VRIBBELS_QT_LEVELS"] = ",".join(opts.level)
     work = tempfile.mkdtemp(prefix="qt_shot_")
     try:
         if opts.list:

@@ -18,7 +18,7 @@ from PySide6.QtWidgets import QApplication
 import error_log
 import scale_choices
 
-from . import theme
+from . import spacing, theme
 
 APP_NAME = "Vribbels CZN Optimizer (Ikkoru)"
 SCALE_ENV = "QT_SCALE_FACTOR"
@@ -107,6 +107,7 @@ def make_application(argv=None):
         list(argv) if argv is not None else sys.argv[:1])
     app.setApplicationName(APP_NAME)
     theme.apply(app)
+    spacing.override_from_env()
     return app
 
 

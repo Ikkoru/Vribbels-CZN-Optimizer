@@ -88,6 +88,21 @@ def override(name, px):
     return new
 
 
+# The environment variable `--level` reaches a check's child process
+# through ("EDGE=8,GROUP=16"): `qt_shot.py` and the program's own flag
+# both set it, and `app.make_application` reads it.
+LEVELS_ENV = "VRIBBELS_QT_LEVELS"
+
+
+def override_from_env():
+    """Each `NAME=PX` of `LEVELS_ENV`, through `override`."""
+    import os
+    for pair in os.environ.get(LEVELS_ENV, "").split(","):
+        name, sep, px = pair.partition("=")
+        if sep:
+            override(name.strip().upper(), int(px))
+
+
 def _level(given, default):
     """`given`, or the level named `default` as it stands now; a level
     passed by value is looked up again by name, so one bound before an
