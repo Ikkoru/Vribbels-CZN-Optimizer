@@ -108,20 +108,27 @@ def use_look(words=None):
     LOOK = look
     return look
 
+# The interface face: Windows 11's Segoe UI Variable at its text
+# optical size. Where it is missing (Windows 10, and the offscreen
+# platform the checks render on, which cannot read a variable font)
+# every face falls back to `FALLBACK`, the face the Tk program draws.
+TEXT_FACE = "Segoe UI Variable Text"
+FALLBACK = "Segoe UI"
+
 # (face, points, bold). `docs/ui_styles.md`, *Fonts in use*.
 FONTS = {
     # Body text everywhere, the application's default.
-    "body": ("Segoe UI", 9, False),
+    "body": (TEXT_FACE, 9, False),
     # Panels of running prose: the Capture Log, Setup Instructions,
     # How Gear Score Works, the settings notice.
     "prose": ("Segoe UI Variable Small", 11, False),
     # A tab's heading.
-    "heading": ("Segoe UI", 14, True),
+    "heading": (TEXT_FACE, 14, True),
     # Rows read rather than scanned: the Checklist, Galactic Disaster,
     # Epione.
-    "reading": ("Segoe UI", 10, False),
+    "reading": (TEXT_FACE, 10, False),
     # Setup Status; Capture's `Ready`.
-    "status": ("Segoe UI", 11, False),
+    "status": (TEXT_FACE, 11, False),
     # ASCII tables where each character is one cell.
     "mono": ("Consolas", 10, False),
 }
@@ -131,12 +138,19 @@ FONTS = {
 SCROLLBAR_WIDTH = 12
 
 
-def font(name):
-    """The named font of `FONTS` as a QFont."""
-    face, points, bold = FONTS[name]
-    made = QFont(face, points)
+def make_font(face, points, bold=False):
+    """`face` at `points`, falling back to `FALLBACK` where the system
+    has no such face."""
+    made = QFont()
+    made.setFamilies([face, FALLBACK])
+    made.setPointSize(points)
     made.setBold(bold)
     return made
+
+
+def font(name):
+    """The named font of `FONTS` as a QFont."""
+    return make_font(*FONTS[name])
 
 
 def palette(colors=COLORS):

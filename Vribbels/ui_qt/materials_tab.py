@@ -57,7 +57,7 @@ from .widgets import TIP_CURSOR, colour
 
 # The row names' face, and the figures' under them: a readout under a
 # heading, in the body face.
-NAME_FONT = ("Segoe UI", 12, True)
+NAME_FONT = (theme.TEXT_FACE, 12, True)
 # How wide a value column is held, in digits, or as wide as its widest
 # figure where that is wider: reserved rather than fitted, so the
 # labels beside a value stay put as its digits come and go.
@@ -68,15 +68,8 @@ VALUE_WIDEST = "400%"
 EXP_VALUE_DIGITS = 5
 
 
-def _font(spec):
-    face, points, bold = spec
-    made = QFont(face, points)
-    made.setBold(bold)
-    return made
-
-
 def name_font():
-    return _font(NAME_FONT)
+    return theme.make_font(*NAME_FONT)
 
 
 def stat_font():
