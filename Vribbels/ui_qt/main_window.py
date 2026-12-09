@@ -180,6 +180,8 @@ PLACEHOLDERS["setup"] = _ported("setup_tab", "SetupTab")
 PLACEHOLDERS["materials"] = _ported("materials_tab", "MaterialsTab")
 PLACEHOLDERS["readjust"] = _ported("readjust_tab", "ReadjustTab")
 PLACEHOLDERS["disaster"] = _ported("disaster_tab", "DisasterTab")
+PLACEHOLDERS["gacha"] = _ported("gacha_tab", "GachaTab")
+PLACEHOLDERS["epione"] = _ported("epione_tab", "EpioneTab")
 
 
 class TabSlot:

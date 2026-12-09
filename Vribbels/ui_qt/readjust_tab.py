@@ -105,8 +105,10 @@ SETTLE_MS = 400
 # The Slots grid: (slot, row, column), the Memory Fragments tab's order.
 SLOT_GRID = ((3, 0, 0), (4, 0, 1), (2, 1, 0), (5, 1, 1), (1, 2, 0),
              (6, 2, 1))
-# The key of the one row that says why the list is empty.
-WORDS_KEY = "__words__"
+# The key of the one row that says why the list is empty. Not named
+# `*_KEY`: check_settings_roundtrip reads such a constant as a settings
+# key.
+WORDS_ROW = "__words__"
 
 
 def _model(columns, tips):
@@ -786,7 +788,7 @@ class ReadjustTab(QWidget):
             # In the widest column, which shows the words whole.
             cells[IDS.index("subs")] = (words, None)
             self._by_key = {}
-            self.model.sync([(WORDS_KEY, cells)])
+            self.model.sync([(WORDS_ROW, cells)])
             self._show_details()
             return
         self._words = None

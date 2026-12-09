@@ -16,8 +16,9 @@ row may be one colour (the Tk lists could do no other) or several.
 
 from PySide6.QtCore import (QAbstractTableModel, QEvent, QModelIndex, QSize,
                             Qt, Signal)
+from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import (QAbstractItemView, QHeaderView, QSizePolicy,
-                               QTableView)
+                               QStyledItemDelegate, QTableView)
 
 from . import theme
 from .checklist_models import steady
@@ -326,3 +327,18 @@ class KeyedTableView(QTableView):
         key = self.selected_key()
         if key is not None:
             self.picked.emit(key)
+
+
+class KeepTone(QStyledItemDelegate):
+    """Draws a selected cell in its own colour where it has one. The
+    style draws a selected cell's text in the palette's highlighted-text
+    colour over any colour the model gives, so a row coloured by its
+    rarity or its warning would lose the colour on being picked."""
+
+    def initStyleOption(self, option, index):
+        # The base named, not `super()`: `checks/faults.py` runs a copy of
+        # this method outside its class, where `super()` finds no class.
+        QStyledItemDelegate.initStyleOption(self, option, index)
+        tone = index.data(Qt.ForegroundRole)
+        if tone is not None:
+            option.palette.setColor(QPalette.HighlightedText, tone)
