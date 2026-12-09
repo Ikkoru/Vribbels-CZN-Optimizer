@@ -35,25 +35,40 @@ POTENTIAL_LABELS = ("Low", "High")
 # A weight's range: wide, because a negative weight marks a stat
 # harmful, and bounded, so a typed 1e9 cannot reach every score.
 WEIGHT_RANGE = (-99999.0, 99999.0)
+# The places a weight is held to: as many as a shipped preset carries.
+WEIGHT_DECIMALS = 3
 # How many rows of presets the list asks room for.
 PRESET_ROWS = 8
 
 
 class WeightSpin(QDoubleSpinBox):
-    """A weight to one decimal. Its arrows and its wheel step 0.1, one
-    step a wheel notch (Qt's own wheel steps three). What is typed is
-    held to `WEIGHT_RANGE` as it is typed; a value out of it or not a
-    number goes back to the last good one when focus leaves."""
+    """A weight to `WEIGHT_DECIMALS` places, shown without trailing
+    zeros but with one decimal at least (1.0, 0.229). Its arrows and its
+    wheel step 0.1, one step a wheel notch (Qt's own wheel steps three).
+    What is typed is held to `WEIGHT_RANGE` as it is typed; a value out
+    of it or not a number goes back to the last good one when focus
+    leaves.
+
+    **The decimals are the value's, not only its display**: a
+    QDoubleSpinBox rounds the value it holds to them, so at one decimal
+    a preset's 0.229 became 0.2 in the field, and Apply Current Weights
+    or Save Weights Preset As took the rounded weights. The shipped
+    presets carry three; `check_qt_scoring` holds a preset's weights
+    through the fields unrounded."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setDecimals(1)
+        self.setDecimals(WEIGHT_DECIMALS)
         self.setRange(*WEIGHT_RANGE)
         self.setSingleStep(0.1)
         self.setValue(1.0)
         self.setKeyboardTracking(False)
         self.setCorrectionMode(QAbstractSpinBox.CorrectToPreviousValue)
         self.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+
+    def textFromValue(self, value):
+        text = f"{value:.{WEIGHT_DECIMALS}f}".rstrip("0")
+        return text + "0" if text.endswith(".") else text
 
     def wheelEvent(self, event):
         delta = event.angleDelta().y()
@@ -63,11 +78,11 @@ class WeightSpin(QDoubleSpinBox):
         event.accept()
 
     def sizeHint(self):
-        # As wide as "-0.0" and a little, not as wide as the range's
+        # As wide as "-0.000" and a little, not as wide as the range's
         # ends: Qt sizes a spin box to its longest possible text.
         hint = super().sizeHint()
         metrics = QFontMetrics(self.font())
-        wide = metrics.horizontalAdvance("-00.0") \
+        wide = metrics.horizontalAdvance("-0." + "0" * WEIGHT_DECIMALS) \
             + metrics.horizontalAdvance("0") * 2
         arrows = hint.width() - metrics.horizontalAdvance(
             self.textFromValue(self.minimum()))

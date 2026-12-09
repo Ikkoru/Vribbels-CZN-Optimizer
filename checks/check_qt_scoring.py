@@ -5,7 +5,9 @@ scale.
 **The Tk tab's assertion, by name** (`check_tabs_build`):
 `_weight_fields_are_clamped`, here a typed value into a `WeightSpin`.
 
-**What the Qt tab adds**: the weights in effect are the window's, so an
+**What the Qt tab adds**: a weight field holds a preset's three
+decimals rather than rounding them; the weights in effect are the
+window's, so an
 apply has to reach the loaded fragments and tell the tabs that show
 scores; a saved or deleted preset has to reach every list of presets;
 and the explanation's two aligned blocks sit each on its own stop.
@@ -93,6 +95,34 @@ def _weight_fields_are_clamped(window, tab):
         out.append(f"the {stat} weight holds {spin.value()} after 'abc' was "
                    f"typed: text that is not a number leaves it as it was.")
     spin.setValue(1.0)
+    return out
+
+
+def _weight_fields_keep_a_presets_decimals(window, tab):
+    """A preset's weights put in the fields come back out unrounded,
+    and read as written: a spin box rounds the value it HOLDS to its
+    decimals, so at one decimal 0.229 became 0.2, and an apply or a
+    save from the fields took that."""
+    out = []
+    weights = {stat: round(0.229 + index * 0.011, 3)
+               for index, stat in enumerate(tab.spins)}
+    tab._set_fields(weights)
+    held = tab.field_weights()
+    off = {s: (w, held.get(s)) for s, w in weights.items()
+           if held.get(s) != w}
+    if off:
+        stat, (want, got) = next(iter(off.items()))
+        out.append(f"{len(off)} weight fields round what they are given: "
+                   f"{stat} {want} reads back as {got}.")
+    stat, spin = next(iter(tab.spins.items()))
+    if spin.text() != f"{weights[stat]:g}":
+        out.append(f"the {stat} field shows {spin.text()!r} for "
+                   f"{weights[stat]}.")
+    spin.setValue(1.0)
+    if spin.text() != "1.0":
+        out.append(f"the {stat} field shows {spin.text()!r} for 1.0, "
+                   f"where a whole weight reads with one decimal.")
+    tab._set_fields(window.scoring.weights)
     return out
 
 
@@ -197,7 +227,8 @@ def _explanation_blocks_take_their_own_stops(window, tab):
     return out
 
 
-STEPS = (_weight_fields_are_clamped, _an_apply_reaches_the_fragments,
+STEPS = (_weight_fields_are_clamped, _weight_fields_keep_a_presets_decimals,
+         _an_apply_reaches_the_fragments,
          _a_saved_preset_reaches_every_list,
          _explanation_blocks_take_their_own_stops)
 
@@ -239,8 +270,26 @@ def _floor_at_zero():
     scoring_tab.WeightSpin.__init__ = init
 
 
+def _one_decimal():
+    from ui_qt import scoring_tab
+    made = scoring_tab.WeightSpin.__init__
+
+    def init(self, *args, **kwargs):
+        made(self, *args, **kwargs)
+        self.setDecimals(1)
+
+    scoring_tab.WeightSpin.__init__ = init
+
+
 FAULTS = [
     ("the weights' floor at 0", _floor_at_zero, None, None, "NEGATIVE"),
+    ("weights held to one decimal", _one_decimal, None, None,
+     "round what they are given"),
+    ("whole weights shown bare",
+     "ui_qt.scoring_tab:WeightSpin.textFromValue",
+     "        return text + \"0\" if text.endswith(\".\") else text\n",
+     "        return text\n",
+     "reads with one decimal"),
     ("an apply that rescores nothing",
      "ui_qt.scoring_tab:ScoringTab._apply",
      "            window.rescore()\n",
