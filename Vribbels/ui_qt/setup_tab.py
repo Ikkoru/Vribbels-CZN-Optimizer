@@ -696,10 +696,13 @@ class SetupTab(QWidget, Asks):
         return panel
 
     def _link_button(self, text, url, parent):
+        # A link reads as one, as the Tk tab's: its words from the left,
+        # the hand over it, and no tip, which would underline it and
+        # put the tip's pointer in the hand's place.
         button = QPushButton(text, parent)
+        button.setObjectName("link")
         paint_text(button, "accent")
         button.setCursor(Qt.PointingHandCursor)
-        set_tip(button, url)
         button.clicked.connect(lambda _c=False, u=url: webbrowser.open(u))
         self.link_buttons.append(button)
         return button

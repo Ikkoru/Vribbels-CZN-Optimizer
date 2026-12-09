@@ -623,6 +623,36 @@ def _window_size_restores_the_launch_size(window, tab):
     return []
 
 
+def _links_read_as_links(window, tab):
+    """Each link button as the Tk tab's: the hand over it, no tip (a tip
+    would underline it and put the tip's pointer in the hand's place),
+    and its words from the left, not centred."""
+    from PySide6.QtCore import Qt
+    out = []
+    for button in tab.link_buttons:
+        name = button.text()
+        if button.toolTip() or button.font().underline():
+            out.append(f"{name!r} carries a tip, underlined, where a link "
+                       f"carries none")
+        if button.cursor().shape() != Qt.PointingHandCursor:
+            out.append(f"{name!r} shows pointer {button.cursor().shape()}, "
+                       f"not the hand")
+        image = button.grab().toImage()
+        w, h = image.width(), image.height()
+        fill = image.pixelColor(w - 6, h // 2)
+        ink = [x for x in range(3, w - 3)
+               if any(sum(abs(a - b) for a, b in zip(
+                   image.pixelColor(x, y).getRgb()[:3], fill.getRgb()[:3],
+                   strict=True)) > 90 for y in range(h // 4, 3 * h // 4))]
+        if not ink:
+            out.append(f"{name!r} shows no words")
+        elif ink[0] >= w - ink[-1]:
+            out.append(f"{name!r}'s words start {ink[0]}px in and end "
+                       f"{w - ink[-1]}px from the right: centred, where "
+                       f"a link's words start from the left")
+    return out
+
+
 STEPS = (_follow_switch_sits_at_the_foot, _setup_columns_hold_their_shape,
          _share_panel_lines_up, _certificate_note_crosses_the_divide,
          _share_status_colours, _the_probe_paints_setup_status,
@@ -632,7 +662,8 @@ STEPS = (_follow_switch_sits_at_the_foot, _setup_columns_hold_their_shape,
          _archive_size_carries_its_tooltip,
          _archive_count_stays_off_the_ui_thread,
          _the_update_check_answers_off_the_window_thread,
-         _window_size_restores_the_launch_size)
+         _window_size_restores_the_launch_size,
+         _links_read_as_links)
 
 
 def _check(work):
@@ -684,6 +715,15 @@ def _readings_unreserved():
 
 
 FAULTS = [
+    ("a link carrying a tip",
+     "ui_qt.setup_tab:SetupTab._link_button",
+     "        button.setCursor(Qt.PointingHandCursor)\n",
+     "        set_tip(button, url)\n",
+     "carries a tip"),
+    ("a link's words centred",
+     "ui_qt.theme:style_sheet",
+     "QPushButton#link {{ text-align: left; padding: 0 10px; }}\n", "",
+     "centred"),
     ("the defaults switch floats up",
      "ui_qt.setup_tab:SetupTab._restore_panel",
      "        second.addStretch(1)\n", "",

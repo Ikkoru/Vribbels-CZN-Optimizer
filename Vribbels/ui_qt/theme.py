@@ -233,6 +233,7 @@ QToolTip {{
     color: {c['fg']}; background: {c['bg_light']};
     border: 1px solid {c['bg_lighter']};
 }}
+QPushButton#link {{ text-align: left; padding: 0 10px; }}
 {_panel_rule(LOOK)}
 """
 
