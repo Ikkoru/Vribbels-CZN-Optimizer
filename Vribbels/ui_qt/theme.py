@@ -65,7 +65,9 @@ class Look:
 # Each a whole look, to compare on screen: `--look NAME`, or
 # `--look KEY=VALUE` on top of the one in use (`use_look`).
 LOOKS = {
-    "classic": Look(),
+    # An unchecked box needs a line of its own: Fusion's, on this
+    # ground, all but vanishes, where Tk's box has a light border.
+    "classic": Look(check_outline="#45455f"),
     "outlined": Look(outline="#45455f", panel_line="#45455f",
                      title_bold=True, check="accent", header="#2e2e46"),
     "cards": Look(outline="#45455f", panel="card", card="#2a2a3e",

@@ -7,7 +7,8 @@ Fusion draws every control's frame line in one colour, so
 the reach: a checkbox outline that also lands on buttons and spin boxes
 (or on none of them) paints, without an error, a look nobody picked.
 
-Each part is drawn under classic, then under a look whose setting is a
+Each part is drawn under classic (its checkbox line taken off), then
+under a look whose setting is a
 colour no control uses, and the two images compared.
 """
 
@@ -59,7 +60,9 @@ def _check():
 
     from ui_qt import theme
 
-    classic = theme.LOOKS["classic"]
+    # Without classic's own checkbox line, so that `outline` alone
+    # decides the checkbox's frame in the third drawing.
+    classic = replace(theme.LOOKS["classic"], check_outline=None)
     drawn = _drawn({"classic": classic,
                     "check_outline": replace(classic, check_outline=MARK),
                     "outline": replace(classic, outline=MARK)})
