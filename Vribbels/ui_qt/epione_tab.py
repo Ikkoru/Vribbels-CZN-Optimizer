@@ -182,11 +182,13 @@ class EpioneTab(QWidget):
         self.note = label("", self, tone="fg_dim", font=ROW_FONT)
         # The note, and a scenario's opening line, cut at the column's
         # edge as the Tk tab's were: whole, they would hold the window
-        # wider than its minimum.
+        # wider than its minimum. Ignoring its size hint, a line gets
+        # only what the row's stretch gives it, so it takes the stretch
+        # itself: a stretch after it would leave it no width at all.
         self.note.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        for part in (self.heading, self.count, self.status, self.note):
+        for part in (self.heading, self.count, self.status):
             head.addWidget(part, 0, Qt.AlignBottom)
-        head.addStretch(1)
+        head.addWidget(self.note, 1, Qt.AlignBottom)
         detail.addLayout(head)
 
         # A row a scenario: (row widget, (title, count, line), cards).
@@ -200,9 +202,9 @@ class EpioneTab(QWidget):
             count = label("", row, font=LINE_FONT)
             words = label("", row, font=LINE_FONT)
             words.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-            for part in (title, count, words):
+            for part in (title, count):
                 line.addWidget(part, 0, Qt.AlignBottom)
-            line.addStretch(1)
+            line.addWidget(words, 1, Qt.AlignBottom)
             column.addLayout(line)
             cards = spacing.hbox(None, spacing.SET)
             made = []

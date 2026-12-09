@@ -10,7 +10,8 @@ against `COLUMN_SPACE` (the Qt lists fit their columns by the shared
 cell slack).
 
 **What the Qt tab adds**: a refresh while the tab is hidden waits for it
-to be shown.
+to be shown; the note and the opening lines, cut at the column's edge,
+still get the width that is left.
 """
 
 import tempfile
@@ -250,7 +251,34 @@ def _fits_the_window(window, tab):
     return []
 
 
-STEPS = (_epione_marks_and_advises, _hidden_waits, _fits_the_window)
+def _lines_are_shown(window, tab):
+    """The note and every shown scenario's opening line get the width
+    their words need, or all that is left to the column's edge: a line
+    that ignores its size hint gets only what its row's stretch gives
+    it, and with the stretch after it, nothing."""
+    lines = [("the note", tab.note)]
+    lines += [(f"scenario {index + 1}'s opening line", words)
+              for index, (row, (_t, _c, words), _cards)
+              in enumerate(tab.blocks) if row.isVisibleTo(tab)]
+    out = []
+    for what, line in lines:
+        if not line.text():
+            continue
+        need = line.fontMetrics().horizontalAdvance(line.text())
+        left = (tab.width() - line.mapTo(tab, line.rect().topLeft()).x()
+                - tab.contentsMargins().right())
+        if line.width() < min(need, left) - 2:
+            out.append(f"{what} is {line.width()}px wide, where its words "
+                       f"need {need}px and {left}px are left: it shows "
+                       f"{'nothing' if line.width() <= 0 else 'cut'}")
+    if len(lines) < 2:
+        _SAID.append("no scenario shown, so their opening lines went "
+                     "unchecked")
+    return out
+
+
+STEPS = (_epione_marks_and_advises, _hidden_waits, _fits_the_window,
+         _lines_are_shown)
 
 
 def _check(work):
@@ -328,6 +356,18 @@ FAULTS = [
      "QSizePolicy.Preferred)\n",
      "        pass\n",
      "minimum"),
+    ("the note behind the row's stretch",
+     "ui_qt.epione_tab:EpioneTab._build",
+     "        head.addWidget(self.note, 1, Qt.AlignBottom)\n",
+     "        head.addWidget(self.note, 0, Qt.AlignBottom)\n"
+     "        head.addStretch(1)\n",
+     "the note is"),
+    ("opening lines behind the row's stretch",
+     "ui_qt.epione_tab:EpioneTab._build",
+     "            line.addWidget(words, 1, Qt.AlignBottom)\n",
+     "            line.addWidget(words, 0, Qt.AlignBottom)\n"
+     "            line.addStretch(1)\n",
+     "opening line is"),
     ("a hidden tab drawing",
      "ui_qt.epione_tab:EpioneTab.refresh_epione",
      "        if not self.isVisible():\n",
