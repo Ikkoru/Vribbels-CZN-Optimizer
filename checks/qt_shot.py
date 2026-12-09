@@ -1,19 +1,27 @@
-"""A Qt tab rendered offscreen and saved as a PNG: nothing reaches the
-screen, and the live settings are never touched.
+"""A Qt tab rendered without reaching the screen and saved as a PNG;
+the live settings are never touched.
 
     python checks/qt_shot.py TAB OUT.png [--scale 1.5] [--select NAME]
                                          [--look NAME|KEY=VALUE ...]
-                                         [--level NAME=PX ...]
+                                         [--level NAME=PX ...] [--real]
+    python checks/qt_shot.py all OUT_FOLDER [same options]
     python checks/qt_shot.py --list
 
 The window is built as the checks build it (`_qt_harness.in_qt`): a
 quiet `MainWindow` over a scratch copy of `settings/` and the newest
 snapshot, at the design size (`views.shell.WINDOW_W` x `WINDOW_H`), at
 the UI scale given (1 by default). `TAB` is a tab's key, as `--list`
-prints them. `--select NAME` picks a row in the tab's list first (a
-combatant's name on Combatants). `--look` paints it in another look
-(`ui_qt/theme.py`, `LOOKS`). The image is the whole window, at the
-scale's pixels.
+prints them; `all` writes every tab as `<key>.png` into a folder.
+`--select NAME` picks a row in the tab's list first (a combatant's name
+on Combatants). `--look` paints it in another look (`ui_qt/theme.py`,
+`LOOKS`). The image is the whole window, at the scale's pixels.
+
+Offscreen by default. **`--real` renders on the Windows platform**, the
+window hidden (`WA_DontShowOnScreen`) and placed on a 100% monitor:
+the offscreen platform loads no variable font, so only `--real` draws
+Segoe UI Variable, the program's face, rather than its fallback. On a
+desktop with no 100% monitor the image comes at the primary monitor's
+scale.
 
 For looking at a tab, a mockup's successor or a style change without
 opening the program; a measurement belongs in a check instead.
@@ -30,10 +38,17 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from checks._harness import add_source_to_path, newest_snapshot
-from checks._qt_harness import in_qt, pump, require_qt, scratch_data
+from checks._qt_harness import (REAL_ENV, in_qt, pump, require_qt,
+                                scratch_data)
+
+
+SETTLE_MS = 1500
 
 
 def _window(work):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+
     from app_core import AppCore
     from ui_qt.main_window import MainWindow
     from views import shell
@@ -46,6 +61,16 @@ def _window(work):
         shutil.copyfile(newest, copy)
         core.load(str(copy))
     window = MainWindow(core, quiet=True)
+    # The snapshot was loaded past the window, so it scores the
+    # fragments as its own loads do; unscored, every GS reads 0.
+    window.rescore()
+    if os.environ.get(REAL_ENV):
+        window.setAttribute(Qt.WA_DontShowOnScreen, True)
+        for screen in QApplication.screens():
+            if screen.devicePixelRatio() == 1.0:
+                window.setScreen(screen)
+                window.move(screen.geometry().topLeft())
+                break
     window.show()
     window.resize(shell.WINDOW_W, shell.WINDOW_H)
     return window
@@ -56,15 +81,14 @@ def _keys(work):
     return list(_window(work).slots)
 
 
-def _shoot(work, key, out, select):
-    """Render tab `key` to `out`; what was shown, or why not."""
-    window = _window(work)
-    if key not in window.slots:
-        return {"error": f"no tab {key!r}; tabs: {', '.join(window.slots)}"}
+def _grab(window, key, out, select):
     window.tabs.setCurrentWidget(window.slots[key].holder)
     pump()
     tab = window.build_tab(key)
-    pump(100)
+    # A tab finishes its first fill over several event-loop turns (the
+    # Memory Fragments' bands in slices, their labels laid out after):
+    # at 100 ms its Units labels still showed one character each.
+    pump(SETTLE_MS)
     if select:
         chooser = getattr(getattr(tab, "list", None), "select_key", None)
         if chooser is None:
@@ -77,6 +101,23 @@ def _shoot(work, key, out, select):
     return {"saved": out, "size": [image.width(), image.height()]}
 
 
+def _shoot(work, key, out, select):
+    """Render tab `key` to `out` (every tab into the folder `out` for
+    `all`); what was written, or why not."""
+    window = _window(work)
+    if key == "all":
+        Path(out).mkdir(parents=True, exist_ok=True)
+        saved = [_grab(window, each, str(Path(out) / f"{each}.png"), None)
+                 for each in window.slots]
+        bad = [s["error"] for s in saved if "error" in s]
+        if bad:
+            return {"error": "; ".join(bad)}
+        return {"saved": out, "size": saved[0]["size"]}
+    if key not in window.slots:
+        return {"error": f"no tab {key!r}; tabs: {', '.join(window.slots)}"}
+    return _grab(window, key, out, select)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="qt_shot.py")
     parser.add_argument("tab", nargs="?")
@@ -86,14 +127,18 @@ def main(argv=None):
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--look", action="append", default=[])
     parser.add_argument("--level", action="append", default=[])
+    parser.add_argument("--real", action="store_true")
     opts = parser.parse_args(argv)
     require_qt()
     add_source_to_path()
-    # The child process reads them in `app.make_application`.
+    # The child process reads them in `app.make_application` and
+    # `_qt_harness._child`.
     if opts.look:
         os.environ["VRIBBELS_QT_LOOK"] = ",".join(opts.look)
     if opts.level:
         os.environ["VRIBBELS_QT_LEVELS"] = ",".join(opts.level)
+    if opts.real:
+        os.environ[REAL_ENV] = "1"
     work = tempfile.mkdtemp(prefix="qt_shot_")
     try:
         if opts.list:

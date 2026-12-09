@@ -41,6 +41,9 @@ from checks._harness import SOURCE_ROOT, Skip, add_source_to_path
 
 # "<check module> <fault index>", set by `faults.py` around a faulted run.
 FAULT_ENV = "VRIBBELS_QT_FAULT"
+# Set by `qt_shot.py --real`: the child renders on the real platform,
+# its windows hidden. Never by a check, whose readings are offscreen's.
+REAL_ENV = "VRIBBELS_QT_REAL"
 RESULT = "@@qt-result "
 TIMEOUT_S = 300
 
@@ -161,7 +164,10 @@ def _apply_fault():
 def _child(target, args):
     add_source_to_path()
     from ui_qt import app as qt_app
-    qt_app.use_offscreen()
+    # `qt_shot.py --real` alone renders on the real platform, which
+    # has the fonts the offscreen one cannot load (a variable face).
+    if not os.environ.get(REAL_ENV):
+        qt_app.use_offscreen()
     _apply_fault()
     # After the fault, so a fault in the application's own making is
     # in force when it is made.
