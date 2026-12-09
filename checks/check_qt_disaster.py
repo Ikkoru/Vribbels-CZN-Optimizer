@@ -7,8 +7,9 @@ every UI scale.
 `_disaster_pages_move_when_finished`. Both draw hand-made `Board`s, so
 they hold the drawing whatever the snapshot holds.
 
-**What the Qt tab adds**: the open pages share the width evenly, and a
-refresh while the tab is hidden waits for it to be shown.
+**What the Qt tab adds**: each open page its longest line wide and an
+even share of the rest, and a refresh while the tab is hidden waits
+for it to be shown.
 """
 
 import tempfile
@@ -185,12 +186,26 @@ def _disaster_variants_drawn(tab, text, dc, view):
     return out
 
 
+def _slack_even(tab, keys):
+    """Each open page's column its longest line wide and an even share
+    of the rest, so every page's words end the same distance short of
+    the next column."""
+    widths = [tab.columns[k][0].width() for k in keys]
+    natural = [tab.natural_width(k) for k in keys]
+    slack = [w - n for w, n in zip(widths, natural, strict=True)]
+    if max(slack) - min(slack) > 2 or min(slack) < 0:
+        return [f"the open pages are {widths}px wide for longest lines of "
+                f"{natural}px: each its longest line and an even share of "
+                f"the rest"]
+    return []
+
+
 def _disaster_pages_move_when_finished(window, tab):
     """A finished page's heading leaves its column for the one at the
     right, green, its count blinking while a reward waits; an open page
     keeps its column, its count orange with a reward waiting, its words
     and locked lines in its text, a list's items on a tip; the open
-    pages share the width evenly."""
+    pages take their longest line and an even share of the rest."""
     import disaster_challenges as dc
     from ui_qt.disaster_tab import requirement_pitch
     from views import disaster as view
@@ -245,10 +260,7 @@ def _disaster_pages_move_when_finished(window, tab):
     if len(slashes) != 1:
         out.append(f"the finished pages' slashes start at {sorted(slashes)}"
                    f", not in one column")
-    widths = [tab.columns[k][0].width()
-              for k in ("disaster_collection", "disaster_ingame")]
-    if max(widths) - min(widths) > 1:
-        out.append(f"the open pages are {widths}px wide, not an even share")
+    out.extend(_slack_even(tab, ("disaster_collection", "disaster_ingame")))
     count = tab.columns["disaster_collection"][2]
     if count.palette().windowText().color().name().lower() != _named(
             view.UNCLAIMED_COLOUR):
@@ -275,6 +287,17 @@ def _disaster_pages_move_when_finished(window, tab):
     if tab.finished_holder.isVisible():
         out.append("the column of finished pages shows with no page "
                    "finished")
+    # A page of long lines beside one of short ones, the case that
+    # showed: the short one's column must not keep the room.
+    tab.draw(dc.Board("disaster_s09", (
+        page("disaster_collection", 1, 3, False,
+             rows=(dc.Row("a1", "Short", None),)),
+        page("disaster_ingame", 2, 4, False,
+             rows=(dc.Row("c1", "A requirement of many words " * 4,
+                          None),)),
+        page("disaster_battle", 5, 5, False),), None))
+    pump()
+    out.extend(_slack_even(tab, ("disaster_collection", "disaster_ingame")))
     return out
 
 
@@ -329,6 +352,11 @@ def run():
 
 
 FAULTS = [
+    ("the pages' width shared evenly, whatever their lines",
+     "ui_qt.disaster_tab:DisasterTab.share",
+     "            widths = [n + spare / len(shown) for n in natural]\n",
+     "            widths = [room / len(shown) for n in natural]\n",
+     "longest lines"),
     ("whole-word colouring dropped",
      "ui_qt.disaster_tab:DisasterTab._colour_words",
      "        for found in re.finditer(r\"\\b%s\\b\" % re.escape(name), words):\n",

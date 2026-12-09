@@ -31,7 +31,7 @@ words it; `docs/disaster_challenges.md` has both.
 import re
 import time
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import (QPalette, QTextBlockFormat, QTextCharFormat,
                            QTextCursor)
 from PySide6.QtWidgets import QLabel, QSizePolicy, QWidget
@@ -158,6 +158,8 @@ class DisasterTab(QWidget):
     def _build(self):
         page = spacing.vbox(self, spacing.NONE, spacing.EDGE)
         self.holder = QWidget(self)
+        # Resized, the open pages share the new width (`share`).
+        self.holder.installEventFilter(self)
         self.holder.setObjectName("disaster_columns")
         row = spacing.hbox(self.holder, spacing.GROUP)
         for key in disaster_challenges.PAGES:
@@ -297,6 +299,8 @@ class DisasterTab(QWidget):
                 for half in (done, total):
                     paint_text(half, FINISHED_COLOUR)
         self._lay_out(open_pages, done_pages)
+        # Every draw: a page's longest line moves with its words.
+        self.share()
         self._blink_restart()
         self.layout().activate()
 
@@ -387,6 +391,52 @@ class DisasterTab(QWidget):
         # words at the right.
         self.row.setStretchFactor(self.finished_holder,
                                   0 if open_pages else 1)
+        # Beside open pages, no wider than it asks: `share` gives the
+        # pages the rest, and any it took past its hint came out of
+        # theirs unevenly.
+        self.finished_holder.setSizePolicy(
+            QSizePolicy.Maximum if open_pages else QSizePolicy.Preferred,
+            QSizePolicy.Preferred)
+
+    def natural_width(self, key):
+        """How wide page `key`'s column would be with nothing wrapped:
+        its longest line, its inset included, or its heading and count."""
+        _column, heading, count, text = self.columns[key]
+        doc = text.document().clone()
+        doc.setTextWidth(-1)
+        head = (heading.sizeHint().width() + spacing.CONTROL.px
+                + count.sizeHint().width())
+        return max(head, int(doc.idealWidth()) + 1)
+
+    def share(self):
+        """The open pages' widths: each its longest line and an even
+        share of what is left, so every page's words end the same
+        distance short of the next column; short of room, each in
+        proportion to its longest line. Set as the columns' stretch
+        factors, the columns asking for no width of their own."""
+        shown = [key for key in disaster_challenges.PAGES
+                 if key in (self.split or ((), ()))[0]]
+        if not shown:
+            return
+        room = self.holder.contentsRect().width() - spacing.GROUP.px * (
+            len(shown) - 1)
+        if self.finished_holder.isVisibleTo(self.holder):
+            room -= (self.finished_holder.sizeHint().width()
+                     + spacing.GROUP.px)
+        natural = [self.natural_width(key) for key in shown]
+        spare = room - sum(natural)
+        if spare >= 0:
+            widths = [n + spare / len(shown) for n in natural]
+        else:
+            widths = [n * room / sum(natural) for n in natural]
+        for key, width in zip(shown, widths, strict=True):
+            self.row.setStretchFactor(self.columns[key][0],
+                                      max(1, round(width)))
+
+    def eventFilter(self, watched, event):
+        if watched is self.holder and event.type() == QEvent.Resize:
+            self.share()
+        return super().eventFilter(watched, event)
 
     # ------------------------------------------------------------ blink
 

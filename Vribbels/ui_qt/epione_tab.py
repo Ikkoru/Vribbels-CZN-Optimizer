@@ -93,6 +93,10 @@ class Card(TipText):
             pal = self.palette()
             pal.setColor(QPalette.Base, colour(name))
             self.setPalette(pal)
+            # The viewport paints the fill, and once polished under the
+            # window's style sheet it no longer takes its parent's
+            # palette: set on the card alone, a new fill never showed.
+            self.viewport().setPalette(pal)
 
     def lines(self):
         """The card's text, a line per block."""

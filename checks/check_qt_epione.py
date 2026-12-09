@@ -97,7 +97,16 @@ def _epione_marks_and_advises(window, tab):
         return tab.blocks[scenario][2][slot]
 
     def fill(slot, scenario=0):
-        return card(slot, scenario).fill
+        """The fill a card paints, by its colour's name: read off the
+        drawn pixels, since a palette set where the viewport does not
+        read it changes the name and nothing on screen."""
+        image = card(slot, scenario).grab().toImage()
+        painted = image.pixelColor(image.width() - 2,
+                                   image.height() - 2).name()
+        for name in (view.CARD_FILL, view.OFFERED_FILL):
+            if colour(name).name() == painted:
+                return name
+        return painted
 
     try:
         tab.awaiting = set()
@@ -298,6 +307,11 @@ FAULTS = [
      "        tip_format(fmt, WHIFFS_TIP)\n",
      "        pass\n",
      "no tip"),
+    ("the fill set where the viewport never reads it",
+     "ui_qt.epione_tab:Card.set_fill",
+     "            self.viewport().setPalette(pal)\n",
+     "            pass\n",
+     "offered fill"),
     ("marks kept across a counseling",
      "ui_qt.epione_tab:EpioneTab._offered_pair",
      "            self.offered = {}\n",
