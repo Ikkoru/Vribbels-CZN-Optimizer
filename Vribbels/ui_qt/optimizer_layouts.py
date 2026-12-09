@@ -64,15 +64,15 @@ def classic(parts, page):
     middle.addWidget(parts.element)
     middle.addLayout(_settings_pair(parts))
     middle.addWidget(parts.sets)
-    middle.addStretch(1)
     body.addLayout(middle, 0, 1)
     right = spacing.vbox(None, spacing.UNRELATED)
     right.addWidget(parts.exclude)
     right.addWidget(parts.results, 1)
-    body.addLayout(right, 0, 2, 2, 1)
+    body.addLayout(right, 0, 2, 3, 1)
     body.addWidget(parts.detail, 1, 0, 1, 2)
     body.setColumnStretch(2, 1)
-    body.setRowStretch(0, 1)
+    # The slack goes under Selected Build, which follows the settings.
+    body.setRowStretch(2, 1)
     outer.addLayout(body, 1)
     return page
 

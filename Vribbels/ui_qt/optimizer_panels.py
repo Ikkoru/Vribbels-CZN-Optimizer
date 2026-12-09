@@ -235,7 +235,10 @@ class ImportantPanel(Panel):
         self.readouts = {}
 
         block = spacing.vbox(None, spacing.ROWS)
-        block.addWidget(label(view.DMG_CAPTION, self, wrap=True))
+        # "Fracture/Scorched" is one choice: Qt may break a line after a
+        # slash, and a word joiner (U+2060) forbids that break there.
+        block.addWidget(label(view.DMG_CAPTION.replace("/", "/" + chr(0x2060)),
+                              self, wrap=True))
         grid = spacing.grid(None, spacing.CONTROL, spacing.ROWS)
         for index, (key, name) in enumerate(view.DMG_SLIDERS):
             slider, readout = _slider_row(grid, index, self, name, key)
