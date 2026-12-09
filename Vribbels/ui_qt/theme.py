@@ -38,9 +38,11 @@ class Look:
     `outline`: the frame line Fusion draws round fields, spin boxes,
     dropdowns, buttons and checkbox indicators, as a colour, or None for
     Fusion's own (the window colour darkened, near-invisible on this
-    ground). `panel`: how a `widgets.Panel` sets its content off --
-    "line" a 1px border, "card" a filled ground with no line, "open" a
-    rule under the title and nothing round the content. `panel_line`,
+    ground). `check_outline`: the same line round checkbox indicators
+    alone, None for `outline`'s. `panel`: how a `widgets.Panel` sets
+    its content off -- "line" a 1px border, "card" a filled ground with
+    no line, "open" a rule under the title and nothing round the
+    content. `panel_line`,
     `card`: their colours. `radius`: a panel's corners. `title_tone`,
     `title_bold`: a panel title's colour name and weight. `check`:
     "plain" for Fusion's tick, "accent" for a checked indicator filled
@@ -48,6 +50,7 @@ class Look:
     of lists, tables and fields, None for `bg_light`."""
 
     outline: str = None
+    check_outline: str = None
     base: str = None
     panel: str = "line"
     panel_line: str = "#363650"
@@ -283,29 +286,33 @@ class TightStyle(QProxyStyle):
         return QSize(width, height)
 
     # Painting, by `LOOK`. Fusion draws every frame line in its
-    # `outline`, the palette's Window darkened by 140, and offers no
-    # other lever for it: so a part is painted with an option whose
-    # Window darkens to `LOOK.outline` (`_outlined`). Sizes are not
-    # touched.
+    # `outline`, the palette's Window darkened by 140, one colour for
+    # every control, and offers no other lever for it: so a part is
+    # painted with an option whose Window darkens to `LOOK.outline`
+    # (`_outlined`), a checkbox indicator to `LOOK.check_outline` where
+    # that is set. Sizes are not touched.
 
-    def _outlined(self, option):
-        look = LOOK
-        if option is None or look.outline is None:
+    @staticmethod
+    def _outlined(option, outline=None):
+        outline = outline or LOOK.outline
+        if option is None or outline is None:
             return option
         made = type(option)(option)
         pal = QPalette(made.palette)
-        if look.outline is not None:
-            pal.setColor(QPalette.Window, _undarken(look.outline))
+        pal.setColor(QPalette.Window, _undarken(outline))
         made.palette = pal
         return made
 
     def drawPrimitive(self, element, option, painter, widget=None):
-        if (element == QStyle.PE_IndicatorCheckBox and LOOK.check == "accent"
-                and option is not None and option.state & QStyle.State_On):
-            _accent_tick(option, painter)
-            return
-        super().drawPrimitive(element, self._outlined(option), painter,
-                              widget)
+        if element == QStyle.PE_IndicatorCheckBox:
+            if (LOOK.check == "accent" and option is not None
+                    and option.state & QStyle.State_On):
+                _accent_tick(option, painter)
+                return
+            option = self._outlined(option, LOOK.check_outline)
+        else:
+            option = self._outlined(option)
+        super().drawPrimitive(element, option, painter, widget)
 
     def drawControl(self, element, option, painter, widget=None):
         if element in (QStyle.CE_HeaderSection, QStyle.CE_Header) \
