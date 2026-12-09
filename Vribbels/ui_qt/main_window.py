@@ -178,6 +178,7 @@ PLACEHOLDERS["inventory"] = _ported("inventory_tab", "InventoryTab")
 PLACEHOLDERS["capture"] = _ported("capture_tab", "CaptureTab")
 PLACEHOLDERS["setup"] = _ported("setup_tab", "SetupTab")
 PLACEHOLDERS["materials"] = _ported("materials_tab", "MaterialsTab")
+PLACEHOLDERS["readjust"] = _ported("readjust_tab", "ReadjustTab")
 
 
 class TabSlot:
@@ -233,6 +234,9 @@ class MainWindow(QMainWindow):
     # An Upgrade Log setting changed (the Capture tab's): what follows
     # them redraws.
     log_settings_changed = Signal()
+    # The launch's game client read laid over the shipped facts: what
+    # shows the client's own words draws again.
+    client_applied = Signal()
 
     def __init__(self, core, capture_manager=None, factories=None,
                  quiet=False):
@@ -245,6 +249,7 @@ class MainWindow(QMainWindow):
         self.scoring = AppliedWeights(getattr(core, "preset_manager", None))
         # A check's window: nothing raised, nothing asked of GitHub.
         self.quiet = quiet
+        self.readjust_work = self._make_readjust_work()
         self.notices = []
         self.setWindowTitle(shell.WINDOW_TITLE)
         self._fitted = False
@@ -282,6 +287,7 @@ class MainWindow(QMainWindow):
             # take when it is (`take_backlog`).
             self.backlog = []
             self.bridge.line.connect(self._hold_line)
+            self.bridge.readjust_dealt.connect(self._readjust_dealt)
             # The first error of a session: where the log is, once.
             error_log.first_write_callback = lambda path: \
                 self.bridge.line.emit(
@@ -289,6 +295,26 @@ class MainWindow(QMainWindow):
                     f"file to a bug report.", "warning", None)
 
         self._open_first_tab()
+
+    def _make_readjust_work(self):
+        """The Substat Readjustment tab's work, the app's rather than
+        the tab's, so it runs before the tab is first opened
+        (`readjust_work`). A check's window starts no worker and saves
+        nothing."""
+        from pathlib import Path
+
+        from readjust_work import ReadjustWork
+        cache = None if self.quiet else \
+            Path(getattr(self.core, "data_dir", ".")) / "cache"
+        work = ReadjustWork(
+            self.core, lambda ms, fn: QTimer.singleShot(ms, fn),
+            cache_dir=cache)
+        work.enabled = not self.quiet
+        self.data_loaded.connect(work.refresh)
+        return work
+
+    def _readjust_dealt(self):
+        self.readjust_work.set_deal(self.capture_manager.readjust_deal)
 
     def _open_first_tab(self):
         """The tab a launch opens on, built now; the rest wait. A first
@@ -548,6 +574,7 @@ class MainWindow(QMainWindow):
             return
         self._client_timer.stop()
         self.core.apply_client_facts()
+        self.client_applied.emit()
         _changed, moved = self.core.presets_follow_client()
         if moved and not getattr(sys, "frozen", False):
             self.warn("Substat rolls moved", launch.ROLLS_MOVED)
@@ -699,5 +726,9 @@ class MainWindow(QMainWindow):
                 event.ignore()
                 return
             manager.stop_capture()
+        try:
+            self.readjust_work.save()
+        except OSError:
+            pass                # a cache: worked out again next time
         event.accept()
 
