@@ -25,6 +25,7 @@ from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPalette, QPen
 from PySide6.QtWidgets import (QApplication, QProxyStyle, QStyle,
                                QStyleFactory, QStyleOptionButton,
+                               QStyleOptionHeader,
                                QStyleOptionSlider)
 
 from views.palette import COLORS
@@ -142,6 +143,12 @@ FONTS = {
 # Every scrollbar's thickness, arrows included, in logical pixels: the
 # Tk shell's `SCROLLBAR_WIDTH`.
 SCROLLBAR_WIDTH = 12
+
+# A table heading's words to the line beside them, either side, in
+# logical pixels (`_header_label`). `HEADER_LINE` is Fusion's: the
+# line between two header sections fills a section's last two pixels.
+HEADER_GAP = 3
+HEADER_LINE = 2
 
 
 def make_font(face, points, bold=False):
@@ -318,6 +325,10 @@ class TightStyle(QProxyStyle):
         super().drawPrimitive(element, option, painter, widget)
 
     def drawControl(self, element, option, painter, widget=None):
+        if (element == QStyle.CE_HeaderLabel and option is not None
+                and option.orientation == Qt.Horizontal):
+            option = _header_label(option, self.pixelMetric(
+                QStyle.PM_HeaderMargin, option, widget))
         if element in (QStyle.CE_HeaderSection, QStyle.CE_Header) \
                 and option is not None:
             made = type(option)(option)
@@ -383,6 +394,26 @@ class TightStyle(QProxyStyle):
             super().drawComplexControl(QStyle.CC_Slider, look, painter,
                                        widget)
             painter.restore()
+
+
+def _header_label(option, margin):
+    """A horizontal header label's option, its words `HEADER_GAP` from
+    the lines either side.
+
+    Fusion insets the label `margin` on every side of its section and
+    draws the line between sections in a section's last
+    `HEADER_LINE` pixels, inside that margin: words came `margin` from
+    the line before them and touched their own. The last section has
+    no line; the frame past its edge is the border there. Set here, on
+    the label's own drawing, because `CE_Header` asks Fusion's own
+    `subElementRect` for the label's place, past the proxy."""
+    made = type(option)(option)
+    last = option.position in (QStyleOptionHeader.End,
+                               QStyleOptionHeader.OnlyOneSection)
+    line = 0 if last else HEADER_LINE
+    made.rect = option.rect.adjusted(HEADER_GAP - margin, 0,
+                                     margin - HEADER_GAP - line, 0)
+    return made
 
 
 def _undarken(outline):
