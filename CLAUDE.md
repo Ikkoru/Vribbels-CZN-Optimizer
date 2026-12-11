@@ -55,7 +55,8 @@ Snapshots are the maintainer's captured game data. Read them; never write to `Vr
 | What a debug capture would log and save, replayed through the real addon | `docs/replay_log.py`, from the command line or imported by a probe |
 | What a debug capture asked and was answered, request by request, sign-in fields blanked; with `--changes`, every reply that moved a field | `docs/log_requests.py` |
 | A debug capture's login played into the Qt window on screen, ten times as fast as captured, over a scratch copy of the settings | `docs/qt_replay_login.py` |
-| One Qt tab rendered offscreen to a PNG, over a scratch copy of the settings and the newest snapshot (`TAB OUT.png [--scale S] [--select NAME]`, `--list` for the tabs) | `checks/qt_shot.py` |
+| One Qt tab rendered offscreen to a PNG, over a scratch copy of the settings and the newest snapshot (`TAB OUT.png [--scale S] [--select NAME]`, `--list` for the tabs; `all FOLDER --real` for every tab in the program's real fonts) | `checks/qt_shot.py` |
+| Where two such renders differ, region by region, with marked images: a Qt style change's before and after | `checks/qt_shot_diff.py` |
 | Folding superseded captures into the archive | `Vribbels/capture/archive.py`, run by hand with `docs/snapshots_archive.py` |
 | The Gacha History: pull records, pity, 50/50s, luck, imports | `docs/gacha_history.md` |
 | `game_data/*.py`, the launch-time validator, stat vocabularies | `docs/game_data_files.md` |

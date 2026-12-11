@@ -15,7 +15,7 @@ colour no control uses, and the two images compared.
 from ._harness import add_source_to_path
 from ._qt_harness import in_qt, pump, require_qt
 
-NAME = "the Qt look's outlines reach what they name"
+NAME = "the Qt look: outlines reach what they name, the slider swapped"
 
 # A colour no control draws, so its line cannot match classic's.
 MARK = "#ff0000"
@@ -55,6 +55,67 @@ def _drawn(looks):
     return drawn
 
 
+def _slider_swapped():
+    """A slider at half, drawn by the program's style and by plain
+    Fusion: the groove's two looks swap sides (a column left of the
+    handle reads as Fusion's right of it, and the reverse), and the
+    handle is Fusion's to the pixel.
+
+    Drawn by grabbing the sliders, as the window paints them: a style
+    reached through `QApplication.style()` from Python is a bare
+    wrapper, whose calls skip `TightStyle`'s overrides."""
+    from PySide6.QtWidgets import (QStyle, QStyleFactory,
+                                   QStyleOptionSlider, QVBoxLayout, QWidget)
+    from ui_qt.widgets import StepSlider
+
+    holder = QWidget()
+    column_box = QVBoxLayout(holder)
+    fusion_style = QStyleFactory.create("Fusion")
+    sliders = {}
+    for name in ("program", "fusion"):
+        slider = StepSlider(holder)
+        slider.setFixedWidth(200)
+        slider.setValue(50)
+        if name == "fusion":
+            slider.setStyle(fusion_style)
+        column_box.addWidget(slider)
+        sliders[name] = slider
+    holder.show()
+    pump()
+    program, fusion = (sliders[n].grab().toImage()
+                       for n in ("program", "fusion"))
+    option = QStyleOptionSlider()
+    sliders["fusion"].initStyleOption(option)
+    handle = fusion_style.subControlRect(
+        QStyle.CC_Slider, option, QStyle.SC_SliderHandle, sliders["fusion"])
+    holder.close()
+    rows = range(program.height())
+
+    def column(image, x):
+        return [image.pixelColor(x, y).name() for y in rows]
+
+    out = []
+    left = handle.left() // 2
+    right = (handle.right() + program.width()) // 2
+    if column(program, left) != column(fusion, right) \
+            or column(program, right) != column(fusion, left):
+        out.append(f"the slider's groove is not Fusion's swapped: at x "
+                   f"{left} it reads {column(program, left)} where Fusion "
+                   f"right of the handle reads {column(fusion, right)} "
+                   f"(`TightStyle._swapped_groove`): the part up to the "
+                   f"handle takes Fusion's unfilled look, the rest its "
+                   f"filled one")
+    inside = range(handle.left() + 2, handle.right() - 1)
+    off = [x for x in inside if column(program, x) != column(fusion, x)]
+    if off:
+        out.append(f"the slider's handle differs from Fusion's in "
+                   f"{len(off)} of its columns: drawn apart from the "
+                   f"groove it needs the groove's half-pixel shift "
+                   f"replayed (`TightStyle.drawComplexControl`), or it "
+                   f"sits blurred and outlined in another colour")
+    return out
+
+
 def _check():
     from dataclasses import replace
 
@@ -81,7 +142,7 @@ def _check():
             out.append(f"`check_outline` changes the {part} too: it is "
                        f"meant for checkbox indicators alone, and spreading "
                        f"it repaints every control's frame")
-    return out
+    return out + _slider_swapped()
 
 
 def run():
@@ -112,7 +173,38 @@ def _no_outline():
     _outlined_by(lambda _r, _t: lambda option, outline=None: option)
 
 
+def _handle_unshifted():
+    """The groove's half-pixel shift undone before the handle is drawn,
+    as if the replay were left out."""
+    from ui_qt import theme
+    real = theme.TightStyle._swapped_groove
+
+    def swapped(self, option, painter, widget):
+        real(self, option, painter, widget)
+        painter.translate(-0.5, -0.5)
+    theme.TightStyle._swapped_groove = swapped
+
+
+def _groove_unswapped():
+    """The groove drawn as Fusion draws it."""
+    from PySide6.QtWidgets import QStyle, QStyleOptionSlider
+    from ui_qt import theme
+
+    def plain(self, option, painter, widget):
+        groove = QStyleOptionSlider(option)
+        groove.subControls = QStyle.SC_SliderGroove
+        painter.save()
+        theme.QProxyStyle.drawComplexControl(self, QStyle.CC_Slider, groove,
+                                             painter, widget)
+        painter.restore()
+    theme.TightStyle._swapped_groove = plain
+
+
 FAULTS = [
+    ("the slider's handle drawn unshifted", _handle_unshifted, None, None,
+     "handle differs"),
+    ("the slider's groove left as Fusion draws it", _groove_unswapped,
+     None, None, "not Fusion's swapped"),
     ("the checkbox outline unread", _check_outline_unread, None, None,
      "leaves the checkbox"),
     ("the checkbox outline on every control", _check_outline_everywhere,

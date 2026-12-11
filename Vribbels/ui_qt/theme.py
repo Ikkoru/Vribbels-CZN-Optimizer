@@ -21,10 +21,11 @@ pixels itself, per monitor, so nothing here knows the UI scale.
 import os
 from dataclasses import dataclass, fields, replace
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt
+from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPalette, QPen
 from PySide6.QtWidgets import (QApplication, QProxyStyle, QStyle,
-                               QStyleFactory, QStyleOptionButton)
+                               QStyleFactory, QStyleOptionButton,
+                               QStyleOptionSlider)
 
 from views.palette import COLORS
 
@@ -328,8 +329,60 @@ class TightStyle(QProxyStyle):
                             widget)
 
     def drawComplexControl(self, element, option, painter, widget=None):
-        super().drawComplexControl(element, self._outlined(option),
-                                   painter, widget)
+        option = self._outlined(option)
+        if (element == QStyle.CC_Slider and option is not None
+                and option.orientation == Qt.Horizontal
+                and not option.upsideDown
+                and option.subControls & QStyle.SC_SliderGroove):
+            self._swapped_groove(option, painter, widget)
+            rest = QStyleOptionSlider(option)
+            rest.subControls = option.subControls & ~QStyle.SC_SliderGroove
+            # Load-bearing: in one call Fusion's groove leaves the
+            # painter shifted half a pixel, and the handle adds its own
+            # half, landing on whole pixels. Drawn without the groove,
+            # the handle sits half a pixel off, blurred and outlined
+            # differently; this replays the groove's shift.
+            painter.save()
+            painter.translate(0.5, 0.5)
+            super().drawComplexControl(element, rest, painter, widget)
+            painter.restore()
+            return
+        super().drawComplexControl(element, option, painter, widget)
+
+    def _swapped_groove(self, option, painter, widget):
+        """A left-to-right slider's groove with its two parts' looks
+        swapped: the part up to the handle in Fusion's unfilled look,
+        the rest in its filled one, the handle left as Fusion draws it.
+
+        Fusion fills from the Highlight colour and leaves the rest in
+        one made from Button, which the handle is drawn from too, so no
+        palette change swaps the two alone. Instead the groove is drawn
+        twice, each time with the handle at its start, so that the
+        drawing runs the whole length in one look: as it is, all
+        unfilled; reversed, all filled. Each is shown on the other's
+        side of where Fusion splits them, the handle's near edge. The
+        handle is drawn after, over the split."""
+        handle = self.subControlRect(QStyle.CC_Slider, option,
+                                     QStyle.SC_SliderHandle, widget)
+        split = handle.left() + 1
+        whole = option.rect
+        start = QRect(whole.left(), whole.top(), split - whole.left(),
+                      whole.height())
+        end = QRect(split, whole.top(), whole.right() - split + 1,
+                    whole.height())
+        # Reversed, the start is the maximum's place and the fill runs
+        # from the handle's far edge to the groove's end.
+        for reverse, side in ((False, start), (True, end)):
+            look = QStyleOptionSlider(option)
+            look.subControls = QStyle.SC_SliderGroove
+            look.upsideDown = reverse
+            look.sliderPosition = look.sliderValue = (
+                option.maximum if reverse else option.minimum)
+            painter.save()
+            painter.setClipRect(side, Qt.IntersectClip)
+            super().drawComplexControl(QStyle.CC_Slider, look, painter,
+                                       widget)
+            painter.restore()
 
 
 def _undarken(outline):

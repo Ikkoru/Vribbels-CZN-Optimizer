@@ -25,6 +25,8 @@ scale.
 
 For looking at a tab, a mockup's successor or a style change without
 opening the program; a measurement belongs in a check instead.
+`checks/qt_shot_diff.py` says where two `all` folders differ: a style
+change's proof that it moved nothing it was not meant to.
 """
 
 import argparse
@@ -115,6 +117,7 @@ def _shoot(work, key, out, select):
         return {"saved": out, "size": saved[0]["size"]}
     if key not in window.slots:
         return {"error": f"no tab {key!r}; tabs: {', '.join(window.slots)}"}
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
     return _grab(window, key, out, select)
 
 
