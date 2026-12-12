@@ -11,11 +11,12 @@ signals. Filling a panel from the settings (`load`) says nothing.
 
 from typing import ClassVar
 
-from PySide6.QtCore import QSignalBlocker, Qt, QTimer, Signal
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox,
                                QListView, QListWidget, QListWidgetItem,
-                               QMenu, QPushButton, QSizePolicy, QWidget)
+                               QMenu, QPushButton, QSizePolicy, QStyle,
+                               QWidget)
 
 from views import optimizer as view
 from views.optimizer import OWN_FRAGMENT_TAG
@@ -534,10 +535,19 @@ class ElementPanel(Panel):
 
 # -------------------------------------------------- Exclude Combatant's MFs
 
+# How far a list item draws its words above a label's in the same font,
+# in logical pixels: `FlowList._inset` lifts the names by it less.
+ITEM_TEXT_RISE = 1
+
+
 class FlowList(QListWidget):
     """Names in rows as wide as the list, as many to a row as fit, the
     list as tall as its rows. Checkable names, or in Order Mode names
-    dragged to reorder."""
+    dragged to reorder.
+
+    The list gives its height for a width (`heightForWidth`), so the
+    layout's first pass already makes it as tall as its rows: fitted
+    once shown, the panel was drawn tall for a frame, then closed up."""
 
     reordered = Signal(list)
 
@@ -556,17 +566,34 @@ class FlowList(QListWidget):
         self.setSelectionMode(QAbstractItemView.NoSelection)
         self.setFocusPolicy(Qt.NoFocus)
         self.viewport().setAutoFillBackground(False)
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self._fit = QTimer(self)
-        self._fit.setSingleShot(True)
-        self._fit.timeout.connect(self.fit_height)
+        # Preferred, not Fixed: a Fixed height is capped at `sizeHint`,
+        # which knows no width, under the height for the width.
+        policy = QSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
+        self._inset()
         self.model().rowsMoved.connect(self._moved)
-        self.model().rowsInserted.connect(lambda *_a: self._fit.start(0))
+        for change in (self.model().rowsInserted, self.model().rowsRemoved,
+                       self.model().modelReset):
+            change.connect(lambda *_a: self.updateGeometry())
+
+    def _inset(self):
+        """The first name's checkbox, or its words in Order Mode, at the
+        list's left edge, and its words where a label's would stand at
+        the list's top. The view places names `spacing()` in from its
+        corner, and the style draws each `PM_FocusFrameHMargin + 1` in
+        from its own edge; an item draws its words `ITEM_TEXT_RISE`
+        above a label's. The viewport is moved by the difference, past
+        the list's edges, which clip it; the gaps between names stay."""
+        margin = self.style().pixelMetric(QStyle.PM_FocusFrameHMargin,
+                                          None, self) + 1
+        self.setViewportMargins(-(self.spacing() + margin),
+                                -(self.spacing() - ITEM_TEXT_RISE), 0, 0)
 
     def _moved(self, *_args):
         self.clearSelection()
         self.reordered.emit(self.texts())
-        self._fit.start(0)
+        self.updateGeometry()
 
     def mouseReleaseEvent(self, event):
         # The selection is only what a drag carries: no name stays lit.
@@ -588,23 +615,30 @@ class FlowList(QListWidget):
         self.setDragEnabled(on)
         self.setDropIndicatorShown(on)
 
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._fit.start(0)
-
-    def fit_height(self):
-        """As tall as the rows the names take at this width, and one
-        row's room with nobody in it."""
-        self.doItemsLayout()
-        bottom = 0
-        for i in range(self.count()):
-            rect = self.visualItemRect(self.item(i))
-            bottom = max(bottom, rect.bottom() + 1 + self.verticalOffset())
+    def heightForWidth(self, width):
+        """As tall as the rows the names take at `width`, and one row's
+        room with nobody in it. The rows are packed as the view packs
+        them (`QListModeViewBase::doStaticLayout` in Qt's
+        qlistview.cpp): a name starts `spacing()` past the room the one
+        before took, its own `spacing()` included, and a row is full
+        when the next name would reach the viewport's right edge."""
+        gap = self.spacing()
+        margins = self.viewportMargins()
+        room = (width - 2 * self.frameWidth() - margins.left()
+                - margins.right())
+        x, top, tallest = gap, gap, 0
+        for row in range(self.count()):
+            hint = self.sizeHintForIndex(self.model().index(row, 0))
+            step = hint.width() + gap
+            if x + step >= room:
+                x, top, tallest = gap, top + gap + tallest, 0
+            tallest = max(tallest, hint.height() + gap)
+            x += gap + step
+        bottom = top + tallest
         if not self.count():
-            bottom = self.fontMetrics().height() + 2 * self.spacing() + 4
-        height = bottom + self.spacing() + 2 * self.frameWidth()
-        if self.height() != height:
-            self.setFixedHeight(height)
+            bottom = self.fontMetrics().height() + 2 * gap + 4 + gap
+        return (bottom + margins.top() + margins.bottom()
+                + 2 * self.frameWidth())
 
 
 class ExcludePanel(Panel):
@@ -699,7 +733,8 @@ class ExcludePanel(Panel):
             item.setFlags(flags)
             item.setForeground(colour(tone or "fg"))
             item.setFont(self.fonts[mark])
-        self.list._fit.start(0)
+        # A name's font and tick change its width, and the rows with it.
+        self.list.updateGeometry()
 
     def _clicked(self, item):
         """A click anywhere on a name ticks it, as on a checkbox's text:

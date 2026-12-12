@@ -6,7 +6,8 @@ proof that it moved what it meant to and nothing else.
     python checks/qt_shot.py all AFTER --real
     python checks/qt_shot_diff.py BEFORE AFTER OUT
 
-BEFORE and AFTER are folders of PNGs of the same names (or two PNGs).
+BEFORE and AFTER are folders of PNGs of the same names, or two PNGs
+(then OUT is a .png, or a folder to hold one named as AFTER is).
 For each pair it prints whether they are the same and, where not, each
 region that changed, as a box `x0,y0-x1,y1` with its count of changed
 pixels; and it writes `OUT/<name>.png`: the AFTER image dimmed, the
@@ -100,7 +101,10 @@ def main(argv=None):
     parser.add_argument("out", type=Path)
     opts = parser.parse_args(argv)
     if opts.before.is_file():
-        compare(opts.before, opts.after, opts.out)
+        out = opts.out
+        if out.suffix.lower() != ".png":
+            out = out / opts.after.name
+        compare(opts.before, opts.after, out)
         return 0
     names = sorted(p.name for p in opts.before.glob("*.png"))
     for name in names:

@@ -508,14 +508,12 @@ def _exclude_keeps_a_row_when_empty(tab):
     pump()
     if not listing.count():
         return ["the Exclude list is empty with the fixture loaded."]
-    listing.fit_height()
     one = listing.height() if listing.count() == 1 else None
     kept = optimizer.characters, optimizer.character_info
     optimizer.characters, optimizer.character_info = {}, {}
     try:
         tab.refresh_exclude()
         pump()
-        listing.fit_height()
         empty = listing.height()
     finally:
         optimizer.characters, optimizer.character_info = kept
@@ -526,6 +524,150 @@ def _exclude_keeps_a_row_when_empty(tab):
                 f"not one name's row ({one}px): an empty list closes up "
                 f"and the buttons sit under the title."]
     return []
+
+
+def _laid_out_height(listing):
+    """The Exclude list's height as Qt lays out its names: the last
+    row's bottom, the spacing under it, the viewport's top margin and
+    the frame."""
+    listing.doItemsLayout()
+    bottom = max((listing.visualItemRect(listing.item(i)).bottom() + 1
+                  for i in range(listing.count())), default=0)
+    return (bottom + listing.verticalOffset() + listing.spacing()
+            + listing.viewportMargins().top() + 2 * listing.frameWidth())
+
+
+def _exclude_rows_fit_from_the_first_paint(work):
+    """A fresh tab's Exclude list is painted only at its rows' height,
+    from its first paint on: fitted once shown, the panel showed tall
+    for a frame, then closed up. Then, at widths from narrow to wide,
+    its height is the rows' as Qt lays them out: `heightForWidth`
+    packs the names as the view packs them, or names are cut off or a
+    row's room left empty."""
+    from pathlib import Path
+
+    from PySide6.QtCore import QEvent, QObject
+
+    from checks import _parity_fixture as fixture
+    from app_core import AppCore
+    from ui_qt.optimizer_tab import OptimizerTab
+
+    data, defaults = scratch_data(Path(work) / "first_paint")
+    core = AppCore(data, defaults)
+    core.load(fixture.write(Path(work) / "first_paint" / "fixture.json"))
+    tab = OptimizerTab(core)
+    _with_roster(tab, count=14)
+    listing = tab.parts.exclude.list
+    painted = []
+
+    class Painted(QObject):
+        def eventFilter(self, _watched, event):
+            if event.type() == QEvent.Paint:
+                painted.append((listing.height(),
+                                listing.heightForWidth(listing.width())))
+            return False
+
+    watcher = Painted()
+    listing.viewport().installEventFilter(watcher)
+    out = []
+    try:
+        tab.resize(1550, 976)
+        tab.show()
+        pump(200)
+        wrong = [(h, want) for h, want in painted if h != want]
+        if not painted:
+            out.append("the Exclude list was never painted.")
+        elif wrong:
+            out.append(f"the Exclude list was painted {wrong[0][0]}px tall "
+                       f"where its rows take {wrong[0][1]}px "
+                       f"({len(wrong)} of {len(painted)} paints): the "
+                       f"panel shows the wrong height for a frame.")
+        for width in (1550, 1300, 1100, 900, 1700):
+            tab.resize(width, 976)
+            pump(50)
+            laid = _laid_out_height(listing)
+            if listing.height() != laid:
+                out.append(f"at a {width}px tab the Exclude list is "
+                           f"{listing.height()}px tall where Qt lays its "
+                           f"{listing.count()} names out in {laid}px "
+                           f"(`FlowList.heightForWidth`).")
+    finally:
+        listing.viewport().removeEventFilter(watcher)
+        tab.close()
+    return out
+
+
+def _exclude_names_meet_the_panel_edge(tab):
+    """The Exclude list's first checkbox, and in Order Mode its first
+    name, start at the list's left edge, as the panel's other words do,
+    and the first row stands `ITEM_TEXT_RISE` below the list's top:
+    the view places names `spacing()` in, and the style draws each
+    inside its item margin. The rise is what puts an item's words where
+    a label's stand at 100% on Windows; the offscreen platform draws
+    the two alike, so the row's place is held, not its words'."""
+    from PySide6.QtCore import QPoint, QRect, Qt
+    from PySide6.QtGui import QColor, QImage, QPainter
+    from ui_qt.optimizer_panels import ITEM_TEXT_RISE
+
+    panel = tab.parts.exclude
+    listing = panel.list
+    settings = tab.opt_settings
+    was = settings.get_exclude_order_mode()
+    out = []
+
+    def first_ink():
+        """The first inked column of the list's top row, from the
+        list's left edge, against the panel's ground."""
+        image = panel.grab().toImage()
+        at = listing.mapTo(panel, QPoint(0, 0))
+        ground = image.pixelColor(at.x() + listing.width() - 2, at.y() + 1)
+        rows = range(at.y(), at.y() + listing.fontMetrics().height())
+        for x in range(max(at.x() - 4, 0), at.x() + 40):
+            for y in rows:
+                c = image.pixelColor(x, y)
+                if sum(abs(a - b) for a, b in zip(
+                        c.getRgb()[:3], ground.getRgb()[:3],
+                        strict=True)) > 60:
+                    return x - at.x()
+        return None
+
+    def bearing(text, font):
+        """The empty columns before `text`'s ink, drawn at 0."""
+        image = QImage(200, 40, QImage.Format_RGB32)
+        image.fill(QColor("black"))
+        painter = QPainter(image)
+        painter.setFont(font)
+        painter.setPen(QColor("white"))
+        painter.drawText(QRect(0, 0, 200, 40), Qt.AlignLeft | Qt.AlignVCenter,
+                         text)
+        painter.end()
+        return next(x for x in range(200) for y in range(40)
+                    if image.pixelColor(x, y).red() > 128)
+
+    try:
+        for ordered in (False, True):
+            panel.order_box.setChecked(ordered)
+            pump(50)
+            first = listing.item(0)
+            ink = first_ink()
+            want = bearing(first.text(), first.font()) if ordered else 0
+            what = "name" if ordered else "checkbox"
+            if ink != want:
+                out.append(f"with Order Mode {'on' if ordered else 'off'} "
+                           f"the first {what} starts {ink}px from the "
+                           f"list's left edge, not {want}px "
+                           f"(`FlowList._inset`).")
+            row = listing.visualItemRect(first).top() + \
+                listing.viewport().y()
+            if row != ITEM_TEXT_RISE:
+                out.append(f"the Exclude list's first row stands {row}px "
+                           f"below the list's top, not ITEM_TEXT_RISE "
+                           f"{ITEM_TEXT_RISE}px (`FlowList._inset`).")
+                break
+    finally:
+        panel.order_box.setChecked(was)
+        pump()
+    return out
 
 
 def _fields_under_captions(tab):
@@ -933,10 +1075,14 @@ def _check(work):
     for name, step in (
             ("_exclude_keeps_a_row_when_empty",
              _exclude_keeps_a_row_when_empty),
+            ("_exclude_names_meet_the_panel_edge",
+             _exclude_names_meet_the_panel_edge),
             ("_exclude_click_saves", _exclude_click_saves),
             ("_order_mode_ranks_the_roster", _order_mode_ranks_the_roster)):
         out.extend(f"{name}: {c}" for c in step(tab))
     tab.close()
+    out.extend(f"_exclude_rows_fit_from_the_first_paint: {c}"
+               for c in _exclude_rows_fit_from_the_first_paint(work))
     return out
 
 
@@ -981,6 +1127,39 @@ def _drop_not_saved():
         self.model().rowsMoved.disconnect(self._moved)
 
     optimizer_panels.FlowList.__init__ = init
+
+
+def _fitted_once_shown():
+    """The Exclude list as it was: no height for a width, fitted by a
+    timer after the first paint."""
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QSizePolicy
+
+    from ui_qt import optimizer_panels
+    flow = optimizer_panels.FlowList
+    made = flow.__init__
+    laid = flow.heightForWidth
+
+    def init(self, *args, **kwargs):
+        made(self, *args, **kwargs)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.fit = QTimer(self)
+        self.fit.setSingleShot(True)
+        self.fit.timeout.connect(
+            lambda: self.setFixedHeight(laid(self, self.width())))
+        self.model().rowsInserted.connect(lambda *_a: self.fit.start(0))
+
+    def resized(self, event):
+        optimizer_panels.QListWidget.resizeEvent(self, event)
+        self.fit.start(0)
+
+    flow.__init__ = init
+    flow.resizeEvent = resized
+
+
+def _names_not_inset():
+    from ui_qt import optimizer_panels
+    optimizer_panels.FlowList._inset = lambda self: None
 
 
 def _level_beside_its_caption():
@@ -1107,10 +1286,18 @@ FAULTS = [
     ("the swap runs on while the tab is hidden", _swap_runs_hidden,
      None, None, "the swap runs on with the tab hidden"),
     ("an empty Exclude list closes up",
-     "ui_qt.optimizer_panels:FlowList.fit_height",
-     "bottom = self.fontMetrics().height() + 2 * self.spacing() + 4",
+     "ui_qt.optimizer_panels:FlowList.heightForWidth",
+     "bottom = self.fontMetrics().height() + 2 * gap + 4 + gap",
      "bottom = 0",
      "with nobody captured the Exclude list is"),
+    ("the Exclude list fitted only once shown", _fitted_once_shown,
+     None, None, "the panel shows the wrong height for a frame"),
+    ("the Exclude rows packed without the gap between names",
+     "ui_qt.optimizer_panels:FlowList.heightForWidth",
+     "            x += gap + step\n", "            x += step\n",
+     "where Qt lays its"),
+    ("the Exclude names left where the view puts them", _names_not_inset,
+     None, None, "from the list's left edge"),
     ("a toggle drops the unshown exclusions",
      "views.optimizer:excluded_after_toggle",
      "return [rid for rid in saved if rid not in shown] + ticked",
