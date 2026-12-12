@@ -236,7 +236,7 @@ def _check():
     from ui_qt import theme
 
     # Without classic's own checkbox line, so that `outline` alone
-    # decides the checkbox's frame in the third drawing.
+    # decides the checkbox's frame in the "outline" drawing.
     classic = replace(theme.LOOKS["classic"], check_outline=None)
     drawn = _drawn({"classic": classic,
                     "check_outline": replace(classic, check_outline=MARK),

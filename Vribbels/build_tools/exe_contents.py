@@ -81,7 +81,7 @@ QT_HIDDEN_IMPORTS = ()
 #   opengl32sw.dll       software OpenGL; Widgets paint with raster
 #   Qt6Network.dll       Qt's networking, collected as a DLL some other
 #                        Qt module links; with QtNetwork excluded, the
-#                        hook no longer brings its TLS and network-
+#                        hook brings none of its TLS and network-
 #                        information plugins or Qt's OpenSSL copies
 #                        (Python's own libssl-3.dll stays, for urllib)
 #   Qt6Svg.dll, iconengines/, imageformats but qico
