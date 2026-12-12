@@ -1,8 +1,9 @@
+<!-- audience: claude -->
 # Substat Readjustment
 
 The Substat Readjustment tab, beside Memory Fragments, ranks every fully upgraded Legendary Memory Fragment by what readjusting it is expected to gain per Shuffling Quartz (item 3210004). The model is `Vribbels/readjust.py`, the tab `Vribbels/ui/tabs/readjust_tab.py`, and `checks/check_readjust.py` holds both.
 
-## What the game does
+## The game's readjustment
 
 From the game's *Memory Fragment Upgrade Probabilities* notice on STOVE, and the client's `ui_piece_readjust_desc_*` texts:
 
@@ -46,7 +47,7 @@ Before (**Now**) is the fragment as it stands in its own build. What after has t
 
 The score is not linear: crit is capped and multiplies, and set changes move it. That is why the build score samples where the Gear Score counts out.
 
-## What a row says
+## A row's columns
 
 - **Avg**: the average of Now after a plain readjustment, the outcomes worse than Now included, as if After were always kept. Now below Avg is a fragment that rolled below its own average, which is where most of a large Reroll gain comes from.
 - **Reroll**: a plain readjustment's expected gain, and its chance of any gain.
@@ -67,9 +68,9 @@ The changes are added up readjustment by readjustment, so every combatant reads 
 
 **Details**, under the list beside Before / After, reads the MF picked in the list, readjusted by the option the list says to use, for every combatant worked out (under the Gear Score, every one with a preset), After kept as the list's combatant(s) would keep it: the chosen one's own rise in one mode, the shared choice with several. **Gain** is the average change for that combatant, below 0 where After is kept for others and costs them; **Loss** the chance of that; **Weighted** Gain times their weight. The worst Weighted comes first, so a combatant the readjustment costs most heads the list. Its title line names the MF's slot, set, For and option, each in a column as wide as the widest it can hold, so each starts at the same place for any MF; the gaps are `DETAIL_GAPS`, ink to ink (`text_pad` takes the glyphs' side bearings out of the pad).
 
-The Memory Fragments list takes `UPPER_SHARE` (3/5) of the height the three lists share, Details and Before / After the rest (`_split_rows`, on every resize of the tab's body). The note beside the filters says how to use the tab, step by step; what each column means is in its heading's tooltip. With one combatant chosen, the Weights list and Set weight are greyed out rather than hidden.
+The Memory Fragments list takes `UPPER_SHARE` of the height the three lists share, Details and Before / After the rest (`_split_rows`, on every resize of the tab's body). The note beside the filters says how to use the tab, step by step; what each column means is in its heading's tooltip. With one combatant chosen, the Weights list and Set weight are greyed out rather than hidden.
 
-## Where the work runs
+## The worker
 
 **The work is the app's**, `readjust_work.ReadjustWork`, made at startup, so it can run before the tab is first opened; the tab draws what it has. It plans from the settings the tab's controls save (`readjust_measure`, `readjust_mode`, `readjust_combatant`, `readjust_weights`), and works out every combatant, in this order: with one combatant chosen, that one, then the weighted ones by weight, heaviest first, then everyone else; with several weighted, the weighted by weight, then everyone else. The list draws as soon as the combatants it shows are worked out, while the work goes on past them. Once the measure in hand is complete, it goes on to the other one (`later`), in the background's one worker whatever the speed, and only with Work in the background on, so switching Score finds it worked out. Only `AHEAD` jobs per worker wait at a time, so a new choice is taken up within a job or two.
 

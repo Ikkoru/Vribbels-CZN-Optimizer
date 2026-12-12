@@ -1,3 +1,4 @@
+<!-- audience: claude -->
 # Stats the wire sends that nothing reads
 
 What the game sends about the account's standings, lifetime counters, collections and mini-games, written down so that a reader for any of it starts from the fields rather than from a capture. The Sortie's, the Great Rift's and the Full-Scale Offensive's standings are shown, in the Stats & Gacha History tab's three standings lists, whose tables `Vribbels/stats_history.py` works out; nothing else here is shown yet.

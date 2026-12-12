@@ -1,3 +1,4 @@
+<!-- audience: claude -->
 # UI spacing
 
 Read before changing any padding, margin or layout value in the tabs. Fonts, colours, the ttk styles, a Treeview's internals and the UI scale are `ui_styles.md`; threading and startup are `ui_runtime.md`.

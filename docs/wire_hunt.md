@@ -1,3 +1,4 @@
+<!-- audience: claude -->
 # The wire hunt: finding the field a Checklist row needs
 
 How a field on the wire is found for a Checklist row, confirmed, and read once found. Events are `events.md`'s; what a shop's records mean is `Vribbels/shop_stock.py`'s.

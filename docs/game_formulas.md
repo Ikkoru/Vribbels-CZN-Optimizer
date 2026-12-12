@@ -1,3 +1,4 @@
+<!-- audience: claude -->
 # Chaos Zero Nightmare — Game Formula Reference
 
 Canonical reference for the in-game formulas the optimizer scores with. Whenever code refers to "the damage formula" or "the shield/heal formula", it means the formulas here.

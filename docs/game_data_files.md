@@ -1,3 +1,4 @@
+<!-- audience: claude -->
 # Game data files
 
 Read before editing `game_data/{characters,partners,sets,constants}.py` or `game_data_validator.py`.

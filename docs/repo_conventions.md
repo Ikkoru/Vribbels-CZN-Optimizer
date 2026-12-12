@@ -1,3 +1,4 @@
+<!-- audience: claude -->
 # Repo conventions
 
 How `tasks.md`, `plan.md`, `CHANGELOG.md`, the release notes and the topic docs are kept. Nothing here affects the program.

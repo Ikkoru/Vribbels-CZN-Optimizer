@@ -267,7 +267,7 @@ PER_COLLAPSE = 2500
 # `check_epione`.
 PER_CRASH = 10000
 DAY_LIMIT = 10000
-# What a filed run keeps of each member (`Addon._note_chaos`): {res_id:
+# A filed run's members, as kept (`Addon._note_chaos`): {res_id:
 # [stress taken over the run, in-run Breakdowns, Link Crashes]}.
 RUN_STRESS = "stress"
 

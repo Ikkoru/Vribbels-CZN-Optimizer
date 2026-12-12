@@ -1,3 +1,4 @@
+<!-- audience: claude -->
 # The game client's own data
 
 The client carries the tables the game runs on, and the English text for them, in its install folder: names, items, combatants, partners, events and their rewards, everything the wire refers to by id and never names. `Vribbels/game_client.py` reads them, without writing anything there; its docstring covers both file formats. The program runs it at launch, and `docs/client_tables.py` is the maintainer's tool over the same reader.

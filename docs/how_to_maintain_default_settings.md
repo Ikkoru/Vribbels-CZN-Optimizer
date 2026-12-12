@@ -1,3 +1,4 @@
+<!-- audience: human -->
 # Maintaining `default_settings/`
 
 Maintainer workflow: what ships, what to hand-edit before a release, and how to get out of trouble. How it WORKS at runtime — merge stages, tombstone gate, manager APIs, the Restore Defaults dialog — is `settings_architecture.md`, not restated here.

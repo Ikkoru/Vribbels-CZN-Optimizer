@@ -1,3 +1,4 @@
+<!-- audience: claude -->
 # Settings architecture
 
 Read before touching any `*_manager.py`, `defaults_sync.py`, or the Setup & Settings tab's Restore Defaults panel. Runtime behaviour only — the maintainer side (what ships, how it is regenerated) is `how_to_maintain_default_settings.md`.

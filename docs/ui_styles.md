@@ -1,3 +1,4 @@
+<!-- audience: claude -->
 # UI styles, fonts and scaling
 
 Read before changing a font, a colour, a ttk style or a Treeview's look, or a distance `px()` scales. What a gap between two elements should measure, the markers that say so and the audit that checks it are `ui_spacing.md`; threading and startup are `ui_runtime.md`.

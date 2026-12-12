@@ -1,3 +1,4 @@
+<!-- audience: claude -->
 # Gacha History
 
 Read before touching `Vribbels/gacha_history.py`, `ui/tabs/gacha_history_tab.py`, or the addon's `_merge_gacha` and `_merge_skins` in `capture/addon.py`.

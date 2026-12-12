@@ -1,3 +1,4 @@
+<!-- audience: claude -->
 # Events: how to read one, and what the Checklist does with it
 
 Read this before touching the Events block of the Checklist tab, or before adding an event nobody has mapped. `wire_hunt.md` holds the general techniques for pairing wire payloads; this holds what is known about events specifically.

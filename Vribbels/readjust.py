@@ -1,7 +1,7 @@
 """Substat Readjustment: what readjusting a fully upgraded Legendary
 Memory Fragment is worth, per Shuffling Quartz.
 
-**What the game does** (its Memory Fragment Upgrade Probabilities
+**The game's readjustment** (its Memory Fragment Upgrade Probabilities
 notice, and the client's `ui_piece_readjust_desc_*`): a readjustment
 keeps every substat's type and the value it started at, and performs
 `UPGRADES` upgrades again, each on one of the substats with equal

@@ -1,3 +1,4 @@
+<!-- audience: human -->
 # Changelog
 
 All notable changes to Vribbels CZN Optimizer (Ikkoru) will be documented in this file.
@@ -12,7 +13,7 @@ This fork was branched from [Vorbroker/Vribbels-CZN-Optimizer](https://github.co
 
 - Checklist: a Weekly row for Joint Operation: Core Break, the week's Operation Points against the top reward tier.
 - Dahlia: a Gear Score preset, and her Potential 7 in her stats and score. Edelyn's Critical Chance and Thorough Protection's Critical Damage count in the Optimizer.
-- Epione tab: `Stress left` and `Apx. runs` columns, how far each Combatant is from a breakdown: the stress it can still take, and roughly how many successful Chaos runs at its average. While capturing, both move at the end of each Chaos run, and a counseling empties the gauge, instead of waiting for the next login. The capture now keeps each Chaos run's stress per member; `docs/chaos_runs_stress.py --write` fills it in for runs filed earlier from the debug captures.
+- Epione tab: `Stress left` and `Apx. runs` columns, how far each Combatant is from a breakdown: the stress it can still take, and roughly how many successful Chaos runs at its average. While capturing, both move at the end of each Chaos run, and a counseling empties the gauge. The capture now keeps each Chaos run's stress per member; `docs/chaos_runs_stress.py --write` fills it in for runs filed earlier from the debug captures.
 
 ### Changed
 

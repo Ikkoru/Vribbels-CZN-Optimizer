@@ -1,3 +1,4 @@
+<!-- audience: claude -->
 # Decks
 
 `Vribbels/decks/` is the Deck Builder's model, with no UI in it. None of it needs Tk.

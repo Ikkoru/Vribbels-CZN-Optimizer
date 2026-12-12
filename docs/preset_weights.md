@@ -1,3 +1,4 @@
+<!-- audience: claude -->
 # Deriving the default Gear Score presets
 
 The shipped presets (`Vribbels/default_settings/presets.json`) weigh each substat for one combatant. They exist to rank fragments: which ones would make a combatant's top builds, and whether a fragment is worth levelling past +3, where the cost jumps. `docs/preset_weights.py` derives them from the Optimizer's own score, so a weight means the same thing for every combatant; the derivation itself is `Vribbels/preset_derivation.py`, which the program runs too (*When the game's rolls move*, below).

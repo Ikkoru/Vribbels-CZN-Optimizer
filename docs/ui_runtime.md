@@ -1,3 +1,4 @@
+<!-- audience: claude -->
 # UI runtime: threading and startup
 
 Read before adding to the startup path or doing work off the UI thread. Layout and pixels are in `ui_spacing.md`; fonts, colours and styles in `ui_styles.md`.

@@ -1,3 +1,4 @@
+<!-- audience: claude -->
 # Capture pipeline
 
 Read before touching `capture/`, the snapshot parser (`optimizer.GearOptimizer._parse_character_data`), or the live-update path in `czn_optimizer_gui.py`.

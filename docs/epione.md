@@ -1,3 +1,4 @@
+<!-- audience: claude -->
 # The Epione tab: counseling at the Epione Centre
 
 A combatant broken down by a Chaos run is counseled at the Epione Centre before it fights again. A counseling plays one of the combatant's three scenarios: it opens on a caption, offers two of the scenario's four OPENERS, and the opener picked offers its two FOLLOW-UPS. The two picked add up to the cure result. Every option pays a reward the first time it is picked (5 Crystals), each scenario's record pays once the scenario is first played (50) and all three records once more (150). The tab lists every combatant held with its options picked against its total, and shows the selected one's scenarios, every opener a card holding its follow-ups and the cure each leads to. Marking the two openers the game offers says which to pick.
@@ -89,8 +90,8 @@ gain = min(gain, 10000 - psychosis_exp, 10000 - what the day has already added)
 psychosis_exp += gain
 ```
 
-- `stress_up_value` is the stress the combatant took over the run, all of it: healing lowers the stress held (`ego_stress`), never this. Over every capture, a member's held stress fell 1338 times with `stress_up_value` standing still, and no close ever named it below the stress held. So healing and Rest keep a run short of an in-run Breakdown, but take nothing off the gauge; a Shield that blocks all the damage does, as the stress never comes. 20 is the client's `obtain_psychosis_by_stress` (0.2) on the gauge's scale of 100 to a point.
-- **Rounded down from the game's own figure**, which carries more places than the two the wire sends, so a gain worked out from the wire is a point off now and then (3 of 195 closes checked).
+- `stress_up_value` is the stress the combatant took over the run, all of it: healing lowers the stress held (`ego_stress`), never this. Over every capture, a member's held stress fell many times with `stress_up_value` standing still, and no close ever named it below the stress held. So healing and Rest keep a run short of an in-run Breakdown, but take nothing off the gauge; a Shield that blocks all the damage does, as the stress never comes. 20 is the client's `obtain_psychosis_by_stress` (0.2) on the gauge's scale of 100 to a point.
+- **Rounded down from the game's own figure**, which carries more places than the two the wire sends, so a gain worked out from the wire is a point off now and then (a few closes in every couple of hundred checked).
 - `collapse_experience_count` is the run's in-run Breakdowns, stress reaching the client's `collapse_gauge_max` (50). Each adds 2500, the client's `obtain_psychosis_by_collapse` (25).
 - `link_crash_experience_count` counts the run's Link Crashes. **One fills the gauge**, the client's `obtain_psychosis_by_crash` (100). A run made to Link Crash with a nearly empty gauge settled it (2026-12-07): Rei went from 992 to 10000, of which stress (50) and a Breakdown gave 3500.
 - The close's `stage_chars` rows carry both counts.
@@ -105,7 +106,7 @@ psychosis_exp += gain
 
 **How far off a breakdown is** is `(10000 - psychosis_exp) / 20` points of stress more, an in-run Breakdown taking 125 of them at once. In runs, it depends on the run: a combatant's run added from 0 to 7443 (Mika, 55 runs), and over all 294 member-runs the median was 644 and the mean 1243.
 
-### What a filed run keeps of its members
+### A filed run's members
 
 **The capture files each Chaos run's members' stress** with the run (`Addon._note_chaos`, `_run_stress`), under `stress` in `snapshots/chaos_runs/runs.json.gz`: `{res_id: [stress_up_value, collapse_experience_count, link_crash_experience_count]}` off the close's `stage_chars`, the stress rounded to two places. A member the close names without its stress is left out.
 

@@ -1,3 +1,4 @@
+<!-- audience: claude -->
 # The Galactic Disaster tab
 
 What is left on the live season's Challenge Mission pages. Weekly Progress is the Checklist's; the tab reads the other four: Mission Records, Chaos Investigation, Battle Report and Annihilation Reward. `Vribbels/disaster_challenges.py` turns a snapshot into the tab's reading and `Vribbels/ui/tabs/disaster_tab.py` draws it; `checks/check_disaster_challenges.py` holds the reader, the capture and the model.
