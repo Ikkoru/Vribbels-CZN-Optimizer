@@ -538,12 +538,15 @@ def _laid_out_height(listing):
 
 
 def _exclude_rows_fit_from_the_first_paint(work):
-    """A fresh tab's Exclude list is painted only at its rows' height,
-    from its first paint on: fitted once shown, the panel showed tall
-    for a frame, then closed up. Then, at widths from narrow to wide,
-    its height is the rows' as Qt lays them out: `heightForWidth`
-    packs the names as the view packs them, or names are cut off or a
-    row's room left empty."""
+    """A fresh tab's Exclude list is shown, and painted, only at its
+    rows' height: fitted once shown, the panel showed tall for a frame,
+    then closed up. Read at the show as well as at each paint: the
+    offscreen platform paints only after a zero-delay timer has run,
+    where Windows paints first, so a list fitted by such a timer is
+    caught by its height when shown. Then, at widths from narrow to
+    wide, its height is the rows' as Qt lays them out:
+    `heightForWidth` packs the names as the view packs them, or names
+    are cut off or a row's room left empty."""
     from pathlib import Path
 
     from PySide6.QtCore import QEvent, QObject
@@ -562,26 +565,29 @@ def _exclude_rows_fit_from_the_first_paint(work):
 
     class Painted(QObject):
         def eventFilter(self, _watched, event):
-            if event.type() == QEvent.Paint:
-                painted.append((listing.height(),
+            if event.type() in (QEvent.Show, QEvent.Paint):
+                painted.append((event.type().name, listing.height(),
                                 listing.heightForWidth(listing.width())))
             return False
 
     watcher = Painted()
+    listing.installEventFilter(watcher)
     listing.viewport().installEventFilter(watcher)
     out = []
     try:
         tab.resize(1550, 976)
         tab.show()
         pump(200)
-        wrong = [(h, want) for h, want in painted if h != want]
-        if not painted:
+        wrong = [seen for seen in painted if seen[1] != seen[2]]
+        if not any(kind == "Paint" for kind, _h, _w in painted):
             out.append("the Exclude list was never painted.")
         elif wrong:
-            out.append(f"the Exclude list was painted {wrong[0][0]}px tall "
-                       f"where its rows take {wrong[0][1]}px "
-                       f"({len(wrong)} of {len(painted)} paints): the "
-                       f"panel shows the wrong height for a frame.")
+            kind, height, want = wrong[0]
+            seen = "shown" if kind == "Show" else "painted"
+            out.append(f"the Exclude list was {seen} {height}px "
+                       f"tall where its rows take {want}px ({len(wrong)} "
+                       f"of {len(painted)} shows and paints): the panel "
+                       f"shows the wrong height for a frame.")
         for width in (1550, 1300, 1100, 900, 1700):
             tab.resize(width, 976)
             pump(50)
@@ -592,6 +598,7 @@ def _exclude_rows_fit_from_the_first_paint(work):
                            f"{listing.count()} names out in {laid}px "
                            f"(`FlowList.heightForWidth`).")
     finally:
+        listing.removeEventFilter(watcher)
         listing.viewport().removeEventFilter(watcher)
         tab.close()
     return out
