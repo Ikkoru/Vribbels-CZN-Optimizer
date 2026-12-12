@@ -69,7 +69,9 @@ class Look:
 LOOKS = {
     # An unchecked box needs a line of its own: Fusion's, on this
     # ground, all but vanishes, where Tk's box has a light border.
-    "classic": Look(check_outline="#45455f"),
+    # Under a dark palette Fusion draws a checkbox's border as this
+    # outline lightened 240%: #3a3a50 shows as #8b8bc0.
+    "classic": Look(check_outline="#3a3a50"),
     "outlined": Look(outline="#45455f", panel_line="#45455f",
                      title_bold=True, check="accent", header="#2e2e46"),
     "cards": Look(outline="#45455f", panel="card", card="#2a2a3e",
