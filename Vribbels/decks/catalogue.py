@@ -69,11 +69,14 @@ KNOWN_NODE_TYPES = frozenset({
 # An Ego Manifestation level upgrades cards to their `lbk` version, puts
 # a battle status on, or replaces the battle statuses of the levels below
 # it; raising Potential nodes' levels changes stats only.
+# `CHANGED_STATUS` names statuses that a card puts on when it is played,
+# so they are not on from the start and `turns` leaves them out.
 UPGRADE_CARDS = "BREAK_TYPE_CARD_R_SPARK"
 BATTLE_STATUS = "BREAK_TYPE_BATTLE_CS_ADD"
 OVERWRITE = "BREAK_TYPE_BATTLE_CS_ADD_OVERWRITE"
+CHANGED_STATUS = "BREAK_TYPE_BATTLE_CS_CHANGE"
 KNOWN_BREAK_TYPES = frozenset({UPGRADE_CARDS, BATTLE_STATUS, OVERWRITE,
-                               "BREAK_TYPE_POTENTIAL_LEVEL_UP", "none"})
+                               CHANGED_STATUS, "BREAK_TYPE_POTENTIAL_LEVEL_UP", "none"})
 # A condition (`@condition`) names a control key, whose rows in
 # `@condition_control`, `<key>_<n>`, each test cards, units or a timing
 # (`@cond_card`, `@cond_unit`, `@cond_timing`), or say when the count

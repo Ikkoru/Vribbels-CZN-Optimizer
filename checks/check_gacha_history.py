@@ -29,7 +29,7 @@ import json
 import tempfile
 from pathlib import Path
 
-from ._harness import SOURCE_ROOT, add_source_to_path, note
+from ._harness import SOURCE_ROOT, add_source_to_path, newest_snapshot, note
 from datetime import UTC
 
 NAME = "gacha history"
@@ -298,6 +298,36 @@ def _dated(gh, folder, failures):
             "an imported pull made while a rerun ran beside the rate-up "
             "was counted toward the rate-up without a word. It may be the "
             "rerun's, whose pity is kept apart.")
+
+
+def _banners_listed(gh, failures):
+    """Every rate-up banner the newest capture's schedule holds is dated,
+    each on the days the game gives it: the list grows by hand, and one
+    missing leaves an imported pull of its weeks with no banner."""
+    from datetime import datetime
+    newest = newest_snapshot()
+    if newest is None:
+        note("no capture, so the dated banners were not held to a schedule")
+        return
+    raw = json.loads(Path(newest).read_text(encoding="utf-8"))
+    schedules = (raw.get("event_schedules") or {}).get("GACHA") or {}
+    listed = {}
+    for banners in (gh.RELEASE_BANNERS, gh.RERUN_BANNERS):
+        for combatant, supporter, first, last in banners:
+            listed[combatant] = listed[supporter] = (first, last)
+
+    def day(at):
+        return datetime.fromtimestamp(at, UTC).strftime("%Y-%m-%d")
+
+    for gacha_id, row in schedules.items():
+        if not gh.PICKUP_ID.match(gacha_id):
+            continue
+        window = day(row["start_time"]), day(row["end_time"])
+        if listed.get(gacha_id) != window:
+            failures.append(
+                f"the game runs {gacha_id} {window[0]} to {window[1]}, and "
+                f"the dated banners give it {listed.get(gacha_id)}: add it "
+                f"to RELEASE_BANNERS or RERUN_BANNERS (gacha_history.py)")
 
 
 def _behind_by_counters(gh, folder, failures):
@@ -1236,6 +1266,20 @@ def _card_skin_guarantee(gh, root, failures):
             f"a pack offering two Super Rares names {named} on the pulls "
             f"that gave one and {pool.pulls[-1].featured} on another: the "
             f"one chosen is the one given, and no other pull tells.")
+    # 150 packs with no Super Rare from before the guarantee: the game
+    # paid one off at 120 and counts on from there, not from the first.
+    dry = gh._skin_pool(
+        [records[0], record(5, SKIN_PACK, since - 800, [common] * 150),
+         record(6, two, since + 30, [common])],
+        "2026-12-24T00:00:00", {"count": 30, "at": since + 5})
+    gh._judge_freshness(dry, since + 86400)
+    if (dry.stats.pity_now, dry.stats.game_pity) != (31, 31) \
+            or dry.stats.behind:
+        failures.append(
+            f"150 packs without a Super Rare before the guarantee, and one "
+            f"after, count {dry.stats.pity_now} beside the game's "
+            f"{dry.stats.game_pity}, not 31: the history reads as missing "
+            f"packs it holds.")
     late = gh._skin_pool(records[3:], None)
     mean = sum(n * p for n, p in enumerate(guarded))
     if late.stats.expected_pity is None \
@@ -1324,6 +1368,7 @@ def run():
         tmp = Path(tmp)
         _history(gh, tmp / "history", failures)
         _dated(gh, tmp / "dated", failures)
+        _banners_listed(gh, failures)
         _behind_by_counters(gh, tmp / "behind", failures)
         _behind_by_stamp(gh, tmp / "stamp", failures)
         _across_math(gh, failures)
@@ -1388,6 +1433,13 @@ def _seasonal_on_load(gh, folder, failures):
 
 # What this check must catch, for `checks/faults.py`.
 FAULTS = [
+    ("the packs from before the guarantee counted on past it",
+     "gacha_history:_skin_pool", "at < GUARANTEE_FROM and toward + 1 == sure",
+     "False", "the history reads as missing packs"),
+    ("the newest release left out of the dated banners",
+     "gacha_history:RELEASE_BANNERS",
+     '    ("gacha_pickup_combatant_30142", "gacha_pickup_supporter_30143",\n'
+     '     "2026-12-23", "2027-01-13"),', "", "add it to RELEASE_BANNERS"),
     ("a rerun's pity record under the pool's own name",
      "gacha_history:pity_record_name", "PITY_NAMES.get(pool, pool)", "pool",
      "a rerun's pity record counts"),

@@ -153,6 +153,22 @@ The Great Rift standings (`disaster_boss_rank_entities`) and the seasons (`disas
 | `step1_clear_record` | the season's best Great Rift first step: `score`, `define_id`, `step1_turn`, `turn_bonus`, `heal_score` |
 | `disaster_chaos_entities` | each season's Chaos stages' options. The story chapters' stars beside it are the Checklist's (`docs/events.md`) |
 
+From client build 229 three of the fields carry **Nebula Distortion's Singularity**, the mode of one boss against three parties: `singularity_record`, `singularity_best_penalty_count` and `singularity_penalty_counts` on a boss's `disaster_boss_penalty_entities` row, null until it is played, and `clear_hard_chaos_difficulty` on a season's `disaster_entities` row, 0 until a Disaster-grade Chaos is cleared. No capture holds either played. The Singularity's rewards are Challenge Missions, which the Galactic Disaster tab already lists.
+
+#### The Workshop
+
+Galactic Disaster season 6's own content (`ds06_workshop`): cooking, a daily dispatch for ingredients, a ladder of Workshop levels, and story notes. **The login says nothing of the dispatch**: it comes only when the Workshop's page is opened, or a dispatch is sent.
+
+| Field | Arrives with | Holds |
+| ----- | ------------ | ----- |
+| `workshop` | `workshop_assignment/get_assignment_slot_list`, `cooking/get_bookmark` | `reroll_day_id` and `free_reroll_count`: the day's free Search Agains, three a day by the client's `workshop_assignment_define` |
+| `slot_list`, `slot` | `get_assignment_slot_list`, `open_assignment_slot`, `set_assignment_leader`, `start_assignment` | a dispatch slot each: `slot_num`, `candidate_area_res_ids` the two sites offered, `leader_res_id`, and once sent `area_res_id` and `assignment_day_id`, the game's day (`weekly_reset.day_index`) it was sent on; 0 before. No row until the slot is first opened; the client gates slots 2 and 3 behind `ds06_mis_leader_slot_1` and `_2` |
+| `workshop_progress_mission_entities`, `workshop_progress_entities` | `mission/get_list` | the Workshop levels' missions and the levels claimed, by their names; empty in the one login held, from before any was done. The client's ladder is ten levels (`workshop@workshop_progress_step`) of 62 missions |
+| `note_info_map` | `workshop/assign_story_note`, `workshop/view_story_note` | the story notes, each with its `view_time` |
+| `recipe_record_list` | `cooking/get_recipe_record_list` | the dishes made; empty so far |
+
+What a dispatch's collection sends is in no capture yet.
+
 #### The Display Case
 
 The profile's Display Case and its medal lists draw from `board_entities`, a row per finished season -- the running one is not there. **It arrives with every login** and nothing else: opening Profile, the Display Case or a season's medal list sends no request at all, so a capture running through one login holds all of it.

@@ -257,8 +257,9 @@ def pity_record_name(pool):
 # **A release banner changes over at 02:00 UTC** -- 11:00 in Korea,
 # which is what a banner's own definition states -- on the day one
 # closes and the next opens. Every window the captured schedule reaches
-# agrees with this list to the day. Where the list leaves a day between
-# two banners, a pull on it belongs to neither and stays unknown.
+# agrees with this list to the day, and `check_gacha_history` holds the
+# newest one to it. Where the list leaves a day between two banners, a
+# pull on it belongs to neither and stays unknown.
 RELEASE_BANNERS = (
     ("gacha_pickup_combatant_1062", "gacha_pickup_supporter_30045",
      "2025-10-22", "2025-11-11"),                   # Haru & Asteria
@@ -294,6 +295,14 @@ RELEASE_BANNERS = (
      "2026-09-09", "2026-09-30"),                   # Olga & Emilie
     ("gacha_pickup_combatant_30075_1", "gacha_pickup_supporter_30076_1",
      "2026-09-30", "2026-10-21"),                   # Sereniel & Peko, Seasonal
+    ("gacha_pickup_combatant_30134", "gacha_pickup_supporter_30135",
+     "2026-10-21", "2026-12-02"),                   # Rossweisse & Sig
+    ("gacha_pickup_combatant_30136", "gacha_pickup_supporter_30137",
+     "2026-11-11", "2026-12-02"),                   # Blazebell & Vivian
+    ("gacha_pickup_combatant_30138", "gacha_pickup_supporter_30139",
+     "2026-12-02", "2026-12-23"),                   # Dahlia & Edelyn
+    ("gacha_pickup_combatant_30142", "gacha_pickup_supporter_30143",
+     "2026-12-23", "2027-01-13"),                   # Ethea & Tonya
 )
 
 # The reruns, in the same shape. **Their changeover hour varies** -- one
@@ -311,6 +320,10 @@ RERUN_BANNERS = (
      "2026-09-22", "2026-10-13"),                   # Narja & Gaya
     ("gacha_pickup_combatant_30047_1", "gacha_pickup_supporter_30091_1",
      "2026-10-13", "2026-11-03"),                   # Nine & Alcea
+    ("gacha_pickup_combatant_30084_1", "gacha_pickup_supporter_30085_1",
+     "2026-11-03", "2026-11-24"),                   # Tiphera & Tiana
+    ("gacha_pickup_combatant_30097_1", "gacha_pickup_supporter_1025_1",
+     "2026-11-24", "2026-12-15"),                   # Rita & Ivy
 )
 
 CHANGEOVER_HOUR = 2        # UTC
@@ -1610,6 +1623,12 @@ def _skin_pool(records, read, counted=None):
     stats.first_partial = False
     stats.read_at = read if isinstance(read, str) else None
     pity = four = number = 0
+    # The game's own count: as `pity`, but **the packs bought before the
+    # guarantee began were gone over by its rule afterwards**, so a
+    # Super Rare's worth of them left the count, paid for in currency.
+    toward = 0
+    sure = next((held[3] for _pack, held in sorted(packs.items())
+                 if len(held) > 3 and held[3]), None)
     chances = set()
     ended = []                      # the guarantee each Super Rare had
     for record in records:
@@ -1626,6 +1645,8 @@ def _skin_pool(records, read, counted=None):
             pity += 1
             four += 1
             stars = SKIN_STARS.get((skins.get(res_id) or (None, None))[1])
+            toward = 0 if stars == 5 or (
+                at < GUARANTEE_FROM and toward + 1 == sure) else toward + 1
             if stars is None:
                 stats.unknown += 1
             elif stars == 5:
@@ -1652,7 +1673,7 @@ def _skin_pool(records, read, counted=None):
                 outcome=DUPLICATE if i < len(dup) and dup[i] else None,
                 source=record.get("from")))
     stats.pulls = number
-    stats.pity_now, stats.four_now = pity, four
+    stats.pity_now, stats.four_now = toward, four
     stats.game_pity = _counted_on(counted, entry.pulls)
     if records:
         stats.first_at = _int(records[0].get("createAt"))
@@ -1673,10 +1694,8 @@ def _skin_pool(records, read, counted=None):
             stats.luck_groups = list(groups.items())
             stats.luckier_than = luckier_than_across(stats.luck_groups)
             # With no Super Rare yet, what the next one takes.
-            now = next((held[3] for pack, held in sorted(packs.items())
-                        if len(held) > 3 and held[3]), None)
             each = [_flat_mean(five, guarantee)
-                    for guarantee in ended or [now]]
+                    for guarantee in ended or [sure]]
             stats.expected_pity = sum(each) / len(each)
         # A Super Rare does not reset the Rares' count, as a 5-star does
         # not reset a Rescue's 4-stars'.

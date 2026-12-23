@@ -437,6 +437,9 @@ def _catalogue():
              "statuses": []},
             {"level": 4, "type": "BREAK_TYPE_BATTLE_CS_ADD", "cards": ["c_9_temp"],
              "statuses": ["st_lb4"]},
+            # Its status is one a card puts on, so nothing is on from it.
+            {"level": 5, "type": "BREAK_TYPE_BATTLE_CS_CHANGE", "cards": [],
+             "statuses": ["st_lb2"]},
             {"level": 6, "type": "BREAK_TYPE_BATTLE_CS_ADD_OVERWRITE", "cards": [],
              "statuses": ["st_lb6"]}]},
     })
@@ -816,6 +819,10 @@ def _progress_report():
                    f"and their list), a card made at the start of battle made once. See "
                    f"`_progress_sources` in decks/turns.py and `status_cards` in "
                    f"decks/created.py.")
+    got = gives(5, {70: 1})
+    if got != want:
+        out.append(f"at Ego Manifestation 5, whose status a card puts on when played, "
+                   f"progress gives {got}, not what level 4 gives: {want}.")
     got = gives(6)
     if got != {"manifestation_6": (2, [])}:
         out.append(f"at Ego Manifestation 6, whose battle status replaces the levels "
@@ -1219,6 +1226,10 @@ FAULTS = [
      "the team's Desire points sum"),
     ("Inquiry's draw not noted", "decks.turns:_desire_notes",
      "if points.get(48, 0) >= INQUIRY_DRAW_AT:", "if False:", "Inquiry at 5 points"),
+    ("a status a card puts on read as on from the start",
+     "decks.turns:_progress_sources",
+     'if held["type"] in (BATTLE_STATUS, OVERWRITE):',
+     'if held["type"] != "BREAK_TYPE_CARD_R_SPARK":', "at Ego Manifestation 5"),
     ("a Potential node's upgrade ignored", "decks.turns:upgrades_of",
      'upgraded = catalogue.upgrades.get(card, {}).get("pot")', "upgraded = None",
      "with Potential 3.1 and Ego Manifestation 1"),

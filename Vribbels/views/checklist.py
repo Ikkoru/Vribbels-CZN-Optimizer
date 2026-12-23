@@ -4781,6 +4781,10 @@ def _basin(raw, now):
     So the numerator is the live season's and the denominator is the
     largest any season has reached, which a completed one states
     exactly. Both move to the season's real size as the rows arrive.
+
+    **A season under way with no row at all is one nobody has played**,
+    since every login lists every season that has any. The last one
+    played would read as this one finished.
     """
     seasons = raw.get(BASIN_FIELD)
     if not isinstance(seasons, dict) or not seasons:
@@ -4791,10 +4795,10 @@ def _basin(raw, now):
         return 0, None, 0
     total = max(len(rows) for rows in sized.values())
     name, _window = schedules.current(COUNTDOWNS["basin"], raw, now)
-    if name not in sized:
+    if name is None:
         # No schedule for it: the last season the account has rows for.
         name = max(sized)
-    done = sum(1 for row in sized[name].values()
+    done = sum(1 for row in sized.get(name, {}).values()
                if isinstance(row, dict) and row.get("score"))
     return done, total, _basin_claimed(raw, name)
 

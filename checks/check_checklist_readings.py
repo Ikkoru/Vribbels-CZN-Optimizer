@@ -1123,8 +1123,12 @@ def _run():
     # Two seasons at once and one figure on screen, so the row takes
     # the LEAST complete: a fresh season beside a finished one is work
     # left, and reporting the finished one would hide it.
-    def basin(*seasons, claimed=None):
+    def basin(*seasons, claimed=None, live=None):
         raw = _snapshot()
+        if live:
+            raw["event_schedules"] = {"HYPER_SPACE_SEASON": {
+                live: {"schedule_id": live, "start_time": now - 60,
+                       "end_time": now + 14 * 86400}}}
         raw["mission_seasson_entities"] = {
             f"hyperspace_02_{i}": {
                 f"content_{i}_{n:02d}": {"score": 1 if n <= done else 0}
@@ -1163,6 +1167,17 @@ def _run():
             f"{got!r}, not ('3/26', {TODO!r}). The row takes the LIVE "
             f"season, or the one with work left disappears behind the "
             f"one without.")
+    got = basin((26, 26), claimed=26, live="hyper_21")[:1]
+    if got != [("0/26", TODO)]:
+        failures.append(
+            f"a Basin season under way that nobody has played reads "
+            f"{got!r}, not ('0/26', {TODO!r}): the last season's "
+            f"finished tally stands in for it.")
+    got = basin((26, 26), claimed=26, live="hyperspace_02_0")[:1]
+    if got != [("26/26", DONE)]:
+        failures.append(
+            f"the Basin season under way, scored and claimed, reads "
+            f"{got!r}, not ('26/26', {DONE!r}).")
     got = _readings(_snapshot(), now)["basin"]
     if got != [(NO_DATA, UNKNOWN)]:
         failures.append(
@@ -2888,6 +2903,9 @@ def _expiring(now):
 
 # What this check must catch, for `checks/faults.py`.
 FAULTS = [
+    ("a Basin season nobody has played read as the last one",
+     "views.checklist:_basin", "if name is None:",
+     "if name not in sized:", "that nobody has played"),
     ("the Great Rift's boss row not read",
      "views.checklist:_great_rift",
      "raw.get(GREAT_RIFT_FIELD),\n"

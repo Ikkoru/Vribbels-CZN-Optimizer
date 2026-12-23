@@ -11,6 +11,11 @@ This fork was branched from [Vorbroker/Vribbels-CZN-Optimizer](https://github.co
 
 ### Added
 
+- Galactic Disaster season 6: the Checklist's Weekly and Season rows, the Supply Store and the season's estimate follow its four parts, and the Galactic Disaster tab has its challenge pages.
+- Ethea and Tonya: their stats and names, Ethea's Potential 7 and Tonya's Critical Chance in the Optimizer. No Gear Score preset for Ethea yet.
+- Research and Proof and Night Sky Lotus in the Optimizer and the Memory Fragments tab's filters. Orb of Inhibition gains its new Critical Damage.
+- Epione tab: Ethea's counseling. Her scenarios always offer the same two openers, so the tab shows which to pick without a click.
+- Materials tab: Shortwave Capture Anchor, beside the other Rescue currencies. It isn't counted in Gacha Pulls, which is for Combatant Rescues.
 - Checklist: a Weekly row for Joint Operation: Core Break, the week's Operation Points against the top reward tier.
 - Checklist: Core Break's row in Events counts its achievements claimed, out of 21 on both pages.
 - Dahlia: a Gear Score preset, and her Potential 7 in her stats and score. Edelyn's Critical Chance and Thorough Protection's Critical Damage count in the Optimizer.
@@ -21,15 +26,23 @@ This fork was branched from [Vorbroker/Vribbels-CZN-Optimizer](https://github.co
 - Checklist: the season 5 estimate counts part 2's achievements and Great Rift records.
 - Checklist: the Integrated Supply Exchange's weekly shop is named Operation Records, as the game now names it.
 - Partner Ego texts follow the 2026.12.02 patch where it changed what they do: Eloise, Itsuku, Sophia, Erica, Eunie, Sig and Vivian.
+- Partner passive texts follow the 2026.12.23 patch: Anteia, Nyx, Solia, Kiara and Marin.
+- Checklist: Special Tactical Training counts its 36 runs over the whole event where the event has no daily limit.
 - Memory Fragments tab: a Units shortfall reads in runs of Growth - Unit - Difficulty 10, the patch's new top difficulty (48,000 Units a drop).
 - Epione tab: the list's columns are only as wide as their widest entry.
 - Stats & Gacha History tab: Card Skin Packs' Luck and Expected avg count the Super Rare the game now guarantees within 120 packs. Super Rares you got before the 2026.12.23 patch are judged without it. The row turns orange when the game counts packs that aren't in the history yet.
+- Stats & Gacha History tab: the Prism Module's row is named Prism Module Observation, as the game names it.
 
 ### Fixed
 
 - Galactic Disaster tab: where an achievement's options are on different Unidentified Areas of the same name, each option names its own after its words (`Unwavering Faith 1`, `Unwavering Faith 2`), and while you stand on one, the other's option is grey.
 - Galactic Disaster tab: an achievement for an object in the background of an Unidentified Area (`Check [Faustina's Diary]`) lights only on the Area that has the object, and shows the option leading to it.
 - Checklist: Events shows story chapters' star rows again, hidden since a game patch.
+- Checklist: Sortie: Beyond the Singularity's row no longer counts another Sortie event's rewards.
+- Checklist: a new Basin of Hyperspace season reads 0/26 until you play it, not the finished season before it.
+- Partner Ego texts: Tiana's showed `None` in place of its counts.
+- Stats & Gacha History tab: an imported history's pulls from Rossweisse's banner on find their rate-up again, so their 50/50s are counted.
+- Stats & Gacha History tab: a Combatant or Partner Rerun Rescue shows the game's own pity count.
 - Epione tab: counseling options read from the 2026.12.02 patch's client.
 - Stats & Gacha History tab: Great Rift Stats reads each season's own ranking shares from the game client, so season 5's Top% official and field size are right.
 

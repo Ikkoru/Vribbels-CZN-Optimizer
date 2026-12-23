@@ -1,15 +1,15 @@
 <!-- audience: claude -->
 # The Epione tab: counseling at the Epione Centre
 
-A combatant broken down by a Chaos run is counseled at the Epione Centre before it fights again. A counseling plays one of the combatant's three scenarios: it opens on a caption, offers two of the scenario's four OPENERS, and the opener picked offers its two FOLLOW-UPS. The two picked add up to the cure result. Every option pays a reward the first time it is picked (5 Crystals), each scenario's record pays once the scenario is first played (50) and all three records once more (150). The tab lists every combatant held with its options picked against its total, and shows the selected one's scenarios, every opener a card holding its follow-ups and the cure each leads to. Marking the two openers the game offers says which to pick.
+A combatant broken down by a Chaos run is counseled at the Epione Centre before it fights again. A counseling plays one of the combatant's three scenarios: it opens on a caption, offers two of the scenario's four OPENERS, or the only two a short scenario has (Ethea's, *A scenario of two openers*), and the opener picked offers its two FOLLOW-UPS. The two picked add up to the cure result. Every option pays a reward the first time it is picked (5 Crystals, 10 in a short scenario), each scenario's record pays once the scenario is first played (50) and all three records once more (150). The tab lists every combatant held with its options picked against its total, and shows the selected one's scenarios, every opener a card holding its follow-ups and the cure each leads to. Marking the two openers the game offers says which to pick.
 
-`Vribbels/epione.py` is the model, `Vribbels/ui/tabs/epione_tab.py` draws it, and `checks/check_epione.py` with a case in `check_tabs_build` hold both.
+`Vribbels/epione.py` is the model, `Vribbels/views/epione.py` words it, `Vribbels/ui_qt/epione_tab.py` and `Vribbels/ui/tabs/epione_tab.py` draw it, and `checks/check_epione.py`, `check_qt_epione` and a case in `check_tabs_build` hold them.
 
 ## Where each fact comes from
 
 | Fact | Source |
 | ---- | ------ |
-| A combatant's scenarios, each one's title, the line it opens on, its twelve options' words and the stability each adds | the client: `game_client.counseling`, shipped as `from_client.COUNSELING` (`docs/client_data.md`) |
+| A combatant's scenarios, each one's title, the line it opens on, its options' words and the stability each adds | the client: `game_client.counseling`, shipped as `from_client.COUNSELING` (`docs/client_data.md`) |
 | The options picked, and which of their rewards are claimed | the wire: `counseling_archive`, in the login's roster payload |
 | Who is broken down, and so counseled next | the wire: a roster row's `psychosis_id` |
 | Which scenario is being played, and which two openers are offered | nothing while it plays. The scenario and the two options picked reach the server only once the counseling ends, in its own request, and the opener offered beside the one picked never does (*How a counseling crosses the wire*). The player marks them on the tab |
@@ -17,9 +17,10 @@ A combatant broken down by a Chaos run is counseled at the Epione Centre before 
 ### The client's tables
 
 - `counseling_archive@counseling_archive`: a row per scenario (`<combatant>_<n>`), naming its story (`counseling_<combatant>_0<n>`), its title's text and its record's reward. `counseling_archive_set@counseling_archive_set`: a row per combatant, its three scenarios and the reward for all three.
-- `story_counseling@story`: the stories. Before build 196 the table was `story_counseling_<date>@story`, named for the patch that last wrote it; every one present is read, the undated last, and a story's newest row stands. A scenario's story holds its caption (the first `CAPTION` line, English in `text_en`) and its twelve options:
+- `story_counseling@story`: the stories. Before build 196 the table was `story_counseling_<date>@story`, named for the patch that last wrote it; every one present is read, the undated last, and a story's newest row stands. A scenario's story holds its caption (the first `CAPTION` line, English in `text_en`) and its options, twelve or, in a short scenario, six:
   - `choice` 1-4 the openers, two filed `SCORE_CHOICE_L` and two `SCORE_CHOICE_R`;
-  - 5-12 the follow-ups, each naming its opener in `use_choice`, one L and one R an opener: 5 and 6 opener 1's, 7 and 8 opener 2's, 9 and 10 opener 3's, 11 and 12 opener 4's.
+  - 5-12 the follow-ups, each naming its opener in `use_choice`, one L and one R an opener: 5 and 6 opener 1's, 7 and 8 opener 2's, 9 and 10 opener 3's, 11 and 12 opener 4's;
+  - in a short scenario `choice` 1 and 2 are the openers, one L and one R, 3 and 4 opener 1's follow-ups, 5 and 6 opener 2's.
 
   An option's `text_en` is `Label<br>Words`.
 - An option's wire id is its story's id and its number, `counseling_1003_01_5`. The newer combatants' lines (30115, 30117, 1012, 30134 on build 133) leave `link_story_choice_id` empty, so the id is built, never read.
@@ -118,7 +119,7 @@ python docs/chaos_runs_stress.py --write
 
 ## What the tab counts
 
-- **Completed** is the options picked, claimed or not, against twelve a scenario.
+- **Completed** is the options picked, claimed or not, against the twelve a scenario has, or a short one's six.
 - **A reward waiting**: an option picked and not claimed, a scenario played whose record is not claimed, or all three claimed without the set's. The combatant's count goes orange, its row in the list too, and its options waiting are orange on their cards.
 - **Left to earn**: the options not picked, the scenarios not played, and the set's reward while not taken.
 - A combatant awaiting counseling is red in the list, and its status line says so. **One newly broken down is selected**: a refresh finding a combatant awaiting that was not at the last one shows it, the first by name where a run broke down two.
@@ -145,8 +146,12 @@ E(nothing left) = 0
 
 **The tab takes a counseling to offer one opener of each side**, four pairs each as likely (`epione.PAIRING`, `ONE_PER_SIDE`): the client files two openers under the left button and two under the right, and nothing else says how the two are dealt. `ANY_TWO`, any two of the four, is the other reading, six pairs; it changes the counts and lets a card mark replace any earlier one instead of its side's. The maintainer has not yet seen which: two openers of one side offered together would settle it for `ANY_TWO`.
 
+### A scenario of two openers
+
+Ethea's (30142), on build 229, are the first: one opener a side, so both are offered every time and there is nothing to mark (`epione.only_pair`). No counseling of one whiffs while an option is left, and four show all of it. Its two cards share the row's width, the first of each side; the pick is green from the start and ends on `Pick this`, or once every option is picked on the best cure. The reader keeps a scenario of either shape and leaves any other out (`game_client.COUNSELING_SHAPES`), which leaves its combatant without counseling on the tab: `check_epione` holds it to every scenario the installed client files.
+
 ## The tab
 
-The list (`Combatant`, `Completed`, `Stress left`, `Apx. runs`) sorts by any heading, the gauge's columns the nearest a breakdown first; a letter jumps to a name. Each column is as wide as its widest heading or value (`EpioneTab._fit_columns`). To its right, the selected combatant's name and count, its status (awaiting counseling, Crystals left to earn, what waits to be claimed) and how to use the cards. Under it a row per scenario: its title in the same face, its options picked against twelve, the line it opens on, then four cards, the two left-button openers and, past a wider gap, the two right-button ones. A card opens on its opener's label, large and centred, with its words centred under it; then each follow-up, the cure its path gives before its label and its words on the line under. A cure is coloured by the Affinity its tier pays, best first: green, yellow, red, grey (90-110, 80-89, 70-79 and below 70 on build 133). Picked options are dimmed; options whose reward waits are orange.
+The list (`Combatant`, `Completed`, `Stress left`, `Apx. runs`) sorts by any heading, the gauge's columns the nearest a breakdown first; a letter jumps to a name. Each column is as wide as its widest heading or value (`EpioneTab._fit_columns`). To its right, the selected combatant's name and count, its status (awaiting counseling, Crystals left to earn, what waits to be claimed) and how to use the cards. Under it a row per scenario: its title in the same face, its options picked against its total, the line it opens on, then four cards (two for a scenario of two openers), the two left-button openers and, past a wider gap, the two right-button ones. A card opens on its opener's label, large and centred, with its words centred under it; then each follow-up, the cure its path gives before its label and its words on the line under. A cure is coloured by the Affinity its tier pays, best first: green, yellow, red, grey (90-110, 80-89, 70-79 and below 70 on build 133). Picked options are dimmed; options whose reward waits are orange.
 
 Clicking a card marks its opener offered, taking its side's mark from the other opener on that side; clicking it again unmarks it. Once one each side is marked, both cards end on their whiffs to come, the pick green with its follow-up. A combatant changing, or its options picked moving, unmarks them: the next counseling deals anew.

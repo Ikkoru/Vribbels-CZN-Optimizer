@@ -5898,7 +5898,7 @@ OPTIMIZER_ENTRIES = [
      _gap(lambda app: _by_text("Order Mode")(app).master.winfo_children()[1],
           _by_text("Order Mode"), "h"), "h"),
     ("Optimizer", "Order Mode -> its note", 14, RULE_HEADING_ELEMENT,
-     _gap(_by_text("Order Mode"), _by_text("Earlier names keep"), "h"),
+     _gap(_by_text("Order Mode"), _by_text("Earlier names can take"), "h"),
      "h"),
 ]
 
