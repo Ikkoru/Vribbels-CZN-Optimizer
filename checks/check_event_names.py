@@ -408,17 +408,22 @@ def _story_stars(gc):
                 "link_story_map_node_key": "node_%d" % number,
                 gc.STAR_LADDER: ladder}
 
-    def node(chapter_number, at, stem):
-        cells = {column: "%s_%d" % (stem, n)
-                 for n, column in enumerate(gc.STAR_CONDITIONS, start=1)}
-        return dict(cells, id="node_%d_%d" % (chapter_number, at))
+    def mission(battle, stem):
+        return dict({column: "%s_%d" % (stem, n)
+                     for n, column in enumerate(gc.STAR_CONDITIONS, start=1)},
+                    id=battle)
 
     got = gc.story_stars(_FakeClient({
         gc.STORY_CHAPTER_TABLE: [chapter(0, "none"),
                                  chapter(1, "disaster_s05_01"),
                                  chapter(2, "none")],
+        # A story node between the battles has no conditions.
+        gc.STORY_NODE_TABLE: [{"id": "node_1_18"}, {"id": "node_1_19"},
+                              {"id": "node_2_19"}],
         # The chapter after the patch's edge borrows the conditions.
-        gc.STORY_NODE_TABLE: [node(1, 19, "sim_01"), node(2, 19, "sim_01")],
+        gc.STAR_MISSIONS: [mission("node_1_19", "sim_01"),
+                           mission("node_2_19", "sim_01"),
+                           mission("event_node_2_03", "ev")],
         gc.STAR_REWARDS: [
             {"id": "disaster_s05_01_01", "total_star_count": "1"},
             {"id": "disaster_s05_01_02", "total_star_count": "3"}],
@@ -442,7 +447,7 @@ def _story_stars(gc):
             {"id": "event_chapter_30075_02", "number": "2", "name": "neg",
              "link_story_map_node_key": "event_node_2",
              gc.STAR_LADDER: "disaster_s05_01"}],
-        gc.EVENT_NODE_TABLE: [dict(node(2, 3, "ev"), id="event_node_2_03")],
+        gc.EVENT_NODE_TABLE: [{"id": "event_node_2_03"}],
     }, {"name_1": "Resolution", "neg": "Negotiation"}))
     disaster = ("disaster_s05", "DISASTER_SEASON")
     want = {
@@ -466,6 +471,67 @@ def _story_stars(gc):
                 f"a Node List's chapter opens on its day in the list, and "
                 f"one with no ladder is not listed."]
     return []
+
+
+def _operation_events(gc):
+    """A Joint Operation's event lists the achievements claimed once, in
+    their order, and not the week's tiers. Returns complaints."""
+    def reward(number, reset, key="core_s1"):
+        return {"id": f"{key}_{number}", "reset_type": reset}
+
+    got = gc.operation_events(_FakeClient({
+        gc.MULTIPLAY_ACHIEVEMENTS: [
+            reward(1, "RESET_WEEKLY"), reward(10, "RESET_NONE"),
+            reward(9, "RESET_NONE"), reward(1, "RESET_NONE", "core_s10")],
+        gc.MULTIPLAY_DEFINES: [
+            {"id": "multiplay_core_s1",
+             "multiplay_type": "MULTIPLAY_TYPE_CORE_BREAK",
+             "link_multiplay_achievement_key": "core_s1"}],
+        gc.EVENT_TABLE: [
+            _event("event_1", "a", type="EVENT_CORE_BREAK",
+                   link_event_schedule_id="event_core_break_1"),
+            _event("event_2", "b", type="EVENT_ARENA",
+                   link_event_schedule_id="event_arena_1")],
+    }, {}))
+    want = {"event_core_break_1": {"multiplay_core_s1": ["core_s1_9",
+                                                         "core_s1_10"]}}
+    if got != want:
+        return [f"the Joint Operations' events read {got}, not {want}: an "
+                f"event takes the operations of its type, each with the "
+                f"achievements that never reset."]
+    return []
+
+
+def _shipped_kept(gc):
+    """Every shipped event entry reaches its reader. An accessor drops
+    an entry of the wrong shape without a word, and with it the row: a
+    client patch moving a column fills the table with nothing."""
+    from game_data import from_client
+    out = []
+    for table, known in (("STORY_STARS", gc.known_story_stars),
+                         ("PAYMENT_EVENTS", gc.known_payment_events),
+                         ("TRAUMA_CODES", gc.known_trauma_codes),
+                         ("FREE_GACHAS", gc.known_free_gachas),
+                         ("LOGIN_REWARDS", gc.known_login_rewards),
+                         ("OPERATION_EVENTS", gc.known_operation_events)):
+        held = getattr(from_client, table)
+        lost = sorted(set(held) - set(known()))
+        if lost or not held:
+            out.append(f"from_client.{table} ships {len(held)} entries and "
+                       f"its accessor drops {lost}: their rows never show. "
+                       f"Has the client moved a column "
+                       f"`game_client.{table.lower()}` reads?")
+    chapters = from_client.STORY_STARS
+    newest = max((entry["owner"] for entry in chapters.values()
+                  if entry["group"] == gc.DISASTER_GROUP), default=None)
+    short = {key: len(entry["stars"]) for key, entry in chapters.items()
+             if entry["owner"] == newest and entry["total"]
+             and len(entry["stars"]) != entry["total"]}
+    if short:
+        out.append(f"the newest season's chapters ship {short} star "
+                   f"conditions, not the stars their last reward takes: the "
+                   f"row counts no star earned until its reward is claimed.")
+    return out
 
 
 def _accessors(gc):
@@ -979,6 +1045,8 @@ def run():
     failures.extend(_totals(gc))
     failures.extend(_feature_events(gc))
     failures.extend(_story_stars(gc))
+    failures.extend(_operation_events(gc))
+    failures.extend(_shipped_kept(gc))
     failures.extend(_accessors(gc))
     failures.extend(_late_read(gc))
     failures.extend(_cache(gc))
@@ -1015,6 +1083,18 @@ def run():
     return failures
 
 
+def _null_shipped_stars():
+    from game_data import from_client
+    for entry in from_client.STORY_STARS.values():
+        entry["stars"] = [None] * len(entry["stars"] or [None])
+
+
+def _drop_shipped_stars():
+    from game_data import from_client
+    for entry in from_client.STORY_STARS.values():
+        entry["stars"] = []
+
+
 # What this check must catch, for `checks/faults.py`.
 FAULTS = [
     ("a feature's event left unnamed", "game_client:event_names",
@@ -1043,8 +1123,20 @@ FAULTS = [
     ("a trial's `none` taken for a slot", "game_client:trial_slots",
      "and row[column] not in NO_LINK", "", "`none` is no slot"),
     ("a placeholder chapter's stars counted", "game_client:story_stars",
-     "if node.get(column) not in NO_LINK] if held else []",
-     "if node.get(column) not in NO_LINK]", "the story chapters' stars read"),
+     "if star not in NO_LINK + (None,)] if held else []",
+     "if star not in NO_LINK + (None,)]", "the story chapters' stars read"),
+    ("a battle with no conditions counted", "game_client:story_stars",
+     "if star not in NO_LINK + (None,)] if held else []",
+     "if star not in NO_LINK] if held else []",
+     "the story chapters' stars read"),
+    ("the week's tiers taken for an event's achievements",
+     "game_client:operation_events",
+     'if row.get("reset_type") == MULTIPLAY_KEPT]', "]",
+     "the Joint Operations' events read"),
+    ("a shipped chapter's conditions nulled", _null_shipped_stars, None,
+     None, "STORY_STARS ships"),
+    ("a shipped chapter's conditions lost", _drop_shipped_stars, None,
+     None, "star conditions, not the stars"),
     ("a chapter's gate ignored", "game_client:_disaster_stars",
      "gates.get((season, number),", "{}.get((season, number),",
      "the story chapters' stars read"),

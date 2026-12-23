@@ -37,12 +37,22 @@ SEASON = "disaster_s09"
 
 # ----------------------------------------------------------- the reader
 
+class _FakeArchive:
+    def __init__(self, tables, scenes):
+        self._scenes = {f"enact/{scene}/{scene}.setting": held
+                        for scene, held in scenes.items()}
+        self.files = {**{f"db/{name}.db": None for name in tables},
+                      **self._scenes}
+
+    def read(self, name):
+        return self._scenes[name]
+
+
 class _FakeClient:
     """Just enough of `game_client.Client` for `disaster_challenges`."""
 
-    def __init__(self, tables, text):
-        self.archive = type("A", (), {"files": {
-            f"db/{name}.db": None for name in tables}})()
+    def __init__(self, tables, text, scenes=None):
+        self.archive = _FakeArchive(tables, scenes or {})
         self._tables, self._text = tables, text
 
     def rows(self, name):
@@ -81,6 +91,10 @@ CLIENT_TEXT = {
         "Obtain legendary equipment Hammer",
     "disaster_achievement@desc@disaster_s09_204":
         "Check [Diary] in Unidentified Area [Long Road] with Nine",
+    "disaster_achievement@desc@disaster_s09_206":
+        "Check [Letter] in Unidentified Area [Long Road]",
+    "disaster_achievement@desc@disaster_s09_207":
+        "Check [Log] in Unidentified Area [Long Road]",
     "char_base@name@1001": "Nine", "char_base@name@1002": "Diary",
     "char_base@name@1003": "Lon",
     "achievement_category_disaster_collection": "Mission Records",
@@ -113,8 +127,8 @@ CLIENT_TABLES = {
         _row("disaster_s09_010", "penalty", 1, achievement_type="default",
              schedule_link_condition_schedule_id="event_disaster_009_penalty_2"),
         # Five ways to an Event: an option, a step reached by the second
-        # way on, Equipment an option pays, an inspected object, and an
-        # Event entered.
+        # way on, Equipment an option pays, an inspected object no scene
+        # lists, and an Event entered.
         _row("disaster_s09_201", "disaster_ingame", 2,
              condition_type="ENCOUNTER_CHOICE__ID",
              opt_1_multiple_link="[uk_a_s2]"),
@@ -130,6 +144,13 @@ CLIENT_TABLES = {
         _row("disaster_s09_205", "disaster_ingame", 6,
              condition_type="ENTER_ENCOUNTER__ID",
              opt_1_multiple_link="[uk_b]"),
+        # Objects a scene lists: one in an Event's, one in a step's.
+        _row("disaster_s09_206", "disaster_ingame", 7,
+             condition_type="ENCOUNTER_CHOICE__ID",
+             opt_1_multiple_link="[i_uk_s2]"),
+        _row("disaster_s09_207", "disaster_ingame", 8,
+             condition_type="ENCOUNTER_CHOICE__ID",
+             opt_1_multiple_link="[i_uk_s3]"),
     ],
     "encounter(disaster)@encounter": [
         {"id": "uk_a", "name": "encounter@name@uk_a"},
@@ -209,13 +230,19 @@ CLIENT_TABLES = {
          "info_desc_2": "codex_uk_b"}],
 }
 CLIENT_TEXT["codex_uk_b"] = "Road Two"
+# The scenes' own files, one of them not one this can read.
+CLIENT_SCENES = {
+    "uk_a": b"\x00not a scene",
+    "uk_a-2": b'{"interactors": [{"id": "i_uk_s3"}, {"icon": "NONE"}]}',
+    "uk_b": b'{"props": [], "interactors": [{"id": "i_uk_s2"}]}',
+}
 
 
 def _reader_failures():
     import game_client
     out = []
     read = game_client.disaster_challenges(
-        _FakeClient(CLIENT_TABLES, CLIENT_TEXT))
+        _FakeClient(CLIENT_TABLES, CLIENT_TEXT, CLIENT_SCENES))
     if set(read) != {"disaster_s08", SEASON}:
         out.append(f"the reader kept seasons {sorted(read)}, not the "
                    f"{game_client.CHALLENGE_SEASONS_KEPT} newest by number "
@@ -270,8 +297,13 @@ def _reader_failures():
              "Equipment is tied to the options whose effect pays it, through "
              "encounter_reward"),
             ("disaster_s09_204", ["uk_a", "uk_b"], [],
-             "an interactor links no Event, so every Event of the name its "
-             "words give is its Event"),
+             "an interactor links no Event, so where no scene lists it "
+             "every Event of the name its words give is its Event"),
+            ("disaster_s09_206", ["uk_b"], [],
+             "an object is on the one variant whose scene lists it"),
+            ("disaster_s09_207", ["uk_a"], ["Walk on"],
+             "an object in a step's scene is on the step's Event, behind "
+             "the button reaching the step"),
             ("disaster_s09_205", ["uk_b"], [],
              "an Event entered has no option to pick")):
         got = by_id.get(rid) or {}
@@ -861,12 +893,20 @@ FAULTS = [
      'r.get("link_encounter_id") or "", _figure(r.get("order")) or 0)):',
      'r.get("link_encounter_id") or "", 0)):', "disaster_s09_202 read"),
     ("a step's Event left as the step", "game_client:_challenge_event",
-     'event, _, step = link.partition("-")\n            where.append(event)',
-     'event, _, step = link.partition("-")\n            where.append(link)',
+     'event, _, step = link.partition("-")\n        where.append(event)',
+     'event, _, step = link.partition("-")\n        where.append(link)',
      "disaster_s09_202 read"),
     ("an award not traced", "game_client:_challenge_events",
      "awards.setdefault(paid, []).append(row[\"id\"])", "pass",
      "disaster_s09_203 read"),
+    ("an object's scene not read", "game_client:_challenge_event",
+     'for scene in events["objects"].get(link) or ()]',
+     "for scene in ()]", "disaster_s09_206 read"),
+    ("an object in a step taken for one in its Event",
+     "game_client:_challenge_events",
+     'objects.setdefault(held, []).append(row["id"])',
+     'objects.setdefault(held, []).append(row["id"].partition("-")[0])',
+     "disaster_s09_207 read"),
     ("an interactor's Event not read off the words",
      "game_client:_challenge_event", "if not where and named:", "if False:",
      "disaster_s09_204 read"),

@@ -1877,14 +1877,18 @@ def _final_reward(raw, name):
     return taken or known, taken
 
 
-def _event_missions(raw, name, _window, _now):
+def _event_missions(raw, name, _window, now):
     """[(words, state)] for an event scored by its own missions, by its
     story chapter's episodes where it is one (`_story_progress`), by
     its tiers where it is a payment event (`_payment_progress`), by its
-    gifts where it hands them out at once (`_gift_progress`), or by its
-    pulls where it gives free Rescues (`_free_pull_progress`)."""
+    gifts where it hands them out at once (`_gift_progress`), by its
+    pulls where it gives free Rescues (`_free_pull_progress`), or by its
+    achievements where a Joint Operation runs under it
+    (`_operation_progress`)."""
     return (_payment_progress(raw, name) or _gift_progress(raw, name)
-            or _free_pull_progress(raw, name) or _story_progress(raw, name)
+            or _free_pull_progress(raw, name)
+            or _operation_progress(raw, name, now)
+            or _story_progress(raw, name)
             or _event_progress(raw, name))
 
 
@@ -1953,6 +1957,29 @@ def _free_pull_progress(raw, name):
     return [("%d/%d" % (taken, pulls),
              DONE if taken >= pulls else
              TODO if issued > taken else CYCLE_DONE)]
+
+
+def _operation_progress(raw, name, now):
+    """[(words, state)] for the event a Joint Operation runs under, or
+    [] for any other, or where the snapshot holds none of its table.
+
+    **Achievements claimed against the client's achievements**
+    (`game_client.known_operation_events`), Core Break's Records and
+    Co-op pages together: they never reset and go with the event, so the
+    row is red until every one is claimed. The weekly Operation Points
+    are the Weekly column's (`_operation_points`)."""
+    operations = game_client.known_operation_events().get(name)
+    if operations is None:
+        return []
+    live = next((operation for operation, _window in schedules.all_live(
+        MULTIPLAY_GROUP, raw, now) if operation in operations), None)
+    rows = _operation_rows(raw, live)
+    if live is None or rows is None:
+        return []
+    rewards = operations[live]
+    taken = sum(1 for reward in rewards if isinstance(
+        rows.get(reward), dict) and rows[reward].get("complete_time"))
+    return [("%d/%d" % (taken, len(rewards)), _done(taken >= len(rewards)))]
 
 
 def _event_trauma(raw, name, window, now):
@@ -3531,9 +3558,10 @@ GREAT_RIFT_TARGET = 600000
 # weekly record uses `WEEK_STAMP`.
 GREAT_RIFT_WEEK_STAMP = "score_week_id"
 
-# A Joint Operation's weekly Operation Points: `{operation: {res_id:
-# row}}`, the operation the `MULTIPLAY_SEASON` window running. Each of
-# the week's reward tiers is a row whose `score` is the week's points,
+# A Joint Operation's achievements: `{operation: {res_id: row}}`, the
+# operation the `MULTIPLAY_SEASON` window running. Those claimed once
+# are its event's (`_operation_progress`), the rest the week's Operation
+# Points. Each of the week's reward tiers is a row whose `score` is the week's points,
 # all of them alike, and whose `issued_time` says which week they are:
 # a row from before the weekly reset is last week's, and the week has
 # none yet. The tiers are the client's `MULTI_WEEKLY_POINT` rows
@@ -4803,6 +4831,22 @@ def _operation_tiers(operation):
             if str(res_id).startswith(key)}
 
 
+def _operation_rows(raw, operation):
+    """{res_id: row} for `operation`'s achievements, or None where the
+    snapshot holds no table of them. See `MULTIPLAY_FIELD`."""
+    table = (raw or {}).get(MULTIPLAY_FIELD)
+    if not isinstance(table, dict):
+        return None
+    rows = table.get(operation)
+    if isinstance(rows, dict):
+        return rows
+    # A snapshot may hold the login's table as the wire sends it, flat,
+    # {res_id: row}, each row naming its operation.
+    return {res_id: row for res_id, row in table.items()
+            if isinstance(row, dict)
+            and row.get("multiplay_id") == operation}
+
+
 def _operation_points(raw, now):
     """(the week's Operation Points, the week's full) for the Joint
     Operation running, the points None where no capture holds its
@@ -4812,15 +4856,9 @@ def _operation_points(raw, now):
         return None
     tiers = _operation_tiers(live)
     full = max(tiers.values(), default=0) or max(CORE_BREAK_TIERS.values())
-    table = raw.get(MULTIPLAY_FIELD)
-    if not isinstance(table, dict):
+    rows = _operation_rows(raw, live)
+    if rows is None:
         return None, full
-    rows = table.get(live)
-    if not isinstance(rows, dict):
-        # A snapshot may hold the login's table as the wire sends it,
-        # flat, {res_id: row}, each row naming its operation.
-        rows = {res_id: row for res_id, row in table.items()
-                if isinstance(row, dict) and row.get("multiplay_id") == live}
     started = shop_stock.period_start("weekly", raw, now)
     points = 0
     for res_id, row in rows.items():

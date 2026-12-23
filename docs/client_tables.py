@@ -170,6 +170,13 @@ def shipped_source(client, partners=None):
               for key, event in sorted(
                   game_client.login_rewards(client).items())]
     lines += ["}", "",
+              "# {schedule id: {operation id: [achievement id, ...]}}. See "
+              "game_client.operation_events.",
+              "OPERATION_EVENTS = {"]
+    lines += [f"    {key!a}: {event!a},"
+              for key, event in sorted(
+                  game_client.operation_events(client).items())]
+    lines += ["}", "",
               "# {chapter id: {'owner', 'group', 'number', 'name', 'opens', "
               "'stars', 'total'}}. See game_client.story_stars.",
               "STORY_STARS = {"]

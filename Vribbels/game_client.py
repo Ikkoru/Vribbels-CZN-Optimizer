@@ -77,7 +77,7 @@ GAMERES = Path("bin") / "appdata" / "cznlive" / "gameres"
 # reader that changes what it reads raises this: every install then
 # reads its client again once, rather than at the next patch.
 CACHE_FILE = "game_client.json"
-CACHE_FORMAT = 33
+CACHE_FORMAT = 34
 
 # The manifest layout this reads. A different version is a different
 # layout until shown otherwise.
@@ -237,12 +237,14 @@ FREE_GACHA_TABLE = "event_free_gacha@event_free_gacha"
 LOGIN_REWARD_DEFINES = "event_login_reward@event_login_reward_define"
 LOGIN_REWARD_ROWS = "event_login_reward@event_login_reward"
 LOGIN_REWARD_CONTENT = "EVENT_LOGIN_REWARD"
-# A Galactic Disaster story chapter's stars: `STORY_NODE_TABLE`'s battles
-# name a condition per star, and the chapter
+# A Galactic Disaster story chapter's stars: `STAR_MISSIONS` names a
+# condition per star for each of `STORY_NODE_TABLE`'s battles, under the
+# battle's own id, and the chapter
 # (`STORY_CHAPTER_TABLE`) names its reward ladder, `<its key>_<n>`, each
 # step's `total_star_count` the stars it takes. A chapter's gate is the
 # `condition_schedule` row `..._chapter_<number>`, and `open_main` opens
 # the one that has none.
+STAR_MISSIONS = "story_map_condition@story_map_mission"
 STAR_REWARDS = "story_map_collect_star_reward@story_map_collect_star_reward"
 STAR_LADDER = "link_story_map_collect_star_reward_key"
 STAR_CONDITIONS = tuple("mission_%d_link_story_map_condition_id" % n
@@ -297,6 +299,13 @@ RANK_SUBDIVISION = re.compile(r"^(.+_rank_best_\d+)_(\d+)$")
 # `weekly_point_max` beside it).
 MULTIPLAY_ACHIEVEMENTS = "multiplay_achievement@multiplay_achievement"
 MULTIPLAY_WEEKLY_POINT = "MULTI_WEEKLY_POINT"
+# The rest never reset: the operation's own achievements, claimed once.
+# An operation's define names its achievements' key and its type, and
+# the event it runs under is the `event@event` row of the same type.
+MULTIPLAY_DEFINES = "multiplay_define@multiplay_define"
+MULTIPLAY_TYPE = "MULTIPLAY_TYPE_"
+MULTIPLAY_EVENT_TYPE = "EVENT_"
+MULTIPLAY_KEPT = "RESET_NONE"
 OVERCLOCK_TABLE = "event_overclock@event_overclock"
 DISASTER_CONSTANTS = "disaster_constant_meta@disaster_constant_meta"
 # The passes Excursions and Counseling share: the town's base allowance,
@@ -1010,6 +1019,30 @@ def free_gachas(client):
     return out
 
 
+def operation_events(client):
+    """{schedule id: {operation id: [achievement id, ...]}} for every
+    event a Joint Operation runs under: the achievements claimed once,
+    the weekly Operation Points' tiers left out.
+
+    An event names no operation, only their type, so an event lists
+    every operation of its type and the reader takes the one running."""
+    rewards = [row for row in client.rows(MULTIPLAY_ACHIEVEMENTS)
+               if row.get("reset_type") == MULTIPLAY_KEPT]
+    kinds = {}
+    for row in client.rows(MULTIPLAY_DEFINES):
+        held = _in_order(_numbered(
+            rewards, row.get("link_multiplay_achievement_key")))
+        kind = row.get("multiplay_type") or ""
+        if held and kind.startswith(MULTIPLAY_TYPE):
+            kinds.setdefault(MULTIPLAY_EVENT_TYPE
+                             + kind.removeprefix(MULTIPLAY_TYPE),
+                             {})[row["id"]] = held
+    return {row["link_event_schedule_id"]: kinds[row["type"]]
+            for row in client.rows(EVENT_TABLE)
+            if row.get("type") in kinds
+            and row.get("link_event_schedule_id") not in NO_LINK + (None,)}
+
+
 def login_rewards(client):
     """{schedule id: {"define": its define's id, "rewards": [reward id,
     ...]}} for every special event's page of gifts handed out at once,
@@ -1056,6 +1089,7 @@ def story_stars(client):
     counted they would read that chapter's stars as its own."""
     texts = client.text()
     ladders = client.rows(STAR_REWARDS)
+    missions = {row.get("id"): row for row in client.rows(STAR_MISSIONS)}
 
     def entry(row, nodes, owner, group, opens):
         number = _figure(row.get("number"))
@@ -1065,10 +1099,11 @@ def story_stars(client):
             "name": STAR_ROW_NAME % (clean(texts.get(row.get("name")))
                                      or STAR_CHAPTER_NAME % number),
             "opens": opens,
-            "stars": [node.get(column) for node in _numbered(
+            "stars": [star for node in _numbered(
                 nodes, row.get("link_story_map_node_key"))
-                for column in STAR_CONDITIONS
-                if node.get(column) not in NO_LINK] if held else [],
+                for star in (missions.get(node["id"], {}).get(column)
+                             for column in STAR_CONDITIONS)
+                if star not in NO_LINK + (None,)] if held else [],
             "total": max((_figure(step.get("total_star_count")) or 0
                           for step in held), default=None)}
 
@@ -2259,8 +2294,11 @@ MONSTER_NAME = "monster@name@%s"
 # their `order`, reaches step n: `docs/disaster_challenges.md`.
 #
 # **An interactor's option links no Event and has no button words**: an
-# object in the Event's scene (`encounter(interactor)`). Its Event is
-# the one the achievement's words name, every variant of that name.
+# object in a scene (`encounter(interactor)`), looked at rather than
+# picked. The scene's own file (`ENCOUNTER_SCENE`) lists the objects in
+# it, which ties the object to one variant of an Event, or to a step of
+# it. Where no scene lists it, its Event is the one the achievement's
+# words name, every variant of that name.
 CHALLENGE_PICKS = ("ENCOUNTER_CHOICE__ID", "ENCOUNTER_CHOICE__ID_CHAR",
                    "DICE_ROLL_ENCOUNTER_SUCCESS__OPTION")
 CHALLENGE_GETS = ("GET_EQUIPMENT__ID", "GET_CARD__ID")
@@ -2270,6 +2308,7 @@ ENCOUNTER_OPTIONS = ("encounter(disaster)@encounter_option",
                      "encounter(interactor)@encounter_option")
 ENCOUNTER_EFFECTS = ("encounter(disaster)@encounter_option_eff",
                      "encounter(interactor)@encounter_option_eff")
+ENCOUNTER_SCENE = "enact/%s/%s.setting"
 ENCOUNTER_REWARDS = re.compile(r"encounter_reward\([^)]+\)@encounter_reward")
 ENCOUNTER_MOVES_ON = "Event Encounter:"
 ENCOUNTER_NAMED = re.compile(r"Unidentified Area \[([^\]]+)\]")
@@ -2410,7 +2449,9 @@ def _challenge_events(client, texts):
       sharing its name with another: an Unidentified Area comes in
       variants, `uk_404_s01_05a` and `_05b` both [Unwavering Faith],
       the codex's `Unwavering Faith 1` and `2`. One the codex lacks is
-      its name and its place among them by id.
+      its name and its place among them by id;
+    * `objects`: {interactor id: [the Events and steps whose scene
+      holds it]}.
     """
     effects = {row["id"]: row for row in _rows_of(client, ENCOUNTER_EFFECTS)}
     pays = {row["id"]: _ids(row.get("reward_multiple_link"))
@@ -2440,8 +2481,10 @@ def _challenge_events(client, texts):
         if clean(texts.get(effect.get("overview_eff_desc"))).startswith(
                 ENCOUNTER_MOVES_ON):
             steps.setdefault(event, []).append(row["id"])
-    named, variants = {}, {}
+    named, variants, objects = {}, {}, {}
     for row in _rows_of(client, (ENCOUNTER_TABLE,)):
+        for held in _scene_objects(client, row["id"]):
+            objects.setdefault(held, []).append(row["id"])
         events = named.setdefault(clean(texts.get(row.get("name"))), [])
         event = row["id"].partition("-")[0]
         if event not in events:
@@ -2451,7 +2494,21 @@ def _challenge_events(client, texts):
             for number, event in enumerate(sorted(events), 1):
                 variants[event] = codex.get(event) or f"{name} {number}"
     return {"options": options, "awards": awards, "steps": steps,
-            "named": named, "variants": variants}
+            "named": named, "variants": variants, "objects": objects}
+
+
+def _scene_objects(client, scene):
+    """The ids of the objects to look at in an Event's scene, or a
+    step's; none for a scene the client lacks or this cannot read."""
+    path = ENCOUNTER_SCENE % (scene, scene)
+    if path not in client.archive.files:
+        return []
+    try:
+        held = json.loads(client.archive.read(path)).get("interactors")
+    except (OSError, ValueError, AttributeError):
+        return []
+    return [one["id"] for one in held or ()
+            if isinstance(one, dict) and one.get("id")]
 
 
 def _challenge_event(row, words, events):
@@ -2459,22 +2516,26 @@ def _challenge_event(row, words, events):
     buttons to pick there, the Events each button is on), off
     `_challenge_events`'s `events`. All three empty for a row no Event
     serves. One button's words can stand on several Events, a variant
-    each."""
+    each. An object in a step's scene is reached by the button moving
+    the Event on to the step, so that button is the one to pick."""
     kind = row.get("condition_type")
     links = _ids(row.get("opt_1_multiple_link"))
-    picks, where = [], []
+    picks, where, scenes = [], [], []
     if kind in CHALLENGE_PICKS:
         picks += links
+        scenes = [scene for link in links
+                  for scene in events["objects"].get(link) or ()]
     elif kind in CHALLENGE_GETS:
         for link in links:
             picks += events["awards"].get(link) or ()
     elif kind == CHALLENGE_ENTERS:
-        for link in links:
-            event, _, step = link.partition("-")
-            where.append(event)
-            ways = events["steps"].get(event) or ()
-            if step.isdigit() and 0 < int(step) <= len(ways):
-                picks.append(ways[int(step) - 1])
+        scenes = links
+    for link in scenes:
+        event, _, step = link.partition("-")
+        where.append(event)
+        ways = events["steps"].get(event) or ()
+        if step.isdigit() and 0 < int(step) <= len(ways):
+            picks.append(ways[int(step) - 1])
     options, on = [], {}
     for option in picks:
         event, label = events["options"].get(option, (None, ""))
@@ -2903,6 +2964,7 @@ def read_facts(install):
         "trauma_codes": trauma_codes(client),
         "free_gachas": free_gachas(client),
         "login_rewards": login_rewards(client),
+        "operation_events": operation_events(client),
         "story_stars": story_stars(client),
         "limits": limits(client),
         "story_chapters": story_chapters(client),
@@ -3272,6 +3334,17 @@ def known_login_rewards():
         (entry["define"], tuple(entry["rewards"]))
         if isinstance(entry.get("define"), str) and entry.get("rewards")
         and all(isinstance(r, str) for r in entry["rewards"]) else None))
+
+
+def known_operation_events():
+    """{schedule id: {operation id: (achievement id, ...)}}: the shipped
+    table, with what this machine's client says over it. See
+    `operation_events`."""
+    return _known("OPERATION_EVENTS", "operation_events", lambda entry: (
+        {operation: tuple(held) for operation, held in entry.items()}
+        if entry and all(isinstance(held, (list, tuple)) and held
+                         and all(isinstance(r, str) for r in held)
+                         for held in entry.values()) else None))
 
 
 def _star_shape(entry):

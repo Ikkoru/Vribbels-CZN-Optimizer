@@ -1,4 +1,4 @@
-"""The Checklist's Joint Operation: Core Break row, and what the capture
+"""The Checklist's Joint Operation: Core Break rows, and what the capture
 keeps for it.
 
 Every way this goes wrong prints a plausible figure:
@@ -63,7 +63,7 @@ def run():
     add_source_to_path()
     with no_shipped_limits():
         failures = _readings()
-    return failures + _capture()
+    return failures + _event_row() + _capture()
 
 
 def _readings():
@@ -129,6 +129,43 @@ def _readings():
             f"read {got!r}, not {want!r}: the client's "
             f"`MULTI_WEEKLY_POINT` rows (`multiplay_weekly`) are the "
             f"week's tiers where it states them.")
+    return failures
+
+
+def _event_row():
+    """The operation's event reads its achievements claimed once against
+    the client's, the week's tiers left out."""
+    import game_client
+    from views.checklist import DONE, TODO, _event_missions
+    failures = []
+
+    def claimed(*numbers, unclaimed=()):
+        return [dict(_tier(n, 5, NOW), complete_time=NOW) for n in numbers] \
+            + [_tier(n, 5, NOW) for n in unclaimed]
+
+    game_client.use({"operation_events": {"event_core_break_1": {
+        OPERATION: [f"core_break_s001_{n}" for n in (6, 7, 8)],
+        "multiplay_core_break_s002": ["core_break_s002_1"]}}})
+    try:
+        for raw, want, what in (
+                (_snapshot(claimed(1, 6, unclaimed=(7,))), [("1/3", TODO)],
+                 "one claimed, one met and one not begun"),
+                (_snapshot(claimed(6, 7, 8)), [("3/3", DONE)],
+                 "all three claimed"),
+                (dict(_snapshot(), multiplay_achievement_entities=_flat(
+                    claimed(6, 7))), [("2/3", TODO)],
+                 "two claimed in a table saved flat"),
+                (_snapshot(), [], "no capture holding the table"),
+                (_snapshot(claimed(6), window=False), [],
+                 "no operation running")):
+            got = _event_missions(raw, "event_core_break_1", WINDOW, NOW)
+            if got != want:
+                failures.append(
+                    f"with {what}, Core Break's event reads {got!r}, not "
+                    f"{want!r}: its row counts the running operation's "
+                    f"achievements claimed (`_operation_progress`).")
+    finally:
+        game_client.use(None)
     return failures
 
 
@@ -249,6 +286,15 @@ def _capture():
 
 
 FAULTS = [
+    ("the event's achievements unread", "views.checklist:_event_missions",
+     "            or _operation_progress(raw, name, now)\n", "",
+     "Core Break's event reads"),
+    ("an achievement met counted as claimed",
+     "views.checklist:_operation_progress",
+     'rows[reward].get("complete_time")', 'rows[reward].get("score")',
+     "one met and one not begun"),
+    ("a flat table unread", "views.checklist:_operation_rows",
+     'and row.get("multiplay_id") == operation', "and False", "saved flat"),
     ("last week's rows read", "views.checklist:_operation_points",
      "if _is_count(issued) and issued < started:", "if False:",
      "last week's 5000"),
@@ -296,7 +342,4 @@ FAULTS = [
      "            self.multiplay_achievements = _by_operation(held)",
      "            self.multiplay_achievements = held",
      "regrouped by `multiplay_id`"),
-    ("a flat snapshot not read", "views.checklist:_operation_points",
-     '                if isinstance(row, dict) and row.get("multiplay_id") == live}',
-     "                if False}", "saved flat"),
 ]

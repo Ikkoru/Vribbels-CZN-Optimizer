@@ -12,6 +12,7 @@ This fork was branched from [Vorbroker/Vribbels-CZN-Optimizer](https://github.co
 ### Added
 
 - Checklist: a Weekly row for Joint Operation: Core Break, the week's Operation Points against the top reward tier.
+- Checklist: Core Break's row in Events counts its achievements claimed, out of 21 on both pages.
 - Dahlia: a Gear Score preset, and her Potential 7 in her stats and score. Edelyn's Critical Chance and Thorough Protection's Critical Damage count in the Optimizer.
 - Epione tab: `Stress left` and `Apx. runs` columns, how far each Combatant is from a breakdown: the stress it can still take, and roughly how many successful Chaos runs at its average. While capturing, both move at the end of each Chaos run, and a counseling empties the gauge. The capture now keeps each Chaos run's stress per member; `docs/chaos_runs_stress.py --write` fills it in for runs filed earlier from the debug captures.
 
@@ -26,6 +27,8 @@ This fork was branched from [Vorbroker/Vribbels-CZN-Optimizer](https://github.co
 ### Fixed
 
 - Galactic Disaster tab: where an achievement's options are on different Unidentified Areas of the same name, each option names its own after its words (`Unwavering Faith 1`, `Unwavering Faith 2`), and while you stand on one, the other's option is grey.
+- Galactic Disaster tab: an achievement for an object in the background of an Unidentified Area (`Check [Faustina's Diary]`) lights only on the Area that has the object, and shows the option leading to it.
+- Checklist: Events shows story chapters' star rows again, hidden since a game patch.
 - Epione tab: counseling options read from the 2026.12.02 patch's client.
 - Stats & Gacha History tab: Great Rift Stats reads each season's own ranking shares from the game client, so season 5's Top% official and field size are right.
 
