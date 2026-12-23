@@ -23,6 +23,7 @@ What changes every patch and the server never sends. A row marked *below* has mo
 | a free-Rescue event's row and its pulls in all | `free_gachas` | the same |
 | a special event's gift page and its gifts | `login_rewards` | the same |
 | the achievements of a Joint Operation's event that never reset, by operation | `operation_events` | the event's row |
+| the dispatch of each Galactic Disaster season with a Workshop, and the Research Data each slot after the first opens at | `dispatches` | the Dispatch for Ingredients row |
 | the episodes of each event that is a story chapter | `story_chapters` | its Progress |
 | what each daily and weekly task counts to and pays toward the day's or week's Activity | `daily_tasks`, `weekly_tasks` | the two Activity rows |
 | the maximums every other Checklist row counts up to | `limits` | *below* |

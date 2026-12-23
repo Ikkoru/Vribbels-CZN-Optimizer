@@ -1307,6 +1307,17 @@ def _card_skin_guarantee(gh, root, failures):
             or len(log) != markers:
         failures.append("a login whose count had not moved rewrote the Gacha "
                         "History, turning its backup over for nothing.")
+    # A pull's reply restates the count, as
+    # `websocket_debug_20261223_181409` has it: 28 at the login, 33 after
+    # five packs.
+    _send(addon, _skin_ask(7, "gacha_run", id=two, count=3),
+          dict(SKIN_PULL, qid=7, service_server_time=since + 9100,
+               pity_sr_count=31))
+    store = json.loads(path.read_text(encoding="utf-8"))
+    if store.get("skin_pity") != {"count": 31, "at": since + 9100}:
+        failures.append(f"after a pull whose reply counts 31 the file holds "
+                        f"{store.get('skin_pity')}: a pull's reply restates "
+                        f"the count, and is newer than the login's.")
 
 
 # ------------------------------------------------------------ real data
@@ -1462,6 +1473,9 @@ FAULTS = [
     ("the login's count not kept", "capture.addon:Addon",
      'or "card_skin_gacha_info_list" in data:', "or False:",
      "the login's count of Card Skin pulls"),
+    ("a pull's own count unread", "capture.addon:Addon",
+     '            counts = {data.get("pity_sr_count")}', "            pass",
+     "after a pull whose reply counts"),
     ("an unmoved count written again", "capture.addon:Addon",
      'store["skin_pity"].get("count") != counted:', "True:",
      "a login whose count had not moved"),

@@ -1685,6 +1685,46 @@
       "avg_mult_buff_pct": 124,
       "avg_add_buff_pct": 25,
       "element_override": null
+    },
+    "30142": {
+      "name_hint": "Ethea",
+      "optimize_for_level": null,
+      "extra_pct": 0,
+      "dot_pct": 0,
+      "fracture_pct": 0,
+      "atk_def_split": 100,
+      "shielding_healing_weight": 80,
+      "force_main": {
+        "slot4_hp": false,
+        "slot5_hp": false,
+        "slot6_hp": false,
+        "slot6_ego": false
+      },
+      "have_at_least": {
+        "ATK": 0,
+        "DEF": 0,
+        "HP": 0,
+        "Ego": 0,
+        "CRate": 0,
+        "CDmg": 0,
+        "Extra DMG%": 0,
+        "DoT%": 0
+      },
+      "sets_selected": [
+        7,
+        25,
+        32
+      ],
+      "max_flex_slots": 4,
+      "set_effect_pcts": {
+        "25": 100,
+        "27": 100,
+        "32": 100
+      },
+      "avg_card_dmg_pct": 120,
+      "avg_mult_buff_pct": 0,
+      "avg_add_buff_pct": 0,
+      "element_override": null
     }
   }
 }

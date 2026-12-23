@@ -42,8 +42,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import replay_log
 
-# A field whose value signs the account in, by its key.
-SECRET = re.compile(r"token|cookie|session|password|device_id|uuid|sign",
+# A field whose value signs the account in, by its key: a `sign`ature, not an
+# `assignment`.
+SECRET = re.compile(r"token|cookie|session|password|device_id|uuid|(?<!as)sign",
                     re.IGNORECASE)
 BLANK = "<blanked>"
 

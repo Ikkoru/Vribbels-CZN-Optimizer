@@ -157,17 +157,17 @@ From client build 229 three of the fields carry **Nebula Distortion's Singularit
 
 #### The Workshop
 
-Galactic Disaster season 6's own content (`ds06_workshop`): cooking, a daily dispatch for ingredients, a ladder of Workshop levels, and story notes. **The login says nothing of the dispatch**: it comes only when the Workshop's page is opened, or a dispatch is sent.
+Galactic Disaster season 6's own content (`ds06_workshop`): cooking, a daily dispatch for ingredients, a ladder of Workshop levels, and story notes. **The login says nothing of the dispatch**: it comes only when the Workshop's page is opened, or a dispatch is sent. The Checklist reads the slots (`docs/events.md`, *Members so far*); nothing reads the rest.
 
 | Field | Arrives with | Holds |
 | ----- | ------------ | ----- |
 | `workshop` | `workshop_assignment/get_assignment_slot_list`, `cooking/get_bookmark` | `reroll_day_id` and `free_reroll_count`: the day's free Search Agains, three a day by the client's `workshop_assignment_define` |
-| `slot_list`, `slot` | `get_assignment_slot_list`, `open_assignment_slot`, `set_assignment_leader`, `start_assignment` | a dispatch slot each: `slot_num`, `candidate_area_res_ids` the two sites offered, `leader_res_id`, and once sent `area_res_id` and `assignment_day_id`, the game's day (`weekly_reset.day_index`) it was sent on; 0 before. No row until the slot is first opened; the client gates slots 2 and 3 behind `ds06_mis_leader_slot_1` and `_2` |
+| `slot_list`, `slot` | `get_assignment_slot_list`, `open_assignment_slot`, `set_assignment_leader`, `start_assignment`, `receive_assignment_result` | a dispatch slot each: `slot_num`, `candidate_area_res_ids` the two sites offered, `leader_res_id`, and once sent `area_res_id` and `assignment_day_id`, the game's day (`weekly_reset.day_index`) it was sent on; 0 before. No row until the slot is first opened; the client gates slots 2 and 3 behind `ds06_mis_leader_slot_1` and `_2` |
 | `workshop_progress_mission_entities`, `workshop_progress_entities` | `mission/get_list` | the Workshop levels' missions and the levels claimed, by their names; empty in the one login held, from before any was done. The client's ladder is ten levels (`workshop@workshop_progress_step`) of 62 missions |
 | `note_info_map` | `workshop/assign_story_note`, `workshop/view_story_note` | the story notes, each with its `view_time` |
 | `recipe_record_list` | `cooking/get_recipe_record_list` | the dishes made; empty so far |
 
-What a dispatch's collection sends is in no capture yet.
+Collecting (`receive_assignment_result`) answers every dispatch at once: a `reward_list` row per slot with its site, leader, `event_res_id`, `is_great_success`, `items` and `great_items`, the `slot_list` emptied (`area_res_id` blank, `assignment_day_id` 0), and the items under `add_result`. The page offers it once the day after the dispatch has begun, at 18:00 UTC.
 
 #### The Display Case
 

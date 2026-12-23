@@ -1250,10 +1250,15 @@ def event_rows(raw, now=None):
 
 def _live_in(group, raw, now):
     """[(id, window)] for every event of `group` running now: its
-    schedules, or for `STORY_STARS_GROUP`, which has none, the chapters
-    open (`_open_chapters`)."""
+    schedules, or for a group of this program's own, which has none, the
+    chapters open (`_open_chapters`) and the live season's dispatch."""
     if group == STORY_STARS_GROUP:
         return _open_chapters(raw, now)
+    if group == DISPATCH_GROUP:
+        return [(name, window) for name, (owner, owners, *_rest)
+                in sorted(game_client.known_dispatches().items())
+                for season, window in schedules.all_live(owners, raw, now)
+                if season == owner]
     return list(schedules.all_live(group, raw, now))
 
 
@@ -2147,6 +2152,51 @@ def _event_stars(raw, name, _window, _now):
              _done(claimed >= total))]
 
 
+def _event_dispatch(raw, name, window, now):
+    """[(words, state)] for a Workshop's dispatches sent today, out of
+    the slots open.
+
+    FORCED DAILY: a slot takes one dispatch a day, its ingredients ready
+    at the daily reset, so a day with every slot sent is orange. One
+    sent on an earlier day still holds its slot until it is collected,
+    and counts as not sent. **On the season's LAST day there is nothing
+    to send**, the results landing after the end: a slot with nothing to
+    collect is done, and the row goes green.
+
+    **The slots open are counted from below**: the first, and one for
+    each count of Research Data reached (the client's), read off the
+    Workshop mission that counts it and off what is held, neither of
+    which can say too much; or every slot the wire has shown, where that
+    is more. The wire shows no slot before it is first opened.
+
+    With no slot ever captured the row reads no data: only the
+    Workshop's own page states them.
+    """
+    entry = game_client.known_dispatches().get(name)
+    if entry is None:
+        return []
+    _owner, _group, mission, item, opens = entry
+    raw = raw if isinstance(raw, dict) else {}
+    counted = [item_amounts.held(raw).get(item)] + [
+        row.get("score") for row in raw.get(DISPATCH_MISSIONS_FIELD) or ()
+        if isinstance(row, dict) and row.get("res_id") == mission]
+    research = max([n for n in counted if _is_count(n)] or [0])
+    held = (raw.get(DISPATCH_FIELD) or {}).get(name) or {}
+    rows = [row for row in held.values() if isinstance(row, dict)]
+    slots = max(1 + sum(1 for takes in opens if research >= takes),
+                len(rows))
+    if not rows:
+        return _one("%s/%d" % (NO_DATA, slots), UNKNOWN)
+    today = weekly_reset.day_index(now)
+    out = [row.get("assignment_day_id") for row in rows
+           if row.get("area_res_id")]
+    last = _last_cycle(window, now)
+    done = (slots - sum(1 for day in out if day != today) if last
+            else sum(1 for day in out if day == today))
+    return _one("%d/%d" % (done, slots),
+                TODO if done < slots else DONE if last else CYCLE_DONE)
+
+
 def _payment_progress(raw, name):
     """[(words, state)] for a payment event, or [] for any other or
     where the snapshot holds no record of its claims.
@@ -2247,6 +2297,8 @@ EVENT_CATEGORIES = {
     "EVENT_TRAUMA_CODE": frozenset({TALLIED}),
     # The client lists a chapter's stars.
     "STORY_STARS": frozenset({TALLIED}),
+    # A dispatch a slot, every day of the season.
+    "WORKSHOP_DISPATCH": frozenset({FORCED_DAILY}),
 }
 
 
@@ -2316,6 +2368,7 @@ EVENT_READERS = {
     "LOBBY_COUNTDOWN": _event_countdown,
     "EVENT_TRAUMA_CODE": _event_trauma,
     "STORY_STARS": _event_stars,
+    "WORKSHOP_DISPATCH": _event_dispatch,
 }
 
 
@@ -2822,7 +2875,8 @@ EVENT_GROUPS = ("EVENT_SCHEDULE", "EVENT_COMBATANT_TRIAL",
                 "EVENT_NODELIST_PAGE", "EVENT_DAILY_CHECK",
                 "EVENT_RHYTHM_GAME", "EVENT_ARENA", "EVENT_OVERCLOCK",
                 "EVENT_TRAUMA_CODE", "EVENT_DISASTER_MARBLE",
-                "EVENT_OPERATION", "LOBBY_COUNTDOWN", "STORY_STARS")
+                "EVENT_OPERATION", "LOBBY_COUNTDOWN", "STORY_STARS",
+                "WORKSHOP_DISPATCH")
 
 # What an event row's key is built from.
 EVENT_KEY_PREFIX = "event:"
@@ -3031,6 +3085,16 @@ STARS_EARNED_FIELDS = {
 STARS_MOVED_FIELD = "story_map_condition"
 STARS_CLAIMED_FIELDS = ("chapter_reward_entities", "reward_entities")
 STORY_STARS_FALLBACK = 30
+
+# A Galactic Disaster season's Workshop dispatches, a group of this
+# program's own too, the season's window being theirs. The slots are
+# `{dispatch id: {slot number: row}}`, kept by the capture from the
+# Workshop's page (`capture/addon.py`, `_read_workshop`); the missions
+# the login's rows, one of which counts the Research Data that opens a
+# slot. See `_event_dispatch`.
+DISPATCH_GROUP = "WORKSHOP_DISPATCH"
+DISPATCH_FIELD = "workshop_dispatch_slots"
+DISPATCH_MISSIONS_FIELD = "workshop_progress_mission_entities"
 
 # A countdown check-in's record: an `issued_limit_entities` row whose
 # `usable_time` and `expire_time` are the countdown's own window, with

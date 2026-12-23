@@ -39,6 +39,7 @@ EVENT_NAMES = {
     'disaster_s06_03': 'Chapter 3 - Stars',
     'disaster_s06_04': 'Chapter 4 - Stars',
     'disaster_s2_event_operation': 'Operation: Firebreak',
+    'ds06_assignment': 'Dispatch for Ingredients',
     'ds_s3_event_rhythm_game': 'Melody at the Highest Peak',
     'event_1': 'Invitation to a New Journey',
     'event_10': 'Virtual Tactical Simulation',
@@ -612,6 +613,11 @@ STORY_STARS = {
     'event_chapter_30093_01': {'owner': 'event_nodelist_004', 'group': 'EVENT_NODELIST_PAGE', 'number': 1, 'name': 'Khalia - Stars', 'opens': 0, 'stars': ['event_30093_1_condition_a_1', 'event_30093_1_condition_b_1', 'event_30093_1_condition_c_1', 'event_30093_1_condition_a_2', 'event_30093_1_condition_b_2', 'event_30093_1_condition_c_2', 'event_30093_1_condition_a_3', 'event_30093_1_condition_b_3', 'event_30093_1_condition_c_3', 'event_30093_1_condition_a_4', 'event_30093_1_condition_b_4', 'event_30093_1_condition_c_4', 'event_30093_1_condition_a_5', 'event_30093_1_condition_b_5', 'event_30093_1_condition_c_5', 'event_30093_1_condition_a_6', 'event_30093_1_condition_b_6', 'event_30093_1_condition_c_6', 'event_30093_1_condition_a_7', 'event_30093_1_condition_b_7', 'event_30093_1_condition_c_7', 'event_30093_1_condition_a_8', 'event_30093_1_condition_b_8', 'event_30093_1_condition_c_8'], 'total': 24},
     'event_chapter_30093_02': {'owner': 'event_nodelist_004', 'group': 'EVENT_NODELIST_PAGE', 'number': 2, 'name': 'Mev & Evie - Stars', 'opens': 2, 'stars': ['event_30093_2_condition_a_1', 'event_30093_2_condition_b_1', 'event_30093_2_condition_c_1', 'event_30093_2_condition_a_2', 'event_30093_2_condition_b_2', 'event_30093_2_condition_c_2', 'event_30093_2_condition_a_3', 'event_30093_2_condition_b_3', 'event_30093_2_condition_c_3', 'event_30093_2_condition_a_4', 'event_30093_2_condition_b_4', 'event_30093_2_condition_c_4', 'event_30093_2_condition_a_5', 'event_30093_2_condition_b_5', 'event_30093_2_condition_c_5', 'event_30093_2_condition_a_6', 'event_30093_2_condition_b_6', 'event_30093_2_condition_c_6', 'event_30093_2_condition_a_7', 'event_30093_2_condition_b_7', 'event_30093_2_condition_c_7', 'event_30093_2_condition_a_8', 'event_30093_2_condition_b_8', 'event_30093_2_condition_c_8', 'event_30093_2_condition_a_9', 'event_30093_2_condition_b_9', 'event_30093_2_condition_c_9'], 'total': 27},
     'event_chapter_30093_03': {'owner': 'event_nodelist_004', 'group': 'EVENT_NODELIST_PAGE', 'number': 3, 'name': 'Chloe - Stars', 'opens': 4, 'stars': ['event_30093_3_condition_a_1', 'event_30093_3_condition_b_1', 'event_30093_3_condition_c_1', 'event_30093_3_condition_a_2', 'event_30093_3_condition_b_2', 'event_30093_3_condition_c_2', 'event_30093_3_condition_a_3', 'event_30093_3_condition_b_3', 'event_30093_3_condition_c_3', 'event_30093_3_condition_a_4', 'event_30093_3_condition_b_4', 'event_30093_3_condition_c_4', 'event_30093_3_condition_a_5', 'event_30093_3_condition_b_5', 'event_30093_3_condition_c_5', 'event_30093_3_condition_a_6', 'event_30093_3_condition_b_6', 'event_30093_3_condition_c_6', 'event_30093_3_condition_a_7', 'event_30093_3_condition_b_7', 'event_30093_3_condition_c_7', 'event_30093_3_condition_a_8', 'event_30093_3_condition_b_8', 'event_30093_3_condition_c_8', 'event_30093_3_condition_a_9', 'event_30093_3_condition_b_9', 'event_30093_3_condition_c_9', 'event_30093_3_condition_a_10', 'event_30093_3_condition_b_10', 'event_30093_3_condition_c_10'], 'total': 30},
+}
+
+# {dispatch id: {'owner', 'group', 'mission', 'item', 'opens'}}. See game_client.dispatches.
+DISPATCHES = {
+    'ds06_assignment': {'owner': 'disaster_s06', 'group': 'DISASTER_SEASON', 'mission': 'ds06_mis_leader_slot', 'item': 3920050, 'opens': [350, 700]},
 }
 
 # {kind: figure or {id: figure}}: the Checklist's maximums. See game_client.limits.

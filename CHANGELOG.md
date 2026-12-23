@@ -12,7 +12,8 @@ This fork was branched from [Vorbroker/Vribbels-CZN-Optimizer](https://github.co
 ### Added
 
 - Galactic Disaster season 6: the Checklist's Weekly and Season rows, the Supply Store and the season's estimate follow its four parts, and the Galactic Disaster tab has its challenge pages.
-- Ethea and Tonya: their stats and names, Ethea's Potential 7 and Tonya's Critical Chance in the Optimizer. No Gear Score preset for Ethea yet.
+- Ethea and Tonya: their stats and names, Ethea's Potential 7 and Tonya's Critical Chance in the Optimizer, and a Gear Score preset for Ethea.
+- Checklist: Dispatch for Ingredients in Events, the Workshop's dispatches sent today out of the slots open. It is orange once all are sent, since they come back the next day. The game states them only on the Workshop's page, so the row fills once a capture has seen it opened.
 - Research and Proof and Night Sky Lotus in the Optimizer and the Memory Fragments tab's filters. Orb of Inhibition gains its new Critical Damage.
 - Epione tab: Ethea's counseling. Her scenarios always offer the same two openers, so the tab shows which to pick without a click.
 - Materials tab: Shortwave Capture Anchor, beside the other Rescue currencies. It isn't counted in Gacha Pulls, which is for Combatant Rescues.

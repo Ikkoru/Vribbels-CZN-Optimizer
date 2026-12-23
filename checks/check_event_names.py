@@ -509,6 +509,7 @@ def _shipped_kept(gc):
     from game_data import from_client
     out = []
     for table, known in (("STORY_STARS", gc.known_story_stars),
+                         ("DISPATCHES", gc.known_dispatches),
                          ("PAYMENT_EVENTS", gc.known_payment_events),
                          ("TRAUMA_CODES", gc.known_trauma_codes),
                          ("FREE_GACHAS", gc.known_free_gachas),

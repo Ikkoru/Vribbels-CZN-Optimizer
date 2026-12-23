@@ -680,6 +680,7 @@ def _finished_boxes_ask_only_where_it_is_open(tab):
     never = {str(name) for group in view.NOT_ASKED_GROUPS
              for name in held.get(group) or ()}
     never |= set(game_client.known_story_stars())
+    never |= set(game_client.known_dispatches())
     client = tab.raw.get(view.EVENT_CLIENT_FIELD) or {}
     want, carry, boxes = set(), set(), 0
     for col, _row, key, drawn, runs in _rows(tab):

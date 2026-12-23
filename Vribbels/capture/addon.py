@@ -103,6 +103,10 @@ RUN_ARCHIVES = ("chaos_complete_archive", "disaster_complete_archive")
 RUN_FINDS_DEPTH = 3
 RUN_FIND_PREFIXES = ("chaos_", "disaster_")
 
+# A Galactic Disaster Workshop's dispatch slots, {dispatch id: {slot
+# number: row}}, for the Checklist's row. See `_read_workshop`.
+DISPATCH_FIELD = "workshop_dispatch_slots"
+
 # The Joint Operations' achievements, {operation: {res_id: row}}, for
 # the Checklist's weekly Operation Points row; an operation's id opens
 # with the prefix. See `_note_multiplay`.
@@ -663,6 +667,8 @@ class Addon:
         # The Joint Operations' achievements, None until seen. See
         # `_note_multiplay`.
         self.multiplay_achievements = None
+        # The Workshop's dispatch slots. See `_read_workshop`.
+        self.dispatch_slots = {}
         # {table: {res_id: row}} -- the lifetime counters, the
         # Achievements screen and the daily tasks; and {table: {res_id:
         # condition_type}}, what each row COUNTS, learned as rows move
@@ -958,6 +964,12 @@ class Addon:
         held = previous.get(MULTIPLAY_FIELD)
         if isinstance(held, dict):
             self.multiplay_achievements = _by_operation(held)
+        # No login states these: only the Workshop's own page does.
+        held = previous.get(DISPATCH_FIELD)
+        if isinstance(held, dict):
+            self.dispatch_slots = {
+                str(name): dict(slots) for name, slots in held.items()
+                if isinstance(slots, dict)}
         held = previous.get("chaos_archive_entities")
         if isinstance(held, dict):
             self.chaos_codex = held
@@ -1350,6 +1362,7 @@ class Addon:
         self._read_lifetime(data)
         self._read_sortie_ladders(data)
         self._read_disaster_seasons(data)
+        self._read_workshop(data)
 
         # The challenge pages and the lists they count, for the Galactic
         # Disaster tab.
@@ -1866,7 +1879,8 @@ class Addon:
                     "story_trauma_code_event_entities",
                     "story_node_mission_disaster_entities",
                     "mission_event_node_list_story_node_entities",
-                    "chapter_reward_entities"):
+                    "chapter_reward_entities",
+                    "workshop_progress_mission_entities"):
             if isinstance(data.get(key), (dict, list)) and data[key]:
                 self.login_tables[key] = data[key]
                 self._save_pending = True
@@ -2659,6 +2673,26 @@ class Addon:
                             and s.get("res_id") == row["res_id"])] + [row]
                 self._save_pending = True
 
+    def _read_workshop(self, data):
+        # **The Workshop's dispatches, a row per slot**, for the
+        # Checklist's `Dispatch for Ingredients`. Opening the page
+        # answers with every slot (`slot_list`), so does collecting, and
+        # sending one with its own (`slot`). A sent slot names its site
+        # and the game's day it went (`assignment_day_id`); a collected
+        # one empties both. The day is what makes a kept row safe: a
+        # login says nothing of the slots, and one sent on an earlier
+        # day reads as not sent today. Known by the day's field, `slot`
+        # being a name any reply could use.
+        rows = data.get("slot_list")
+        for row in ((rows if isinstance(rows, list) else [])
+                    + [data.get("slot")]):
+            if (isinstance(row, dict) and "assignment_day_id" in row
+                    and row.get("res_id") is not None
+                    and row.get("slot_num") is not None):
+                self.dispatch_slots.setdefault(str(row["res_id"]), {})[
+                    str(row["slot_num"])] = row
+                self._save_pending = True
+
     # ------------------------------------------------ the gacha history
 
     def _merge_gacha(self, asked, data):
@@ -2815,10 +2849,11 @@ class Addon:
         its first page is what `skin_read` dates.
 
         The login's `card_skin/gacha_info` counts the pulls since the
-        last Super Rare, per pack on sale: `skin_pity` keeps the count
-        and the second it was read, where the packs agree on it. Written
-        only when it moved, so a login with no pull since leaves the
-        file and its backup alone."""
+        last Super Rare, per pack on sale, and a pull's reply restates
+        it: `skin_pity` keeps the count and the second it was read,
+        where the packs agree on it. Written only when it moved, so a
+        login with no pull since leaves the file and its backup
+        alone."""
         records = data.get("card_skin_gacha_history_list")
         records = records if isinstance(records, list) else None
         pulled = (self._skin_pull_record(asked[1], data)
@@ -2827,6 +2862,8 @@ class Addon:
         counts = {row.get("pity_sr_count") for row in
                   (info if isinstance(info, list) else ())
                   if isinstance(row, dict)}
+        if pulled is not None:
+            counts = {data.get("pity_sr_count")}
         counted = counts.pop() if len(counts) == 1 else None
         if not isinstance(counted, int):
             counted = None
@@ -4434,6 +4471,7 @@ class Addon:
             # The Joint Operations' achievements, for the Checklist's
             # weekly Operation Points.
             MULTIPLAY_FIELD: self.multiplay_achievements,
+            DISPATCH_FIELD: self.dispatch_slots or None,
             # What the recurring tasks stand at. The Checklist tab
             # reads `point_entity` and `mission_entities`; the rest are
             # written so a capture taken before anything needs them

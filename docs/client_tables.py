@@ -184,6 +184,13 @@ def shipped_source(client, partners=None):
               for key, chapter in sorted(
                   game_client.story_stars(client).items())]
     lines += ["}", "",
+              "# {dispatch id: {'owner', 'group', 'mission', 'item', "
+              "'opens'}}. See game_client.dispatches.",
+              "DISPATCHES = {"]
+    lines += [f"    {key!a}: {dispatch!a},"
+              for key, dispatch in sorted(
+                  game_client.dispatches(client).items())]
+    lines += ["}", "",
               "# {kind: figure or {id: figure}}: the Checklist's maximums. "
               "See game_client.limits.",
               "LIMITS = {"]

@@ -77,7 +77,7 @@ GAMERES = Path("bin") / "appdata" / "cznlive" / "gameres"
 # reader that changes what it reads raises this: every install then
 # reads its client again once, rather than at the next patch.
 CACHE_FILE = "game_client.json"
-CACHE_FORMAT = 38
+CACHE_FORMAT = 39
 
 # The manifest layout this reads. A different version is a different
 # layout until shown otherwise.
@@ -251,6 +251,19 @@ STAR_CONDITIONS = tuple("mission_%d_link_story_map_condition_id" % n
                         for n in (1, 2, 3))
 STAR_CHAPTER_TYPE = "disaster"
 DISASTER_GROUP = "DISASTER_SEASON"
+# A Galactic Disaster season's Workshop: the season
+# (`DISASTER_SEASONS`) names its power content, that the Workshop, and that its dispatch, whose slots after
+# the first each open on a count of the season's Research Data -- a
+# condition naming the Workshop mission that counts the item.
+SEASON_POWER = "link_disaster_season_power_content_id"
+POWER_CONTENTS = "disaster_season_power_content@disaster_season_power_content"
+WORKSHOP_POWER = "WORKSHOP"
+WORKSHOP_TABLE = "workshop@workshop"
+WORKSHOP_MISSIONS = "workshop@workshop_progress_mission"
+DISPATCH_TABLE = "workshop_assignment@workshop_assignment_define"
+DISPATCH_SLOT = re.compile(r"slot_(\d+)_link_unlock_condition_state_id")
+DISPATCH_MENU = "page_workshop_material"
+UNLOCK_CONDITIONS = "unlock_condition_state@unlock_condition_state"
 # A Node List's story chapters, the same shape in tables of their own.
 EVENT_CHAPTER_TABLE = "story_map(event)@story_map_chapter"
 EVENT_NODE_TABLE = "story_map(event)@story_map_node"
@@ -751,6 +764,9 @@ def event_names(client):
             names.setdefault(key, name)
     for key, chapter in story_stars(client).items():
         names.setdefault(key, chapter["name"])
+    for key in dispatches(client):
+        if menus.get(DISPATCH_MENU):
+            names.setdefault(key, menus[DISPATCH_MENU])
     trials = {}
     for row in client.rows(TRIAL_TABLE):
         trial = row.get("id") or ""
@@ -1122,6 +1138,46 @@ def story_stars(client):
             out[chapter] = entry(
                 row, nodes, define.get("id"), NODELIST_GROUP,
                 _figure(define.get("node_%s_day" % found.group(1))))
+    return out
+
+
+def dispatches(client):
+    """{dispatch id: {"owner": the Galactic Disaster season it runs in,
+    "group": that season's schedule group, "mission": the Workshop
+    mission counting the item that opens its slots, "item": that item,
+    "opens": [how many each slot after the first takes, ...]}} for every
+    season with a Workshop: a dispatch per slot a day."""
+    powers = {row.get("id"): row.get("power_content_multiple_link")
+              for row in client.rows(POWER_CONTENTS)
+              if row.get("power_content_type") == WORKSHOP_POWER}
+    workshops = {row.get("id"): row.get("link_workshop_assignment_define_id")
+                 for row in client.rows(WORKSHOP_TABLE)}
+    defines = {row.get("id"): row for row in client.rows(DISPATCH_TABLE)}
+    conditions = {row.get("id"): row
+                  for row in client.rows(UNLOCK_CONDITIONS)}
+    missions = {row.get("id"): row for row in client.rows(WORKSHOP_MISSIONS)}
+    out = {}
+    for season in client.rows(DISASTER_SEASONS):
+        name = workshops.get(powers.get(season.get(SEASON_POWER)))
+        define = defines.get(name)
+        if define is None:
+            continue
+        gates = [conditions.get(define[column])
+                 for _n, column in sorted(
+                     (int(found.group(1)), column) for column, found in (
+                         (c, DISPATCH_SLOT.fullmatch(c)) for c in define)
+                     if found)
+                 if define[column] not in NO_LINK + (None, "")]
+        mission = next((gate.get("condition_multiple_link")
+                        for gate in gates if gate), None)
+        items = _ids((missions.get(mission) or {}).get(
+            "opt_1_multiple_link"))
+        out[name] = {
+            "owner": season.get("id"), "group": DISASTER_GROUP,
+            "mission": mission,
+            "item": _figure(items[0]) if items else None,
+            "opens": [_figure((gate or {}).get("condition_value"))
+                      for gate in gates]}
     return out
 
 
@@ -3015,6 +3071,7 @@ def read_facts(install):
         "login_rewards": login_rewards(client),
         "operation_events": operation_events(client),
         "story_stars": story_stars(client),
+        "dispatches": dispatches(client),
         "limits": limits(client),
         "story_chapters": story_chapters(client),
         "item_names": {str(res_id): name for res_id, name
@@ -3429,6 +3486,27 @@ def known_story_stars():
     shipped table, with what this machine's client says over it. See
     `story_stars`."""
     return _known("STORY_STARS", "story_stars", _star_shape)
+
+
+def _dispatch_shape(entry):
+    opens = entry.get("opens")
+    if (isinstance(entry.get("owner"), str)
+            and isinstance(entry.get("group"), str)
+            and isinstance(entry.get("mission"), (str, type(None)))
+            and isinstance(entry.get("item"), (int, type(None)))
+            and isinstance(opens, (list, tuple))
+            and all(isinstance(figure, int) for figure in opens)):
+        return (entry["owner"], entry["group"], entry["mission"],
+                entry["item"], tuple(opens))
+    return None
+
+
+def known_dispatches():
+    """{dispatch id: (owner schedule, its group, the mission counting
+    what opens its slots, the item it counts, (how many each slot after
+    the first takes, ...))}: the shipped table, with what this machine's
+    client says over it. See `dispatches`."""
+    return _known("DISPATCHES", "dispatches", _dispatch_shape)
 
 
 def known_story_chapters():

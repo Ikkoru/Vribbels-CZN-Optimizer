@@ -1298,6 +1298,8 @@ class ChecklistTab(BaseTab):
         # A chapter's `30/30` in red is rewards to claim, not a ceiling
         # nothing proves: its claims say when it is done.
         not_asked |= set(game_client.known_story_stars())
+        # Nor is a day of dispatches: it comes back tomorrow.
+        not_asked |= set(game_client.known_dispatches())
         client = ((raw or {}).get(EVENT_CLIENT_FIELD) or {}
                   if isinstance(raw, dict) else {})
         out = {}
