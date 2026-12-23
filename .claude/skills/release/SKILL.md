@@ -1,6 +1,7 @@
 ---
 name: release
-description: Cut a release — refresh the season estimate from the Chaos runs, bump the version, close the CHANGELOG section, and write the release notes for players into .old/. Invoked by hand only. Anything typed after the command is read as part of the request: a version number, a theme for the release name, a step to skip.
+description: Cut a release — refresh the season estimate from the Chaos runs, bump the version, close the CHANGELOG section, and write the release notes for players into .old/. Invoked by hand only. Anything typed after the command is read as part of the request, such as a version number, a theme for the release name or a step to skip.
+disable-model-invocation: true
 ---
 
 # Release
@@ -9,21 +10,18 @@ description: Cut a release — refresh the season estimate from the Chaos runs, 
 
 **Read what was typed after the command before starting.** It is part of the request, not a comment — a version number, a release name, a step to skip, a section to leave alone. Say which of the steps below it changes, then run the rest as written. Where no version is given, ask; do not infer one from the last tag.
 
-The conventions are in `docs/repo_conventions.md`; this is the procedure and the judgement.
+The writing rules are `docs/repo_conventions.md`'s. This skill carries the ones that decide most cases, and names the section holding the rest where it needs them.
 
 ## Order
 
-Run the doc audit first (`/craft:doc-audit`, which reads `.claude/overlays/doc-audit.md`) — it moves facts between files, and doing it after the CHANGELOG pass means auditing prose you have just rewritten.
-
-1. Commit whatever is uncommitted before touching anything.
-2. Read the maintainer's edits to the last release, and ask what they leave unclear — see below. Asking first lets the answers arrive while the audit runs.
-3. Chaos runs — whether what a run pays has moved, and what the build cannot write itself. See below.
-4. The client's facts — `python docs/client_tables.py --ship --audit`, and review its diff: `game_data/from_client.py` and the `# client-based` lines of `game_data`'s own tables are what a player sees whose client the program cannot read (`docs/client_data.md`). A launch from source and the build run it too; what the audit lists is the maintainer's to settle before the release.
-5. Doc audit, `/craft:doc-audit`. At minimum, the sweeps.
-6. CHANGELOG pass — accuracy, then register.
-7. `version.py` — the version, `RELEASED_ON` (today, UTC) and `RELEASED_IN` (the Galactic Disaster season live today) — and the section header: `## [X.Y.Z] - <short release name>`, no date. The name is one or two themes, not a list. The two `RELEASED_` lines are what tell a player's program how stale its shipped Chaos figures have grown (`chaos_estimate.staleness`), so they move with every release, even one that measured nothing.
-8. `.old/RELEASE_NOTES_<X.Y.Z>.md` — a different document, see below — and `.old/CHANGELOG_<X.Y.Z>.md`, the section as delivered, which the next release diffs against (*The maintainer's edits*).
-9. `python checks/run_all.py`, then commit.
+1. Read the maintainer's edits to the last release, and ask what they leave unclear — see below. Asking first lets the answers arrive while the audit runs.
+2. Chaos runs — whether what a run pays has moved, and what the build cannot write itself. See below.
+3. The client's facts — `python docs/client_tables.py --ship --audit`, and review its diff: `game_data/from_client.py` and the `# client-based` lines of `game_data`'s own tables are what a player sees whose client the program cannot read (`docs/client_data.md`). A launch from source and the build run it too; what the audit lists is the maintainer's to settle before the release.
+4. Doc audit, `/craft:doc-audit`, which reads `.claude/overlays/doc-audit.md`. At minimum, the sweeps. It comes before the CHANGELOG pass because it moves facts between files: run after, it would audit prose you have just rewritten.
+5. CHANGELOG pass — accuracy, then register.
+6. `version.py` — the version, `RELEASED_ON` (today, UTC) and `RELEASED_IN` (the Galactic Disaster season live today) — and the section header: `## [X.Y.Z] - <short release name>`, no date. The name is one or two themes, not a list. The two `RELEASED_` lines are what tell a player's program how stale its shipped Chaos figures have grown (`chaos_estimate.staleness`), so they move with every release, even one that measured nothing.
+7. `.old/RELEASE_NOTES_<X.Y.Z>.md` — a different document, see below — and `.old/CHANGELOG_<X.Y.Z>.md`, the section as delivered, which the next release diffs against (*The maintainer's edits*).
+8. `python checks/run_all.py`, then commit.
 
 ## The maintainer's edits
 
@@ -37,7 +35,7 @@ Read the older versions' files too. An edit pass can stop partway, and the commi
 
 ## Chaos runs
 
-Run `python docs/chaos_runs.py --ship`, and read what it prints. `--ship` writes the newest season's `SHIPPED` entry in `Vribbels/chaos_estimate.py` between its `# chaos-runs block` markers, and `docs/client_tables.py --ship` the season's client-read terms in `SEASON_ESTIMATE` (`Vribbels/ui/tabs/checklist_tab.py`) between its `# client-season block` markers; the build runs both. What is left to judge:
+Run `python docs/chaos_runs.py --ship`, and read what it prints. `--ship` writes the newest season's `SHIPPED` entry in `Vribbels/chaos_estimate.py` between its `# chaos-runs block` markers, and `docs/client_tables.py --ship` the season's client-read terms in `SEASON_ESTIMATE` (`Vribbels/views/checklist.py`) between its `# client-season block` markers; the build runs both. What is left to judge:
 
 - **`The Checklist's built-in figures`** are what `--ship` wrote: each part's bosses as its latest cleared run paid them, and each mark's amount and its count per whole run, all read back to base at each run's own amplification nodes, beside the season's `flat` bosses, which no node raises, and the client's whole node tree by part. Bosses are keyed by their place in the run, 1 to 3, not their floor (`chaos_estimate.boss_places`), so a new map's keys match the old one's. A part the entry lacks was never captured, and borrows its neighbour's in the program; the written comment says so. An entry without markers is the maintainer's, and `--ship` leaves it. A `flat` place the block carries over from the entry it borrows wants checking on a new map: a boss that pays the same at every node count is one, and the report flags a third boss not paying 60.
 - **`From one season to the next`**, and the steps it shows between parts and game versions where one shows a possible shift (`STEPS`), say whether a set amount or a mark's rate moved, and with what. A moved amount is a CHANGELOG line only where the estimate moved with it. Where a part and a version changed together, a capture on the far side of either settles which; `too few` is too few fights or runs to say.
@@ -56,7 +54,7 @@ Then the register: user-facing terminology, engineer-facing grammar (`docs/repo_
 
 - **Anything that argues.** A figure defending a decision, worth-it framing, the reason an alternative was rejected. These documents notify; they never persuade. This applies to the CHANGELOG as much as to the notes.
 - **Internal mechanism a user cannot act on**, such as "three pixels short per shop product and Tk clipped the difference", and the explanation of a reading: "a late line with all three small was held back by the game itself".
-- **Words.** Default to one line per entry. Most changes need no more. Wordy means slow to absorb as much as long: an entry carrying several things becomes a headline with its parts under it, even where that adds words, and prose is not required. `docs/repo_conventions.md` has the maintainer's own before and after.
+- **Words.** Default to one line per entry. Most changes need no more. Wordy means slow to absorb as much as long: an entry carrying several things becomes a headline with its parts under it, even where that adds words, and prose is not required. The maintainer's own before and after is in `docs/repo_conventions.md`, *Who reads what*.
 - **Shape.** Read each surviving entry once more for structure, not length. It names the tab, the subject and what changed (`Checklist: Simulation Challenges tracks wins as they happen.`), the tab left off under a tab's group. It has one verb, no clause stacked in front of the subject, and no chain of which/where. Short sentences instead of complex sentences.
 - **Where something is, when opening the program shows it** — a new tab's place in the tab bar.
 - **The program's word where the game has one.** Check `CLAUDE.md` § Naming, and check the game's own screens for anything it does not cover. Where the game names a thing nowhere recognisable, describe it instead of inventing a name.
@@ -68,11 +66,15 @@ The release-notes calls below apply here too, and the maintainer's edits have ma
 - a source, linked;
 - an estimate saying what it assumes ("one Chaos run a day") rather than when the program shows it.
 
-**An entry earns its place by the confusion it prevents**, not by the size of the edit — `docs/repo_conventions.md` has the test. The commit history is the complete record, so nothing is kept here merely to be thorough.
+**An entry earns its place if someone who did not know about the change would be confused, or would act differently**, whatever the size of the edit. The commit history is the complete record, so nothing is kept here merely to be thorough.
+
+**State what the program does now; the section heading says it changed.** Where that alone would not say which thing moved, fold the contrast into the statement ("counts the runs you have taken, not the ones left"). Grep the section for `used to` and `previously`.
+
+The rest, with examples, is in `docs/repo_conventions.md`, *`CHANGELOG.md` — Keep a Changelog format*.
 
 **Read the section as a whole before tightening its entries.** Most of what a pass can win is structural, and none of it is visible one entry at a time:
 
-- **Entries that generalise together.** A popup resized, a tick glyph swapped, a dialog respaced, a tooltip recoloured — four entries and one line. Run `repo_conventions`' three questions over any run of small visual changes. A first pass that tightened each one separately still left four.
+- **Entries that generalise together.** A popup resized, a tick glyph swapped, a dialog respaced, a tooltip recoloured — four entries and one line. Over any run of small visual changes, ask in order: is it purely visual; would missing it cause a mistake; do the specifics help anyone use the program (`docs/repo_conventions.md`, *Who reads what*). A first pass that tightened each one separately still left four.
 - **Entries that group under a tab.** Three or more naming the same tab become a parent with sub-bullets.
 - **Bold that has stopped marking anything.** Count the bolded leads against the entries: near 1:1 in a `Fixed` section means the bold is decoration.
 - **Entries that should not exist.** A settings-file shape, a build fix caught before release, churn inside a feature the last release called unfinished, and a FIX to anything this release adds — that is the Added entry not having been true yet. Check a `Fixed` entry's feature against the last release's own CHANGELOG section before keeping it: the Seasonal Shop's purchase count read as a fix and was inside shelves new that release.
@@ -83,7 +85,11 @@ Verify by diffing the bolded lead of every entry before and after, and name each
 
 ## Release notes
 
-**Not a shorter CHANGELOG.** It is what a player installing this version is told; `docs/repo_conventions.md` has the cut rules and the two overrides. Written straight to `.old/RELEASE_NOTES_<X.Y.Z>.md`, never the repo root. The maintainer pastes it into the GitHub release, then deletes it or keeps a `_with_notes` revision beside it. It always links the CHANGELOG — that link is what licenses every cut.
+**Not a shorter CHANGELOG.** It is what a player installing this version is told. Written straight to `.old/RELEASE_NOTES_<X.Y.Z>.md`, never the repo root. The maintainer pastes it into the GitHub release, then deletes it or keeps a `_with_notes` revision beside it. It always links the CHANGELOG — that link is what licenses every cut.
+
+**Cut an entry when any of these is true**: it has little practical effect; anyone opening the tab meets it at once; it is common knowledge for this audience; only someone who never saw the bug is affected; it is too minor to be news.
+
+**Two things override a cut**: an exception with no visible reason, which reads as broken, and a change that invites a wrong conclusion, where the line says what it does not do. `docs/repo_conventions.md`, *Release notes — what a player is told*, has an example of each, and the layout.
 
 Expect most entries not to survive, and expect `Fixed` and `Changed` to come out empty or nearly so. That is the normal shape of this document, not a sign of a missed step.
 
@@ -112,6 +118,6 @@ Write what survives tab first; a panel can come later. Every section groups its 
 ## Related
 
 - `docs/repo_conventions.md` — the CHANGELOG and release-notes rules this follows.
-- `.claude/overlays/doc-audit.md` — what the kit's `craft:doc-audit` needs to know about this repo; step 5.
-- `docs/chaos_runs.py` — step 3.
-- `docs/client_tables.py --ship` — step 4.
+- `.claude/overlays/doc-audit.md` — what the kit's `craft:doc-audit` needs to know about this repo; step 4.
+- `docs/chaos_runs.py` — step 2.
+- `docs/client_tables.py --ship` — step 3.
