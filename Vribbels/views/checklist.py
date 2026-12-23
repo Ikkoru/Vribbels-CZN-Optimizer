@@ -1335,6 +1335,18 @@ def _under(mission, event):
     return mission == event or mission.startswith(event + "_")
 
 
+def _names_season(event, res_id):
+    """Whether a row or record keeps the word `season` where its event's
+    own id has it.
+
+    **`season` is noise only on the row's side.** Two events differ by
+    that word alone: `event_chaos_assault_season_1` ("Sortie: Beyond the
+    Singularity") and `event_chaos_assault_1`, an older one whose three
+    claimed steps the newer would read as its own."""
+    return SEASON_WORD not in str(event).split("_") \
+        or SEASON_WORD in str(res_id).split("_")
+
+
 def _stem(key):
     """A normalised event key without its own index.
 
@@ -1425,6 +1437,8 @@ def _event_rows(raw, name):
     missions = missions if isinstance(missions, dict) else {}
     want = _event_key(name)
     roots = _event_roots(raw, name)
+    missions = {res_id: row for res_id, row in missions.items()
+                if _names_season(name, res_id)}
     keyed = {res_id for res_id in missions
              if any(_under(_event_key(res_id), root) for root in roots)}
     if not keyed:
@@ -1716,10 +1730,20 @@ def _event_overclock(raw, name, window, now):
     back tomorrow, and on the final day there is no tomorrow -- taking
     the day's runs finishes the event outright, which is what green is
     for. The event's own window says which day that is.
+
+    **One whose cap covers its whole run is not daily**
+    (`overclock_totals`, the client's `LIMIT_SCHEDULE`): its count never
+    resets, and the last run taken finishes it.
     """
     rows = (raw or {}).get(OVERCLOCK_FIELD)
     rows = rows if isinstance(rows, dict) else {}
     row = rows.get(name)
+    whole = _limit("overclock_totals", name)
+    if whole is not None:
+        taken = row.get("total_count") if isinstance(row, dict) else None
+        taken = max(taken, 0) if _is_count(taken) else 0
+        return [("%d/%d" % (taken, max(whole, taken)),
+                 DONE if taken >= whole else TODO)]
     used = 0
     if isinstance(row, dict) and _is_count(row.get("count")):
         touched = row.get("reset_time")
@@ -1901,9 +1925,9 @@ def _event_records(raw, name):
     rows = (raw or {}).get(EVENT_DONE_FIELD)
     roots = _event_roots(raw, name)
     return [row for row in (rows if isinstance(rows, list) else ())
-            if isinstance(row, dict) and any(
-                _under(_event_key(row.get("res_id")), root)
-                for root in roots)]
+            if isinstance(row, dict) and _names_season(name, row.get("res_id"))
+            and any(_under(_event_key(row.get("res_id")), root)
+                    for root in roots)]
 
 
 def _step_records(raw, name):
@@ -2832,7 +2856,11 @@ EVENT_TIP_PREFIX = "eventtip:"
 # to the mission's own numbering. **This is what keeps the numbers
 # following the game**: an event that returns as `..._006` finds
 # `..._6_*` with no edit here.
-EVENT_NOISE_WORDS = ("schedule", "mission", "season")
+#
+# `season` is spare only where the event's own id lacks it: see
+# `_names_season`.
+SEASON_WORD = "season"
+EVENT_NOISE_WORDS = ("schedule", "mission", SEASON_WORD)
 
 # What marks a number the snapshot can only put a FLOOR under: "this
 # much, and an unknown amount more". An event's total reads `16/20+?`,

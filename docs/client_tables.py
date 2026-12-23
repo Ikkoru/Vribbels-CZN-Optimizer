@@ -385,15 +385,17 @@ def shipped_source(client, partners=None):
     lines += ["}", "",
               "# {Card Skin res_id: (name, rarity, the combatant it is for)}",
               "# and {pack id: (name, {rarity: the chance a pull is one}, the",
-              "# combatant its Super Rare is for)}. See "
-              "game_client.card_skins.",
+              "# combatant its Super Rare is for, the pull that "
+              "guarantees one)}.",
+              "# See game_client.card_skins.",
               "CARD_SKINS = {"]
     lines += [f"    {res_id}: {tuple(skin)!a},"
               for res_id, skin in sorted(skins["skins"].items())]
     lines += ["}", "CARD_SKIN_PACKS = {"]
     lines += [f"    {pack!a}: ({name!a}, "
-              f"{dict(sorted(chances.items()))!a}, {featured!r}),"
-              for pack, (name, chances, featured)
+              f"{dict(sorted(chances.items()))!a}, {featured!r}, "
+              f"{guarantee!r}),"
+              for pack, (name, chances, featured, guarantee)
               in sorted(skins["packs"].items())]
     lines += ["}", "",
               "# {season: (amplification nodes by the end of each part, "

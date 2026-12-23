@@ -697,6 +697,11 @@ LIMITS = {
         'remnants_boss_penalty_007': [3, 9],
         'remnants_boss_penalty_008': [3, 9],
     },
+    'overclock_totals': {
+        'event_overclock_live_16': 36,
+        'event_overclock_live_998': 36,
+        'event_overclock_live_999': 12,
+    },
     'overclocks': {
         'event_overclock_live_01': 6,
         'event_overclock_live_02': 6,
@@ -6661,7 +6666,8 @@ EXPLORATION_EFFECTS = {
 
 # {Card Skin res_id: (name, rarity, the combatant it is for)}
 # and {pack id: (name, {rarity: the chance a pull is one}, the
-# combatant its Super Rare is for)}. See game_client.card_skins.
+# combatant its Super Rare is for, the pull that guarantees one)}.
+# See game_client.card_skins.
 CARD_SKINS = {
     9800001: ('Rock Star Instinct', 'COMMON', 1003),
     9800002: ("Soldier's Vacation", 'COMMON', 1012),
@@ -6712,13 +6718,13 @@ CARD_SKINS = {
     9820008: ('Bitter/Sweet Angel', 'RARE', 30075),
 }
 CARD_SKIN_PACKS = {
-    'card_skin_pack_s001_1': ('Invitation Under the Night Sky', {'COMMON': 0.857, 'RARE': 0.13, 'SUPER_RARE': 0.013}, 30134),
-    'card_skin_pack_s001_2': ('Angel of the Night Sky', {'COMMON': 0.857, 'RARE': 0.13, 'SUPER_RARE': 0.013}, 30075),
-    'card_skin_pack_s002_1': ('Flames of the Night Sky', {'COMMON': 0.857, 'RARE': 0.13, 'SUPER_RARE': 0.013}, 30136),
-    'card_skin_pack_s002_2': ('Hero of the Night Sky', {'COMMON': 0.857, 'RARE': 0.13, 'SUPER_RARE': 0.013}, 30093),
-    'card_skin_pack_s003_1': ('Promise of the Night Sky', {'COMMON': 0.857, 'RARE': 0.13, 'SUPER_RARE': 0.013}, 30138),
-    'card_skin_pack_s003_2': ('Temptation of the Night Sky', {'COMMON': 0.857, 'RARE': 0.13, 'SUPER_RARE': 0.013}, 30115),
-    'card_skin_pack_s004_1': ('Innocent Indulgence', {'COMMON': 0.857, 'RARE': 0.13, 'SUPER_RARE': 0.013}, 30075),
+    'card_skin_pack_s001_1': ('Invitation Under the Night Sky', {'COMMON': 0.857, 'RARE': 0.13, 'SUPER_RARE': 0.013}, 30134, 120),
+    'card_skin_pack_s001_2': ('Angel of the Night Sky', {'COMMON': 0.857, 'RARE': 0.13, 'SUPER_RARE': 0.013}, 30075, 120),
+    'card_skin_pack_s002_1': ('Flames of the Night Sky', {'COMMON': 0.857, 'RARE': 0.13, 'SUPER_RARE': 0.013}, 30136, 120),
+    'card_skin_pack_s002_2': ('Hero of the Night Sky', {'COMMON': 0.857, 'RARE': 0.13, 'SUPER_RARE': 0.013}, 30093, 120),
+    'card_skin_pack_s003_1': ('Promise of the Night Sky', {'COMMON': 0.857, 'RARE': 0.13, 'SUPER_RARE': 0.013}, 30138, 120),
+    'card_skin_pack_s003_2': ('Temptation of the Night Sky', {'COMMON': 0.857, 'RARE': 0.13, 'SUPER_RARE': 0.013}, 30115, 120),
+    'card_skin_pack_s004_1': ('Innocent Indulgence', {'COMMON': 0.857, 'RARE': 0.13, 'SUPER_RARE': 0.013}, None, 120),
 }
 
 # {season: (amplification nodes by the end of each part, ...)}, each

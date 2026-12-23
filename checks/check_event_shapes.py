@@ -163,6 +163,38 @@ def _earlier_instalments(ct):
     return out
 
 
+def _season_namesakes(ct):
+    """An event whose id says `season` takes no row or record of one
+    whose id does not, and still takes its own."""
+    out = []
+    name = "event_chaos_assault_season_1"
+    schedules = {"EVENT_SCHEDULE": {name: {
+        "start_time": NOW - DAY, "end_time": NOW + 80 * DAY}}}
+    older = _mission("event_chaos_assault_1_1", issued=NOW - 200 * DAY)
+    record = {"res_id": "event_chaos_assault_1", "event_achieve_state": 0,
+              "reward_step": 3, "version": 2}
+    raw = _raw([older], records=[record], schedules=schedules)
+    if ct._event_rows(raw, name) or ct._event_records(raw, name):
+        out.append(
+            f"{name} took the rows {ct._event_rows(raw, name)!r} and the "
+            f"records {ct._event_records(raw, name)!r} of "
+            f"event_chaos_assault_1: the two ids differ by the word "
+            f"`season` alone, and the older event's three claimed steps "
+            f"read as the newer one's 3/3.")
+    raw = _raw([older, _mission(name, issued=NOW)], schedules=schedules)
+    if ct._event_rows(raw, name) != [name]:
+        out.append(f"{name} took {ct._event_rows(raw, name)!r}, not its own "
+                   f"mission, whose id is the event's.")
+    raw = _raw(schedules={"EVENT_SCHEDULE": {"event_schedule_love_4": {
+        "start_time": NOW - DAY, "end_time": NOW + DAY}}},
+        records=[dict(record, res_id="event_season_love_4")])
+    if not ct._event_records(raw, "event_schedule_love_4"):
+        out.append("event_schedule_love_4 lost its record "
+                   "event_season_love_4: `season` is spare where only the "
+                   "record's id has it.")
+    return out
+
+
 def _client_totals(ct):
     """The client's total is the event's, under either of its ids."""
     out = []
@@ -942,7 +974,8 @@ def run():
     from views import checklist as ct
 
     failures = []
-    for probe in (_node_lists, _earlier_instalments, _client_totals,
+    for probe in (_node_lists, _earlier_instalments, _season_namesakes,
+                  _client_totals,
                   _one_instalment_votes_once, _final_rewards, _step_tracks,
                   _numbering, _family_corroborates, _split_trials,
                   _countdown, _payment_events, _payment_stalls,
@@ -955,6 +988,16 @@ def run():
 
 # What this check must catch, for `checks/faults.py`.
 FAULTS = [
+    ("a namesake's rows taken", "views.checklist:_names_season",
+     "return SEASON_WORD not in str(event).split(\"_\") \\\n"
+     "        or SEASON_WORD in str(res_id).split(\"_\")",
+     "return True", "differ by the word"),
+    ("a record's own `season` refused", "views.checklist:_names_season",
+     "return SEASON_WORD not in str(event).split(\"_\") \\\n"
+     "        or SEASON_WORD in str(res_id).split(\"_\")",
+     "return (SEASON_WORD in str(event).split(\"_\")) "
+     "== (SEASON_WORD in str(res_id).split(\"_\"))",
+     "is spare where only"),
     ("a trial padded to three a banner", "views.checklist:_event_trials",
      "most = len(slots) if slots else _trial_count(raw, window)",
      "most = _trial_count(raw, window)", "not 2/2 done"),

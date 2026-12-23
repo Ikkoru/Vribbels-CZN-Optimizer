@@ -145,9 +145,10 @@ POOL_LABELS = {
 POOL_ORDER = tuple(POOL_LABELS)
 
 # **The Card Skin Packs are one pool**, every pack's pulls together,
-# listed after every Rescue family: no pity, no 50/50, and each pull the
-# same chance of each rarity, which the game client gives
-# (`game_client.known_card_skins`). A Super Rare stands where a 5-star
+# listed after every Rescue family: no 50/50, and each pull the same
+# chance of each rarity, which the game client gives
+# (`game_client.known_card_skins`), until the pull that guarantees a
+# Super Rare (`GUARANTEE_FROM`). A Super Rare stands where a 5-star
 # does, a Rare where a 4-star does. Kept out of the Rescues' figures but
 # for the `Overall` ones that say they hold it.
 SKIN_POOL = "card_skins"
@@ -156,8 +157,14 @@ SKIN_STARS = {"SUPER_RARE": 5, "RARE": 4, "COMMON": 3}
 # What a duplicate shows where a Rescue's 5-star shows its 50/50: the
 # game turns one into Remnants.
 DUPLICATE = "Duplicate"
-# The key `luckier_than_across` takes a pool with no pity under: (FLAT,
-# its chance a pull).
+# When the packs' guarantee began, 2026-12-23 01:00 UTC: a Super Rare on
+# the pack's 120th pull at the latest (the client's figure, a pack's
+# fourth field). **The count it runs on took in every pull since the
+# last Super Rare, from before it too**, so a cycle that ended later had
+# the guarantee all along; one that ended earlier had none.
+GUARANTEE_FROM = int(datetime(2026, 12, 23, 1, tzinfo=UTC).timestamp())
+# The key `luckier_than_across` takes such a pool under: (FLAT, its
+# chance a pull), and (FLAT, chance, guarantee) with the guarantee.
 FLAT = "flat"
 
 
@@ -219,8 +226,10 @@ def skin_wearer(res_id):
 
 
 def pack_featured(pack):
-    """The combatant a Card Skin Pack's Super Rare is for, or None: the
-    pack's rate-up, as a Rescue banner's is its featured unit."""
+    """The combatant a Card Skin Pack's Super Rare is for, the pack's
+    rate-up, as a Rescue banner's is its featured unit. None where the
+    pack is not known, or offers a choice of two: neither a record nor a
+    pull's reply says which was chosen."""
     import game_client
     held = game_client.known_card_skins()[1].get(pack) or ()
     return held[2] if len(held) > 2 else None
@@ -544,15 +553,24 @@ _SUM_ODDS = {}
 
 def _sum_odds(base, count):
     table = _SUM_ODDS.setdefault(base, [[1.0]])
-    step = cycle_odds(base)
+    step = guarded_odds(*base[1:]) if isinstance(base, tuple) \
+        else cycle_odds(base)
     while len(table) <= count:
         table.append(_one_more_cycle(table[-1], step))
     return table[count]
 
 
+def guarded_odds(chance, guarantee):
+    """[P(the hit lands on pull n)] for n = 0..`guarantee`, at a flat
+    `chance` a pull and a hit certain on the last."""
+    return [0.0] + [chance * (1 - chance) ** (n - 1)
+                    for n in range(1, guarantee)] \
+        + [(1 - chance) ** (guarantee - 1)]
+
+
 def _one_more_cycle(prev, step):
     """`prev` convolved with one cycle: out[j] = the sum over n of
-    prev[j - n] * step[n], n = 1..HARD_PITY.
+    prev[j - n] * step[n], n = 1..the cycle's last pull.
 
     Each output is one `_sumprod` over a slice, which runs the
     multiply-adds in C: the tables are built on the UI thread when the
@@ -567,20 +585,21 @@ def _one_more_cycle(prev, step):
         lo += 1
     while hi > lo and prev[hi - 1] < 1e-18:
         hi -= 1
-    out = [0.0] * (len(prev) + HARD_PITY)
+    longest = len(step) - 1
+    out = [0.0] * (len(prev) + longest)
     core = prev[lo:hi]
-    back = step[HARD_PITY:0:-1]         # step[HARD_PITY], ..., step[1]
+    back = step[longest:0:-1]           # step[longest], ..., step[1]
     m = len(core)
-    for j in range(1, m + HARD_PITY):
+    for j in range(1, m + longest):
         # core[i] meets step[j - i], for i in [first, last).
-        first = j - HARD_PITY if j > HARD_PITY else 0
+        first = j - longest if j > longest else 0
         last = min(m, j)
-        if last - first == HARD_PITY:
+        if last - first == longest:
             out[lo + j] = _sumprod(core[first:last], back)
         else:
             out[lo + j] = _sumprod(
                 core[first:last],
-                back[HARD_PITY - j + first:HARD_PITY - j + last])
+                back[longest - j + first:longest - j + last])
     return out
 
 
@@ -640,40 +659,29 @@ def _flat_odds(chance, count):
 
 
 def _odds_table(base, count):
-    """The odds of the pulls `count` hits took: a scheduled pool's sum of
-    cycles, or a flat one's (`FLAT`, chance)."""
-    if isinstance(base, tuple) and base[0] == FLAT:
+    """The odds of the pulls `count` hits took: a sum of cycles, or the
+    negative binomial of a flat chance with no guarantee
+    (`FLAT`, chance)."""
+    if isinstance(base, tuple) and len(base) == 2:
         return _flat_odds(base[1], count)
     return _sum_odds(base, count)
-
-
-def luckier_than_flat(pities, chance):
-    """`luckier_than` for a pool with no pity, every pull the same
-    `chance` of a hit -- a Card Skin Pack's Super Rare."""
-    if not pities or not chance:
-        return None
-    odds = _flat_odds(chance, len(pities))
-    took = sum(pities)
-    above = sum(odds[took + 1:])
-    same = odds[took] if took < len(odds) else 0.0
-    return above + same / 2
 
 
 def luckier_than_across(groups):
     """`luckier_than` over several pools at once.
 
     `groups` is `(base, pities)` per pool, `base` a scheduled pool's rate
-    or (`FLAT`, chance) for one with no pity. The share of players who
-    needed more pulls IN TOTAL for as many 5-stars on each pool as this
-    history got. **Not an average of the pools' own figures**: being a
-    little unlucky on each adds up, so the whole can sit further out
-    than any one of them.
+    or a flat chance's key (`FLAT`). The share of players who needed more
+    pulls IN TOTAL for as many 5-stars on each pool as this history got.
+    **Not an average of the pools' own figures**: being a little unlucky
+    on each adds up, so the whole can sit further out than any one of
+    them.
 
     Pools on one base rate are one sum of cycles. Different base rates
     are convolved, all but the last in full -- the last is read off its
     tail, which is what keeps two long histories from costing a full
-    product of their tables. A flat pool goes last: its table is the
-    longest.
+    product of their tables. The flat chance with no guarantee goes
+    last: its table is the longest.
     """
     by_base = {}
     for base, pities in groups:
@@ -682,10 +690,10 @@ def luckier_than_across(groups):
     if not by_base:
         return None
     took = sum(sum(pities) for pities in by_base.values())
-    flat = [item for item in by_base.items() if isinstance(item[0], tuple)]
     tables = [_odds_table(base, len(pities)) for base, pities in sorted(
-        item for item in by_base.items() if item not in flat)] + [
-        _odds_table(base, len(pities)) for base, pities in flat]
+        by_base.items(), key=lambda item: (isinstance(item[0], tuple)
+                                           and 4 - len(item[0]),
+                                           item[0]))]
     odds = [1.0]
     for table in tables[:-1]:
         odds = _convolve(odds, table)
@@ -705,12 +713,17 @@ def luckier_than_across(groups):
 
 
 def _convolve(a, b):
-    out = [0.0] * (len(a) + len(b) - 1)
-    for i, p in enumerate(a):
-        if p < 1e-18:
-            continue
-        for j, q in enumerate(b):
-            out[i + j] += p * q
+    """The odds of two totals' sum, each output one `_sumprod`, as in
+    `_one_more_cycle`."""
+    if len(a) < len(b):
+        a, b = b, a
+    back, m, n = b[::-1], len(a), len(b)
+    out = []
+    for j in range(m + n - 1):
+        # a[i] meets b[j - i], which is back[n - 1 - j + i].
+        first, last = max(0, j - n + 1), min(m, j + 1)
+        out.append(_sumprod(a[first:last],
+                            back[n - 1 - j + first:n - 1 - j + last]))
     return out
 
 
@@ -797,9 +810,10 @@ class PoolStats:
         self.read_at = None
         self.first_at = None
         self.last_at = None
-        # A pool with no pity's chance of a 5-star a pull (the Card Skin
-        # Packs' Super Rare); None for a scheduled one.
-        self.chance = None
+        # What `luckier_than_across` takes for the Card Skin Packs, their
+        # cycles with the guarantee and those before it apart; None for
+        # a scheduled pool, whose rates give it (`_luck_groups`).
+        self.luck_groups = None
 
 
 class Pool:
@@ -856,8 +870,8 @@ class Overall:
     own currency and pays a 5-star three times as often: where it would
     dominate a figure, the figure is given without it, and the Module's
     records are its own. **So are the Card Skin Packs** (`SKIN_POOL`),
-    which have no pity: one luck figure holds them beside every Rescue,
-    and their records are their own.
+    whose pulls buy no unit: one luck figure holds them beside every
+    Rescue, and their records are their own.
     """
 
     def __init__(self):
@@ -1371,7 +1385,8 @@ def load(folder, now=None):
             if isinstance(source.get(field), dict):
                 names.update(source[field])
         setattr(history, field, names)
-    skins = _skin_pool(history.skin_records, captured.get("skin_read"))
+    skins = _skin_pool(history.skin_records, captured.get("skin_read"),
+                       captured.get("skin_pity"))
     if skins.pulls or skins.stats.read_at:
         history.pools[SKIN_POOL] = skins
     for gacha_id, when in read.items():
@@ -1565,17 +1580,22 @@ def _skin_records(captured, imported):
                                           _int(r.get("id"))))
 
 
-def _skin_pool(records, read):
+def _skin_pool(records, read, counted=None):
     """The Card Skin Packs' pool (`SKIN_POOL`) off `records`, oldest
     first (`_skin_records`), last read at `read`: worked out as
     `_work_out` works out a Rescue family, with a Super Rare's pulls in
-    place of a 5-star's pity.
+    place of a 5-star's pity. `counted` is the game's own count of them,
+    {"count", "at"}, as the capture kept it.
 
     **No cycle is cut short.** Each pull has the same chance whatever
     came before it, so the pulls from the first record to the first
     Super Rare count like any after. Luck and the expected averages need
     one chance for every pack pulled on; packs that disagree leave them
-    unsaid."""
+    unsaid.
+
+    **Each cycle is judged on the rules it ended under**
+    (`GUARANTEE_FROM`): with the guarantee, or with a flat chance
+    alone."""
     import game_client
     skins, packs = game_client.known_card_skins()
     entry = Pool(SKIN_POOL)
@@ -1584,10 +1604,15 @@ def _skin_pool(records, read):
     stats.read_at = read if isinstance(read, str) else None
     pity = four = number = 0
     chances = set()
+    ended = []                      # the guarantee each Super Rare had
     for record in records:
         pack = record.get("card_skin_package_id")
-        rates = (packs.get(pack) or (None, {}))[1]
+        held = packs.get(pack) or (None, {})
+        rates = held[1]
         chances.add((rates.get("SUPER_RARE"), rates.get("RARE")))
+        at = _int(record.get("createAt"))
+        guarantee = held[3] if len(held) > 3 and at >= GUARANTEE_FROM \
+            else None
         dup = _int_list(record.get("dup"))
         for i, res_id in enumerate(_int_list(record.get("reward"))):
             number += 1
@@ -1599,20 +1624,29 @@ def _skin_pool(records, read):
             elif stars == 5:
                 stats.fives += 1
                 stats.five_pities.append(pity)
+                # Past the guarantee: a count from before it began.
+                ended.append(guarantee if guarantee and pity <= guarantee
+                             else None)
                 pity = 0
             elif stars == 4:
                 stats.fours += 1
                 stats.four_pities.append(four)
                 four = 0
+            # The Super Rare a pull gives is the one chosen, so it names
+            # the rate-up of a pack that offers two.
+            featured = pack_featured(pack)
+            if featured is None and stars == 5:
+                featured = skin_wearer(res_id)
             entry.pulls.append(Pull(
-                pool=SKIN_POOL, number=number, at=_int(record.get("createAt")),
+                pool=SKIN_POOL, number=number, at=at,
                 res_id=res_id, stars=stars,
                 pity=stats.five_pities[-1] if stars == 5 else pity,
-                gacha_id=pack, featured=pack_featured(pack),
+                gacha_id=pack, featured=featured,
                 outcome=DUPLICATE if i < len(dup) and dup[i] else None,
                 source=record.get("from")))
     stats.pulls = number
     stats.pity_now, stats.four_now = pity, four
+    stats.game_pity = _counted_on(counted, entry.pulls)
     if records:
         stats.first_at = _int(records[0].get("createAt"))
         stats.last_at = _int(records[-1].get("createAt"))
@@ -1623,14 +1657,47 @@ def _skin_pool(records, read):
     if len(chances) == 1:
         five, rare = next(iter(chances))
         if five:
-            stats.chance = five
-            stats.expected_pity = 1 / five
-            stats.luckier_than = luckier_than_flat(stats.five_pities, five)
+            groups = {}
+            for pulls, guarantee in zip(stats.five_pities, ended,
+                                        strict=True):
+                groups.setdefault(
+                    (FLAT, five, guarantee) if guarantee else (FLAT, five),
+                    []).append(pulls)
+            stats.luck_groups = list(groups.items())
+            stats.luckier_than = luckier_than_across(stats.luck_groups)
+            # With no Super Rare yet, what the next one takes.
+            now = next((held[3] for pack, held in sorted(packs.items())
+                        if len(held) > 3 and held[3]), None)
+            each = [_flat_mean(five, guarantee)
+                    for guarantee in ended or [now]]
+            stats.expected_pity = sum(each) / len(each)
         # A Super Rare does not reset the Rares' count, as a 5-star does
         # not reset a Rescue's 4-stars'.
         if rare:
             stats.four_expected = 1 / rare
     return entry
+
+
+def _flat_mean(chance, guarantee=None):
+    """How many pulls a hit takes on average at a flat `chance`, certain
+    on pull `guarantee` where there is one."""
+    if not guarantee:
+        return 1 / chance
+    return sum(n * p for n, p in enumerate(guarded_odds(chance, guarantee)))
+
+
+def _counted_on(counted, pulls):
+    """The game's count of the pulls since the last Super Rare
+    (`card_skin/gacha_info`'s `pity_sr_count`, read at login), run on
+    through the pulls made after it was read; None where it never was."""
+    if not isinstance(counted, dict) or not isinstance(
+            counted.get("count"), int):
+        return None
+    count = counted["count"]
+    for pull in pulls:
+        if pull.at > _int(counted.get("at")):
+            count = 0 if pull.stars == 5 else count + 1
+    return count
 
 
 def _fifty_fifty(res_id, featured, guaranteed):
@@ -1728,13 +1795,13 @@ def across_pools(history):
     prism = [e for e in pools if e.pool == PRISM_POOL]
     skins = [e for e in pools if e.pool == SKIN_POOL]
 
-    groups = {e.pool: _luck_group(e, history) for e in pools}
+    groups = {e.pool: _luck_groups(e, history) for e in pools}
     overall.luck_without_prism = luckier_than_across(
-        [groups[e.pool] for e in others if groups[e.pool]])
+        [g for e in others for g in groups[e.pool]])
     overall.luck_with_prism = luckier_than_across(
-        [groups[e.pool] for e in others + prism if groups[e.pool]])
+        [g for e in others + prism for g in groups[e.pool]])
     overall.luck_with_skins = luckier_than_across(
-        [g for g in groups.values() if g])
+        [g for held in groups.values() for g in held])
     overall.pulls_without_prism = sum(len(e.pulls) for e in others)
 
     trials = []
@@ -1782,17 +1849,17 @@ def _complete_fives(entry):
     return fives[1:] if entry.stats.first_partial else fives
 
 
-def _luck_group(entry, history):
-    """`(base, pities)` for `luckier_than_across`, or None where the
-    pool's luck cannot be drawn -- see `schedule_matches`. A pool with
-    no pity is keyed (`FLAT`, its chance)."""
+def _luck_groups(entry, history):
+    """The pool's `(base, pities)` for `luckier_than_across`: one for a
+    Rescue family, none where its luck cannot be drawn -- see
+    `schedule_matches` -- and the Card Skin Packs' own."""
+    if entry.pool == SKIN_POOL:
+        return entry.stats.luck_groups or []
     pities = [pull.pity for pull in _complete_fives(entry)]
-    if entry.stats.chance is not None:
-        return ((FLAT, entry.stats.chance), pities) if pities else None
     rates = _pool_rates(entry.pool, history.rates)
     if not pities or not schedule_matches(rates):
-        return None
-    return base_rate(rates), pities
+        return []
+    return [(base_rate(rates), pities)]
 
 
 def _rate_up_costs(entry):

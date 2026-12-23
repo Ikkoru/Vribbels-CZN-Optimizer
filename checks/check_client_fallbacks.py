@@ -106,7 +106,7 @@ def run():
             card_skins={"skins": {str(PROBE_SKIN): ["Probe Skin", "RARE",
                                                     1003]},
                         "packs": {"probe_pack": ["Probe Pack",
-                                                 {"RARE": 0.5}, 1003]}},
+                                                 {"RARE": 0.5}, 1003, 120]}},
             season_nodes={PROBE_SEASON: [4, 9]}))
         held = game_client.known_exploration_passives()
         kept = set(from_client.EXPLORATION_PASSIVES) <= set(held)
@@ -135,7 +135,7 @@ def run():
         skins, packs = game_client.known_card_skins()
         if skins.get(PROBE_SKIN) != ("Probe Skin", "RARE", 1003) \
                 or packs.get("probe_pack") != ("Probe Pack", {"RARE": 0.5},
-                                               1003) \
+                                               1003, 120) \
                 or not set(from_client.CARD_SKINS) <= set(skins):
             out.append("the card skins read leave out this client's skin or "
                        "pack, or the shipped ones: the client's read goes "

@@ -77,7 +77,7 @@ GAMERES = Path("bin") / "appdata" / "cznlive" / "gameres"
 # reader that changes what it reads raises this: every install then
 # reads its client again once, rather than at the next patch.
 CACHE_FILE = "game_client.json"
-CACHE_FORMAT = 35
+CACHE_FORMAT = 37
 
 # The manifest layout this reads. A different version is a different
 # layout until shown otherwise.
@@ -1175,6 +1175,8 @@ def limits(client):
       at}, every Joint Operation's weekly reward tiers;
     * `rift_target`: the Great Rift's top weekly tier;
     * `overclocks`: {event id: daily runs};
+    * `overclock_totals`: {event id: runs in all}, where the cap covers
+      the event's whole schedule instead;
     * `disaster_constants`: {constant id: figure}, the Galactic
       Disaster's, its shop pages' days into the season's schedule among
       them (`unlock_disaster_shop_<page>`), 0 for what opens with the
@@ -1216,6 +1218,10 @@ def limits(client):
             row["id"]: _figure(row["limit_count"])
             for row in client.rows(OVERCLOCK_TABLE)
             if row.get("limit_type") == "LIMIT_DAY"},
+        "overclock_totals": lambda: {
+            row["id"]: _figure(row["limit_count"])
+            for row in client.rows(OVERCLOCK_TABLE)
+            if row.get("limit_type") == "LIMIT_SCHEDULE"},
         "disaster_constants": lambda: {
             row["id"]: _figure(row["value"])
             for row in client.rows(DISASTER_CONSTANTS)
@@ -2133,13 +2139,18 @@ def exploration_effects(client):
 CARD_SKIN_TABLE = "card_skin@card_skin"
 CARD_SKIN_PACKS = "card_skin_package@card_skin_package"
 CARD_SKIN_POOLS = "card_skin_pool@card_skin_pool"
+CARD_SKIN_GACHAS = "gacha_card_skin_list@gacha_card_skin_list"
+CARD_SKIN_PITIES = "gacha_card_skin_pity@gacha_card_skin_pity"
 
 
 def card_skins(client):
     """{"skins": {skin res_id: [name, rarity, the combatant it is for]},
     "packs": {pack id: [name, {rarity: the chance a pull is one}, the
-    combatant its Super Rare is for]}}: every Card Skin and every pack,
-    the chances from the pools' shares and weights."""
+    combatant its Super Rare is for, the pull that guarantees one]}}:
+    every Card Skin and every pack, the chances from the pools' shares
+    and weights. The combatant is None where the pack offers Super Rares
+    for several to choose from, and the guarantee None in a client
+    without one."""
     texts = client.text()
     skins = {}
     for row in client.rows(CARD_SKIN_TABLE):
@@ -2155,9 +2166,16 @@ def card_skins(client):
         if isinstance(weight, (int, float)) and skin in skins:
             pools.setdefault(row.get("id", "").rpartition("_")[0], []).append(
                 (skins[skin][1], weight, skins[skin][2]))
+    try:
+        sure = {row.get("id"): _figure(row.get("sr_pity_max_time"))
+                for row in client.rows(CARD_SKIN_PITIES)}
+        sure = {row.get("id"): sure.get(row.get("link_gacha_card_skin_pity_id"))
+                for row in client.rows(CARD_SKIN_GACHAS)}
+    except KeyError:
+        sure = {}
     packs = {}
     for row in client.rows(CARD_SKIN_PACKS):
-        chances, featured = {}, None
+        chances, featured = {}, set()
         for pool, share in (("common_link_card_skin_pool_key", "common_ratio"),
                             ("special_link_card_skin_pool_key",
                              "special_ratio")):
@@ -2169,12 +2187,14 @@ def card_skins(client):
                 chances[rarity] = chances.get(rarity, 0) \
                     + share / 10000 * weight / total
                 if rarity == "SUPER_RARE":
-                    featured = who
+                    featured.add(who)
         if row.get("id") and chances:
+            guarantee = sure.get(row["id"])
             packs[row["id"]] = [passage(texts.get(row.get("product_name"))
                                         or row.get("product_name")) or None,
                                 {r: round(c, 6) for r, c in chances.items()},
-                                featured]
+                                featured.pop() if len(featured) == 1 else None,
+                                guarantee if _whole(guarantee) else None]
     return {"skins": skins, "packs": packs}
 
 
@@ -3551,8 +3571,9 @@ def known_exploration_effects():
 def known_card_skins():
     """({skin res_id: (name, rarity, the combatant it is for)}, {pack
     id: (name, {rarity: the chance a pull is one}, the combatant its
-    Super Rare is for)}): the shipped tables, with what this machine's
-    client says over them. See `card_skins`."""
+    Super Rare is for, the pull that guarantees one)}): the shipped
+    tables, with what this machine's client says over them. See
+    `card_skins`."""
     from game_data import from_client
     skins = dict(getattr(from_client, "CARD_SKINS", {}))
     packs = dict(getattr(from_client, "CARD_SKIN_PACKS", {}))
@@ -3562,9 +3583,9 @@ def known_card_skins():
                 and len(skin) == 3:
             skins[int(key)] = tuple(skin)
     for key, pack in (held.get("packs") or {}).items():
-        if isinstance(pack, (list, tuple)) and len(pack) == 3 \
+        if isinstance(pack, (list, tuple)) and len(pack) == 4 \
                 and isinstance(pack[1], dict):
-            packs[key] = (pack[0], dict(pack[1]), pack[2])
+            packs[key] = (pack[0], dict(pack[1]), pack[2], pack[3])
     return skins, packs
 
 

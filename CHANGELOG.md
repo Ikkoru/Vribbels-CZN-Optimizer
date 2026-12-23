@@ -23,6 +23,7 @@ This fork was branched from [Vorbroker/Vribbels-CZN-Optimizer](https://github.co
 - Partner Ego texts follow the 2026.12.02 patch where it changed what they do: Eloise, Itsuku, Sophia, Erica, Eunie, Sig and Vivian.
 - Memory Fragments tab: a Units shortfall reads in runs of Growth - Unit - Difficulty 10, the patch's new top difficulty (48,000 Units a drop).
 - Epione tab: the list's columns are only as wide as their widest entry.
+- Stats & Gacha History tab: Card Skin Packs' Luck and Expected avg count the Super Rare the game now guarantees within 120 packs. Super Rares you got before the 2026.12.23 patch are judged without it. The row turns orange when the game counts packs that aren't in the history yet.
 
 ### Fixed
 

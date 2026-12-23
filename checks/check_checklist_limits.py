@@ -92,7 +92,9 @@ def _client(gc):
                         {"total_reward": "400000"}],
         gc.OVERCLOCK_TABLE: [
             {"id": "event_overclock_live_15", "limit_type": "LIMIT_DAY",
-             "limit_count": "5"}],
+             "limit_count": "5"},
+            {"id": "event_overclock_live_16", "limit_type": "LIMIT_SCHEDULE",
+             "limit_count": "30"}],
         gc.MULTIPLAY_ACHIEVEMENTS: [
             {"id": "op_01_weekly_01", "count": "300",
              "condition_type": gc.MULTIPLAY_WEEKLY_POINT},
@@ -135,6 +137,7 @@ WANT = {
     "disaster_weekly": {"disaster_s05": 9000},
     "rift_target": 400000,
     "overclocks": {"event_overclock_live_15": 5},
+    "overclock_totals": {"event_overclock_live_16": 30},
     "multiplay_weekly": {"op_01_weekly_01": 300},
     "disaster_constants": {"unlock_disaster_shop_1": 20,
                            "unlock_disaster_shop_2": 41},
@@ -238,20 +241,39 @@ def _rows(ct, gc):
 
 
 def _overclock(ct, gc):
-    """An Overclock's cap is the client's where it holds the event."""
-    live = {"start_time": NOW - DAY, "end_time": NOW + 10 * DAY}
-    raw = {"overclock_entities": {"event_overclock_live_15": {
-        "res_id": "event_overclock_live_15", "count": 3, "reset_time": NOW}}}
+    """An Overclock's cap is the client's where it holds the event, and
+    counts the whole event where the client says so."""
+    out = []
+    live = {"start_time": NOW - 3 * DAY, "end_time": NOW + 10 * DAY}
+    name = "event_overclock_live_16"
+
+    def read(name, **row):
+        return ct._event_overclock(
+            {"overclock_entities": {name: dict(row, res_id=name)}},
+            name, live, NOW)
     try:
         gc.use({"limits": WANT})
-        got = ct._event_overclock(raw, "event_overclock_live_15", live, NOW)
+        daily = read("event_overclock_live_15", count=3, reset_time=NOW)
+        # Two days since the last run: a daily count would read 0.
+        part = read(name, count=12, total_count=12, reset_time=NOW - 2 * DAY)
+        spent = read(name, count=30, total_count=30, reset_time=NOW)
+        none = ct._event_overclock({}, name, live, NOW)
     finally:
         gc.use(None)
-    if not got or got[0][0] != "3/5":
-        return [f"an Overclock the client caps at 5, three runs taken, "
-                f"read {got!r}, not 3/5: the client's `limit_count` is the "
-                f"day's cap, ahead of the shapes past events ran at."]
-    return []
+    if not daily or daily[0][0] != "3/5":
+        out.append(f"an Overclock the client caps at 5, three runs taken, "
+                   f"read {daily!r}, not 3/5: the client's `limit_count` is "
+                   f"the day's cap, ahead of the shapes past events ran at.")
+    for got, want, what in (
+            (none, ("0/30", ct.TODO), "no run taken"),
+            (part, ("12/30", ct.TODO), "twelve taken two days ago"),
+            (spent, ("30/30", ct.DONE), "all thirty taken")):
+        if got != [want]:
+            out.append(f"an Overclock of 30 runs in all, {what}, read "
+                       f"{got!r}, not {want!r}: a LIMIT_SCHEDULE cap covers "
+                       f"the whole event, resets on no day, and is finished "
+                       f"once spent.")
+    return out
 
 
 def _pages(ct, gc):
@@ -352,6 +374,10 @@ FAULTS = [
      "views.checklist:_event_overclock",
      'stated = _limit("overclocks", name)', "stated = None",
      "ahead of the shapes"),
+    ("a whole event's Overclock cap read as a day's",
+     "views.checklist:_event_overclock",
+     'whole = _limit("overclock_totals", name)', "whole = None",
+     "covers the whole event"),
     ("the pages not dated off the client",
      "views.checklist:_client_rounds",
      "    if start is None:\n        return None",

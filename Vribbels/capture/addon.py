@@ -2676,8 +2676,9 @@ class Addon:
         the game gives each one. The Card Skin Packs' go beside them:
         `_merge_skins`.
         """
-        if asked and asked[0].startswith("skin_"):
-            self._merge_skins(asked, data)
+        if (asked and asked[0].startswith("skin_")) \
+                or "card_skin_gacha_info_list" in data:
+            self._merge_skins(asked or ("", "", None), data)
             return
         records = data.get("gacha_history_list")
         records = records if isinstance(records, list) else None
@@ -2811,12 +2812,25 @@ class Addon:
         ever added to, and a pull kept off its own reply until a page
         lists it (`skin_records`, `skin_pulls`). The game erases these
         as it does the Rescue records. One list holds every pack's, so
-        its first page is what `skin_read` dates."""
+        its first page is what `skin_read` dates.
+
+        The login's `card_skin/gacha_info` counts the pulls since the
+        last Super Rare, per pack on sale: `skin_pity` keeps the count
+        and the second it was read, where the packs agree on it. Written
+        only when it moved, so a login with no pull since leaves the
+        file and its backup alone."""
         records = data.get("card_skin_gacha_history_list")
         records = records if isinstance(records, list) else None
         pulled = (self._skin_pull_record(asked[1], data)
                   if asked[0] == "skin_gacha_run" else None)
-        if records is None and pulled is None:
+        info = data.get("card_skin_gacha_info_list")
+        counts = {row.get("pity_sr_count") for row in
+                  (info if isinstance(info, list) else ())
+                  if isinstance(row, dict)}
+        counted = counts.pop() if len(counts) == 1 else None
+        if not isinstance(counted, int):
+            counted = None
+        if records is None and pulled is None and counted is None:
             return
         store = self._read_gacha_store()
         if store is None:
@@ -2841,6 +2855,10 @@ class Addon:
             pulls.append(pulled)
             recorded = self._gacha_pulls_in(pulled)
         changed = bool(added) or pulls != store["skin_pulls"]
+        if counted is not None and store["skin_pity"].get("count") != counted:
+            store["skin_pity"] = {"count": counted, "at": self._gacha_int(
+                data.get("service_server_time"))}
+            changed = True
         # Each skin's and pack's name as the client gave it when kept,
         # the first one seen standing (`SKIN_NAMES`, `SKIN_PACK_NAMES`).
         for row in list(held.values()) + pulls:
@@ -3019,7 +3037,8 @@ class Addon:
                                ("pulls", list), ("reach", list),
                                ("skin_records", list), ("skin_pulls", list),
                                ("skin_names", dict),
-                               ("skin_pack_names", dict)):
+                               ("skin_pack_names", dict),
+                               ("skin_pity", dict)):
                 if not isinstance(data.get(key), empty):
                     data[key] = empty()
             return data
@@ -3034,7 +3053,7 @@ class Addon:
         return {"kind": GACHA_KIND, "version": 1, "records": [],
                 "rates": {}, "pity": {}, "read": {}, "pulls": [],
                 "reach": [], "skin_records": [], "skin_pulls": [],
-                "skin_names": {}, "skin_pack_names": {}}
+                "skin_names": {}, "skin_pack_names": {}, "skin_pity": {}}
 
     def _write_gacha_store(self, store, before, skin_before=()):
         """Write the Gacha History through a checked copy.

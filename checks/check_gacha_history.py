@@ -1066,20 +1066,21 @@ def _card_skins_replayed(gh, root, failures):
 
 
 def _card_skin_luck(gh, folder, failures):
-    """The Card Skin Packs read as one pool with no pity: a Super Rare
-    where a 5-star stands, the pulls since the one before as its count,
-    a duplicate marked, the pack's rate-up its Super Rare's combatant,
-    and the luck a flat chance's -- alone, and beside a Rescue's in the
-    overall figure that says it holds them."""
+    """The Card Skin Packs read as one pool: a Super Rare where a 5-star
+    stands, the pulls since the one before as its count, a duplicate
+    marked, the pack's rate-up its Super Rare's combatant, and the luck
+    a flat chance's -- alone, and beside a Rescue's in the overall
+    figure that says it holds them."""
     from game_data import from_client
     skins = sorted(from_client.CARD_SKINS.items())
     by = {skin[1]: res_id for res_id, skin in skins}
-    pack, (_name, chances, featured) = min(from_client.CARD_SKIN_PACKS.items())
+    pack, (_name, chances, featured, _sure) = min(
+        from_client.CARD_SKIN_PACKS.items())
     chance = chances["SUPER_RARE"]
     # Geometric: one Super Rare at 77 pulls is beaten by every player
     # who needed more, (1 - p)^77, and half of those who needed as many.
     want = (1 - chance) ** 77 + chance * (1 - chance) ** 76 / 2
-    got = gh.luckier_than_flat([77], chance)
+    got = gh.luckier_than_across([((gh.FLAT, chance), [77])])
     if got is None or abs(got - want) > 1e-9:
         failures.append(f"one Super Rare at 77 pulls reads luckier than "
                         f"{got}, not {want}: the flat chance's odds are the "
@@ -1088,13 +1089,10 @@ def _card_skin_luck(gh, folder, failures):
     # half of those whose second landed on the 80th.
     q = 1 - chance
     want = q ** 80 + 80 * chance * q ** 79 + 79 * chance ** 2 * q ** 78 / 2
-    two = gh.luckier_than_flat([30, 50], chance)
-    alone = gh.luckier_than_across([((gh.FLAT, chance), [30, 50])])
-    if two is None or alone is None or abs(two - want) > 1e-9 \
-            or abs(alone - want) > 1e-9:
+    two = gh.luckier_than_across([((gh.FLAT, chance), [30, 50])])
+    if two is None or abs(two - want) > 1e-9:
         failures.append(f"two Super Rares in 80 pulls read luckier than "
-                        f"{two} on their own and {alone} across pools, not "
-                        f"{want}.")
+                        f"{two}, not {want}.")
     commons = [by["COMMON"]] * 9
     # A Rescue's record beside them, with no rates to draw its luck from:
     # the packs list after it.
@@ -1129,7 +1127,8 @@ def _card_skin_luck(gh, folder, failures):
                         f"Super Rare's count is whole -- a flat chance has "
                         f"no partial cycle.")
     if s.luckier_than is None or abs(
-            s.luckier_than - gh.luckier_than_flat([10, 2], chance)) > 1e-12:
+            s.luckier_than - gh.luckier_than_across(
+                [((gh.FLAT, chance), [10, 2])])) > 1e-12:
         failures.append(f"the Card Skin Packs' luck reads {s.luckier_than}: "
                         f"the flat chance's over their Super Rares.")
     # Exported and imported into an empty history, the packs' pulls come
@@ -1152,15 +1151,118 @@ def _card_skin_luck(gh, folder, failures):
             f"adding {again}: an export carries them, an import keeps them "
             f"once (`export`, `parse_skin_import`, `merge_import`).")
     o = history.overall
-    own = gh.luckier_than_flat([10, 2], chance)
+    own = gh.luckier_than_across([((gh.FLAT, chance), [10, 2])])
     if o.luck_with_prism is not None or o.luck_with_skins is None \
             or abs(o.luck_with_skins - own) > 1e-12 \
-            or not o.skin_fastest or o.skin_fastest[0].count != 2:
+            or [r[0].count if r else None for r in (
+                o.skin_fastest, o.skin_slowest)] != [2, 10]:
         failures.append(f"with only the Card Skin Packs, the overall luck "
                         f"reads {o.luck_with_prism} with the Prism Module "
                         f"and {o.luck_with_skins} with the packs, the "
-                        f"fastest Super Rare {o.skin_fastest}: only the "
-                        f"figures that say they hold the packs do.")
+                        f"fastest Super Rare {o.skin_fastest} and the "
+                        f"slowest {o.skin_slowest}: only the figures that "
+                        f"say they hold the packs do, and the first Super "
+                        f"Rare's count is whole.")
+
+
+def _card_skin_guarantee(gh, root, failures):
+    """A Super Rare certain on the client's pull since `GUARANTEE_FROM`,
+    each cycle judged on the rules it ended under; the game's own count,
+    kept off a login and run on through the pulls after it; and a pack
+    offering two Super Rares naming the one a pull gave."""
+    import game_client
+    from game_data import from_client
+    chance, sure = 0.013, 120
+    miss = 1 - chance
+    # The last pull holds every history that missed the 119 before it.
+    got = gh.luckier_than_across([((gh.FLAT, chance, sure), [sure])])
+    if abs(got - miss ** 119 / 2) > 1e-12:
+        failures.append(f"a Super Rare on the guaranteed pull reads luckier "
+                        f"than {got}, not {miss ** 119 / 2}: nobody takes "
+                        f"longer, and half of those who got there tie.")
+    # One cycle under each rule, by hand: P(flat + guarded > 5), and half
+    # of P(= 5).
+    guarded = [0.0] + [chance * miss ** (n - 1) for n in range(1, sure)] \
+        + [miss ** (sure - 1)]
+    upto = [sum(chance * miss ** (n - 1) * guarded[t - n]
+                for n in range(1, t)) for t in range(6)]
+    want = 1 - sum(upto) + upto[5] / 2
+    got = gh.luckier_than_across([((gh.FLAT, chance), [2]),
+                                  ((gh.FLAT, chance, sure), [3])])
+    if abs(got - want) > 1e-9:
+        failures.append(f"a Super Rare without the guarantee and one with "
+                        f"it, five pulls together, read luckier than {got}, "
+                        f"not {want}.")
+
+    skins, packs = game_client.known_card_skins()
+    if {pack[3] for pack in from_client.CARD_SKIN_PACKS.values()} != {sure}:
+        failures.append(f"the shipped packs guarantee a Super Rare on "
+                        f"{ {p: v[3] for p, v in packs.items()} }: the "
+                        f"client's `sr_pity_max_time`, 120.")
+    common = next(r for r, s in sorted(skins.items()) if s[1] == "COMMON")
+    two = "card_skin_pack_s004_1"
+    first, second = (r for r, s in sorted(skins.items())
+                     if s[1] == "SUPER_RARE" and r in (9810007, 9810008))
+    since = gh.GUARANTEE_FROM
+
+    def record(n, pack, at, reward):
+        return {"id": str(n), "card_skin_package_id": pack,
+                "createAt": str(at), "reward": json.dumps(reward),
+                "dup": json.dumps([0] * len(reward))}
+    records = [
+        # Ends before the guarantee; then a count of 130 from before it
+        # began, which it cannot have cut; then one under it.
+        record(1, SKIN_PACK, since - 900, [common] * 89 + [9810002]),
+        record(2, SKIN_PACK, since - 800, [common] * 129),
+        record(3, two, since + 10, [first]),
+        record(4, two, since + 20, [common] * 4 + [second, common, common]),
+    ]
+    flat, sured = (gh.FLAT, 0.013), (gh.FLAT, 0.013, sure)
+    pool = gh._skin_pool(records, None, {"count": 1, "at": since + 5})
+    if dict(pool.stats.luck_groups or []) != {flat: [90, 130], sured: [5]}:
+        failures.append(
+            f"the packs' cycles fall under {pool.stats.luck_groups}, not "
+            f"[90, 130] without the guarantee and [5] with it: a cycle "
+            f"ended before `GUARANTEE_FROM`, or longer than the guarantee "
+            f"allows, had none.")
+    if pool.stats.game_pity != 2:
+        failures.append(f"the game's count read at login runs on to "
+                        f"{pool.stats.game_pity}, not 2: the pulls after "
+                        f"it, from 0 at each Super Rare.")
+    named = [p.featured for p in pool.pulls if p.stars == 5][1:]
+    if named != [skins[first][2], skins[second][2]] \
+            or pool.pulls[-1].featured is not None:
+        failures.append(
+            f"a pack offering two Super Rares names {named} on the pulls "
+            f"that gave one and {pool.pulls[-1].featured} on another: the "
+            f"one chosen is the one given, and no other pull tells.")
+    late = gh._skin_pool(records[3:], None)
+    mean = sum(n * p for n, p in enumerate(guarded))
+    if late.stats.expected_pity is None \
+            or abs(late.stats.expected_pity - mean) > 1e-9:
+        failures.append(f"a history under the guarantee expects a Super Rare "
+                        f"every {late.stats.expected_pity}, not {mean}.")
+
+    log = []
+    addon, _namespace = _build_addon(root, log)
+    path = gh.folder_in(root) / gh.CAPTURED
+    info = {"res": "ok", "service_server_time": since + 100,
+            "card_skin_gacha_info_list": [
+                {"id": two, "select_card_skin_id": 0, "pity_sr_count": 28}]}
+    _send(addon, _skin_ask(5, "gacha_info"), dict(info, qid=5))
+    store = json.loads(path.read_text(encoding="utf-8")) \
+        if path.exists() else {}
+    if store.get("skin_pity") != {"count": 28, "at": since + 100}:
+        failures.append(f"the login's count of Card Skin pulls was kept as "
+                        f"{store.get('skin_pity')}, not 28 at the reply's "
+                        f"second.")
+    held, markers = path.read_bytes() if path.exists() else b"", len(log)
+    _send(addon, _skin_ask(6, "gacha_info"),
+          dict(info, qid=6, service_server_time=since + 9000))
+    if (path.read_bytes() if path.exists() else b"") != held \
+            or len(log) != markers:
+        failures.append("a login whose count had not moved rewrote the Gacha "
+                        "History, turning its backup over for nothing.")
 
 
 # ------------------------------------------------------------ real data
@@ -1241,6 +1343,7 @@ def run():
         (tmp / "skins_replay").mkdir()
         _card_skins_replayed(gh, tmp / "skins_replay", failures)
         _card_skin_luck(gh, tmp / "skin_luck", failures)
+        _card_skin_guarantee(gh, tmp / "skin_sure", failures)
         _seasonal_on_load(gh, tmp / "seasonal", failures)
     return failures
 
@@ -1272,6 +1375,28 @@ def _seasonal_on_load(gh, folder, failures):
 
 # What this check must catch, for `checks/faults.py`.
 FAULTS = [
+    ("the guarantee left out of the odds", "gacha_history:guarded_odds",
+     "+ [(1 - chance) ** (guarantee - 1)]",
+     "+ [chance * (1 - chance) ** (guarantee - 1)]",
+     "a Super Rare on the guaranteed pull"),
+    ("two rules' odds mixed", "gacha_history:_convolve",
+     "b[::-1], len(a)", "b[:], len(a)", "luck across a 1% and a 3% pool"),
+    ("the guarantee given to every cycle", "gacha_history:_skin_pool",
+     "at >= GUARANTEE_FROM", "at >= 0", "the packs' cycles fall under"),
+    ("a count past the guarantee held to it", "gacha_history:_skin_pool",
+     "guarantee and pity <= guarantee", "guarantee",
+     "the packs' cycles fall under"),
+    ("the game's count not run on", "gacha_history:_counted_on",
+     "count = 0 if pull.stars == 5 else count + 1", "pass",
+     "the game's count read at login"),
+    ("the chosen Super Rare not named", "gacha_history:_skin_pool",
+     "featured = skin_wearer(res_id)", "pass", "a pack offering two"),
+    ("the login's count not kept", "capture.addon:Addon",
+     'or "card_skin_gacha_info_list" in data:', "or False:",
+     "the login's count of Card Skin pulls"),
+    ("an unmoved count written again", "capture.addon:Addon",
+     'store["skin_pity"].get("count") != counted:', "True:",
+     "a login whose count had not moved"),
     ("a Card Skin request not followed", "capture.addon:Addon",
      '"history", "gacha_run"):', '"history_not", "gacha_run_not"):',
      "a Card Skin Pack pull was kept as"),
@@ -1317,8 +1442,9 @@ FAULTS = [
      "return skins + known + [self.pools[p] for p in rest]",
      "not the history's last pool"),
     ("the packs counted with the Prism Module", "gacha_history:across_pools",
-     "[groups[e.pool] for e in others + prism if groups[e.pool]])",
-     "[g for g in groups.values() if g])", "the overall luck reads"),
+     "[g for e in others + prism for g in groups[e.pool]])",
+     "[g for held in groups.values() for g in held])",
+     "the overall luck reads"),
     ("a skin's name not kept", "capture.addon:Addon",
      'store["skin_names"][str(skin)] = SKIN_NAMES[skin]', "pass",
      "a Card Skin Pack pull kept the names"),
