@@ -85,6 +85,9 @@ class Card(TipText):
         # The cards share the row's width and the column's height.
         self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
         self.fill = None
+        # Whether a click marks its opener offered: not where the game
+        # always offers it.
+        self.marks = True
         self.set_fill(CARD_FILL)
 
     def set_fill(self, name):
@@ -117,7 +120,8 @@ class Card(TipText):
                 event.position().toPoint()):
             # A click marks the card: the pointer says so where no tip
             # takes it.
-            self.viewport().setCursor(Qt.PointingHandCursor)
+            self.viewport().setCursor(
+                Qt.PointingHandCursor if self.marks else Qt.ArrowCursor)
         return result
 
 
@@ -208,7 +212,7 @@ class EpioneTab(QWidget):
             column.addLayout(line)
             cards = spacing.hbox(None, spacing.SET)
             made = []
-            for slot in range(4):
+            for slot in range(view.CARDS):
                 if slot == 2:
                     # The two the game shows on the right stand apart
                     # from the two on the left.
@@ -330,9 +334,10 @@ class EpioneTab(QWidget):
         person = self.people.get(self.shown)
         if person is None or scenario >= len(person.scenarios):
             return
-        self.offered = view.mark(
-            self.offered, scenario,
-            person.scenarios[scenario].openers[slot].option)
+        option = view.markable(person.scenarios[scenario], slot)
+        if option is None:
+            return
+        self.offered = view.mark(self.offered, scenario, option)
         self.marked_at = person.done
         self._draw()
 
@@ -365,7 +370,7 @@ class EpioneTab(QWidget):
         words, tone = view.status(person)
         self.status.setText(words)
         paint_text(self.status, tone)
-        self.note.setText(view.note() + RESTART)
+        self.note.setText(view.note(person) + RESTART)
         pair = self._offered_pair(person)
         widest = self._widest_title()
         for index, (row, (title, count, line), cards) in enumerate(
@@ -381,11 +386,15 @@ class EpioneTab(QWidget):
             title.setText(scenario.title)
             count.setText("%d/%d" % (scenario.done, scenario.total))
             line.setText(scenario.line)
-            advice = None
-            if pair is not None and pair[0] == index:
-                advice = epione.advice(scenario, pair[1])
-            for card, opener in zip(cards, scenario.openers, strict=True):
-                self._fill_card(card, person, opener, advice)
+            advice = view.advice_for(scenario, index, pair)
+            for slot, (card, opener) in enumerate(zip(
+                    cards, view.carded(scenario), strict=True)):
+                # A card with no opener leaves its width to the others.
+                card.setVisible(opener is not None)
+                if opener is not None:
+                    card.marks = view.markable(scenario, slot) is not None
+                    self._fill_card(card, person, opener, advice,
+                                    not card.marks)
         self.empty.setVisible(not person.scenarios)
 
     def _widest_title(self):
@@ -402,10 +411,11 @@ class EpioneTab(QWidget):
                  for s in held["scenarios"]), default=0))
         return self.widest[1]
 
-    def _fill_card(self, card, person, opener, advice):
+    def _fill_card(self, card, person, opener, advice, only):
         """One card's options, and its whiff line where its opener is
-        marked offered. Touched only where it changed."""
-        lines, offered = view.card_lines(person, opener, advice)
+        marked offered, or is one of its scenario's `only` two. Touched
+        only where it changed."""
+        lines, offered = view.card_lines(person, opener, advice, only)
         fill = OFFERED_FILL if offered or view.is_marked(
             self.offered, self.marked_at, person, opener) else CARD_FILL
         drawn = (tuple(lines), fill)

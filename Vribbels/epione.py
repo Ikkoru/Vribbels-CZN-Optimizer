@@ -3,8 +3,9 @@ which option to pick next.
 
 A combatant broken down by a Chaos run is counseled before it fights
 again. A counseling plays one of the combatant's three scenarios: two of
-its four OPENERS are offered, and the one picked offers its two
-FOLLOW-UPS. The two picked add up to the cure result. Every option pays
+its four OPENERS are offered, or the only two a short scenario has, and
+the one picked offers its two FOLLOW-UPS. The two picked add up to the
+cure result. Every option pays
 a reward the first time it is picked, each scenario's record pays once
 it is first played, and all three records once more. `combatants` reads
 how far each combatant has got; `advice` says which of the two offered
@@ -12,8 +13,8 @@ openers leaves the fewest WHIFFS to come -- counselings of this scenario
 offering nothing new.
 
 **The game client holds the options; the wire which were picked.**
-`game_client.known_counseling` gives each scenario's twelve options, in
-the game's words, with the stability each adds to the cure. The login's
+`game_client.known_counseling` gives each scenario's options, in the
+game's words, with the stability each adds to the cure. The login's
 `counseling_archive` (inside the snapshot's `characters`) has a
 combatant's records, each with the options picked in it: `true` once
 the option's reward is claimed, `false` picked and not yet claimed.
@@ -174,6 +175,15 @@ def pairs(sides, pairing=PAIRING):
         return list(combinations(indices, 2))
     return [(i, j) for i in indices for j in indices
             if sides[i] == "L" and sides[j] == "R"]
+
+
+def only_pair(scenario):
+    """The two openers every counseling of `scenario` offers, by number,
+    where it has no others to deal; else None. Its advice needs nobody
+    to say what was offered, and no counseling of it whiffs while an
+    option is left."""
+    numbers = tuple(o.option.number for o in scenario.openers)
+    return numbers if len(numbers) == 2 else None
 
 
 @cache

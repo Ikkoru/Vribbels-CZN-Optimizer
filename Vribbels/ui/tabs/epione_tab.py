@@ -566,9 +566,10 @@ class EpioneTab(BaseTab):
         person = self._people.get(self._shown)
         if person is None or scenario >= len(person.scenarios):
             return "break"
-        self._offered = view.mark(
-            self._offered, scenario,
-            person.scenarios[scenario].openers[slot].option)
+        option = view.markable(person.scenarios[scenario], slot)
+        if option is None:
+            return "break"
+        self._offered = view.mark(self._offered, scenario, option)
         self._marked_at = person.done
         self._draw()
         return "break"
@@ -602,7 +603,8 @@ class EpioneTab(BaseTab):
             foreground=self.colors[view.count_colour(person)])
         words, colour = view.status(person)
         self._status.config(text=words, foreground=self.colors[colour])
-        self._note.config(text=view.note() + " Restarting the game rerolls the scenario.")
+        self._note.config(text=view.note(person)
+                          + " Restarting the game rerolls the scenario.")
         pair = self._offered_pair(person)
         for index, scenario in enumerate(person.scenarios):
             frame, head, texts = self._block(index)
@@ -614,11 +616,15 @@ class EpioneTab(BaseTab):
             title.config(text=scenario.title)
             count.config(text="%d/%d" % (scenario.done, scenario.total))
             line.config(text=scenario.line)
-            advice = None
-            if pair is not None and pair[0] == index:
-                advice = epione.advice(scenario, pair[1])
-            for slot, opener in enumerate(scenario.openers):
-                self._fill_card(texts[slot], person, opener, advice)
+            advice = view.advice_for(scenario, index, pair)
+            only = epione.only_pair(scenario) is not None
+            for text, opener in zip(texts, view.carded(scenario),
+                                    strict=True):
+                if opener is None:
+                    text.grid_remove()
+                    continue
+                text.grid()
+                self._fill_card(text, person, opener, advice, only)
         for frame, _head, _texts in self._blocks[len(person.scenarios):]:
             frame.pack_forget()
         # Once the titles' new words have their requested widths.
@@ -653,11 +659,12 @@ class EpioneTab(BaseTab):
                  for s in held["scenarios"]), default=0)
         return self._widest
 
-    def _fill_card(self, text, person, opener, advice):
+    def _fill_card(self, text, person, opener, advice, only):
         """One card's options, and its whiff line where its opener is
-        marked offered. Touched only where it changed."""
+        marked offered, or is one of its scenario's `only` two. Touched
+        only where it changed."""
         # Each line: (its runs as (words, tags), the line's own tags).
-        lines, offered = view.card_lines(person, opener, advice)
+        lines, offered = view.card_lines(person, opener, advice, only)
         fill = self.colors[OFFERED_FILL if offered or view.is_marked(
             self._offered, self._marked_at, person, opener) else CARD_FILL]
         drawn = (tuple(lines), fill)

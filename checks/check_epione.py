@@ -1,12 +1,14 @@
 """The Epione tab reads each combatant's counseling right, end to end.
 
-Four parts, each wrong without a sound:
+Five parts, each wrong without a sound:
 
 * **The client reader** (`game_client.counseling`). An opener taken for
   a follow-up, a stability read off the story line where the choice
   table states another, or an older story table read in place of the
   newest, and every option, cure result and whiff count on the tab is
-  someone else's.
+  someone else's. A scenario of a shape the reader does not know leaves
+  its combatant with no counseling at all, so the shipped copy and the
+  installed client are held to every scenario the client files.
 * **The capture** (`Addon._note_counseling`). The login sends every
   combatant's records and who is broken down; after it, only a Chaos
   run's close and the counseling's own replies say what moved. One not
@@ -26,7 +28,13 @@ Four parts, each wrong without a sound:
   filed under a key the tab does not read, and the Stress left and
   Apx. runs columns say a breakdown is further off than it is.
 
-No Tk, no snapshot and no client needed: the cases are synthetic.
+* **A scenario of two openers** (`epione.only_pair`,
+  `views.epione.card_lines`). Nothing is dealt there, so its cards are
+  advised on without a click: held off, the tab waits for a mark that
+  says nothing.
+
+No Tk and no snapshot needed: the cases are synthetic, but for the
+installed client's own scenarios, left out where there is none.
 """
 
 import gzip
@@ -37,7 +45,7 @@ from itertools import product
 from pathlib import Path
 from types import SimpleNamespace
 
-from ._harness import add_source_to_path
+from ._harness import add_source_to_path, note
 
 NAME = "Epione counseling"
 
@@ -181,6 +189,63 @@ def _reader_failures():
                    f"gave {read}: the undated table, the one build 196 "
                    f"ships, is not read, and every combatant's counseling "
                    f"is empty")
+    # A scenario of two openers, one a side, is read; one of two on the
+    # same side is not a scenario the game could offer.
+    for sides, kept in (("LR", ["1003_1"]), ("LL", [])):
+        short = dict(CLIENT_TABLES)
+        short["story_counseling_261021@story"] = [
+            {"id": STORY, "info": json.dumps(_short_lines(sides))}]
+        read = game_client.counseling(_FakeClient(short, CLIENT_TEXT))
+        got = [(s["id"], len(s["choices"])) for s in
+               (read.get(int(ID)) or {}).get("scenarios", ())]
+        if got != [(k, 6) for k in kept]:
+            out.append(f"a scenario of two openers on {sides} read as {got}: "
+                       f"one a side is kept with its six options, any other "
+                       f"two left out")
+    return out
+
+
+def _short_lines(sides):
+    """A scenario's story of two openers on `sides`, four follow-ups."""
+    return [_line(1, 0, sides[0], 50, "A<br>One."),
+            _line(2, 0, sides[1], 45, "B<br>Two.")] + [
+        _line(n, (n - 1) // 2, "L" if n % 2 else "R", 40, f"F{n}<br>Words.")
+        for n in range(3, 7)]
+
+
+def _coverage_failures():
+    """Every scenario the client files is read, and kept by
+    `known_counseling`: from the shipped copy, and from the installed
+    client where there is one."""
+    import game_client
+    from game_data import from_client
+    out = []
+    real, game_client._facts = game_client._facts, None
+    try:
+        kept = game_client.known_counseling()
+    finally:
+        game_client._facts = real
+    lost = sorted(set(from_client.COUNSELING) - set(kept))
+    if lost:
+        out.append(f"the shipped counseling of {lost} is dropped when it is "
+                   f"read back: those combatants show none")
+    install = game_client.find_install()
+    if install is None:
+        note("no game client installed, so its counseling was not held to "
+             "what the reader makes of it")
+        return out
+    client = game_client.Client(install)
+    read = game_client.counseling(client)
+    for row in client.rows(game_client.COUNSELING_SETS):
+        owner = str(row.get("link_char_base_id"))
+        wanted = len(game_client._ids(row.get("link_counseling_archive_id")))
+        if not owner.isdigit() or not wanted:
+            continue
+        got = len((read.get(int(owner)) or {}).get("scenarios", ()))
+        if got != wanted:
+            out.append(f"the client files {wanted} scenarios for {owner} and "
+                       f"the reader keeps {got}: a shape it does not know, "
+                       f"left off the tab (`COUNSELING_SHAPES`)")
     return out
 
 
@@ -406,6 +471,72 @@ def _value_iteration(offers):
             new[state] = total
         value = new
     return value
+
+
+def _only_pair_failures():
+    """A scenario of two openers is advised on unasked, on its two cards,
+    with no count of whiffs; one of four waits for its marks."""
+    import epione
+    from views import epione as view
+    out = []
+    scenario = {"id": f"{ID}_1", "story": STORY, "title": "Short", "line": "",
+                "reward": [2000004, 50], "choices": [
+                    [1, 0, "L", "A", "one", 50, 2000004, 10],
+                    [2, 0, "R", "B", "two", 45, 2000004, 10],
+                    [3, 1, "L", "C", "three", 30, 2000004, 10],
+                    [4, 1, "R", "D", "four", 50, 2000004, 10],
+                    [5, 2, "L", "E", "five", 50, 2000004, 10],
+                    [6, 2, "R", "F", "six", 20, 2000004, 10]]}
+    held = dict(_held(), scenarios=[scenario])
+
+    def ends(picked):
+        raw = {"characters": {"counseling_archive": [{
+            "res_id": 1003, "counseling_choice_list": [{
+                "counseling_id": f"{ID}_1", "counseling_story_choice_list":
+                {f"{STORY}_{n}": True for n in picked}}]}]}}
+        nia = epione.combatants(raw, {"Nia": 1003}, {1003: held})[0]
+        short = nia.scenarios[0]
+        advice = view.advice_for(short, 0, None)
+        cards = view.carded(short)
+        if [c and c.option.number for c in cards] != [1, None, 2, None]:
+            out.append(f"two openers take the cards "
+                       f"{[c and c.option.number for c in cards]}: the first "
+                       f"of each side")
+        if any(view.markable(short, slot) for slot in range(view.CARDS)):
+            out.append("a card of a scenario with nothing dealt can be "
+                       "marked offered")
+        if view.note(nia) != view.NOTE_ONLY_PAIR:
+            out.append(f"the note over two-opener scenarios reads "
+                       f"{view.note(nia)!r}, asking for marks")
+        if advice is None:
+            return None
+        drawn = [view.card_lines(nia, card, advice, True)
+                 for card in cards if card]
+        if any(offered for _lines, offered in drawn):
+            out.append("a card of a scenario with nothing dealt reads as "
+                       "marked offered")
+        return [lines[-1][0][0][0] for lines, _offered in drawn]
+
+    # The best new cure first (1 and 4, 100), then what is left; all
+    # picked, the best cure of all.
+    for picked, want in (((), [view.PICK_THIS, "six"]),
+                         ((1, 3, 4), [view.NOTHING_NEW, view.PICK_THIS]),
+                         ((1, 2, 3, 4, 5, 6),
+                          [view.NOTHING_NEW_ADVISED % 100,
+                           view.NOTHING_NEW])):
+        got = ends(picked)
+        if got != want:
+            out.append(f"with {picked} picked the two cards end on {got}, "
+                       f"not {want}: which of the two openers always offered "
+                       f"to pick, unasked")
+    full = epione.combatants({}, {"Nia": 1003}, {1003: _held()})[0]
+    if epione.only_pair(full.scenarios[0]) is not None \
+            or view.advice_for(full.scenarios[0], 0, None) is not None \
+            or view.markable(full.scenarios[0], 1) is None \
+            or view.note(full) != view.NOTE:
+        out.append("a scenario of four openers is advised on before the two "
+                   "offered are marked")
+    return out
 
 
 def _whiff_failures():
@@ -657,7 +788,8 @@ def _gauge_failures():
 
 def run():
     add_source_to_path()
-    return (_reader_failures() + _capture_failures() + _model_failures()
+    return (_reader_failures() + _coverage_failures() + _capture_failures()
+            + _model_failures() + _only_pair_failures()
             + _whiff_failures() + _gauge_failures())
 
 
@@ -673,7 +805,22 @@ FAULTS = [
      'COUNSELING_STORIES = re.compile(r"story_counseling_(\\d+)@story")',
      "the undated table"),
     ("a short scenario kept", "game_client:_counseling_scenario",
-     "or len(choices) != 12", "or False", "the reader kept scenarios"),
+     "or len(choices) != 3 * len(openers)", "or False",
+     "the reader kept scenarios"),
+    ("the two-opener scenarios left out", "game_client:COUNSELING_SHAPES",
+     '("LLRR", "LR")', '("LLRR",)', "a scenario of two openers on LR"),
+    ("any two openers kept", "game_client:COUNSELING_SHAPES",
+     '("LLRR", "LR")', '("LLRR", "LR", "LL")',
+     "a scenario of two openers on LL"),
+    ("the short scenarios dropped on reading back",
+     "game_client:known_counseling",
+     'len(s["choices"]) in COUNSELING_OPTIONS', 'len(s["choices"]) == 12',
+     "is dropped when it is read back"),
+    ("a two-opener scenario waiting for its marks", "epione:only_pair",
+     "return numbers if len(numbers) == 2 else None", "return None",
+     "asking for marks"),
+    ("a whiff count on the only pair", "views.epione:_last_words",
+     "    if only:\n", "    if False:\n", "the two cards end on"),
     ("the last caption read", "game_client:_counseling_scenario",
      "line = next((clean(row.get(\"text_en\")) for row in lines",
      "line = next((clean(row.get(\"text_en\")) for row in lines[::-1]",

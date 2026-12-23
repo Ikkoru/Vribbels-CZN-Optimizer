@@ -77,7 +77,7 @@ GAMERES = Path("bin") / "appdata" / "cznlive" / "gameres"
 # reader that changes what it reads raises this: every install then
 # reads its client again once, rather than at the next patch.
 CACHE_FILE = "game_client.json"
-CACHE_FORMAT = 37
+CACHE_FORMAT = 38
 
 # The manifest layout this reads. A different version is a different
 # layout until shown otherwise.
@@ -2659,9 +2659,10 @@ def _challenge_list(client, texts, info):
 # **Counseling at the Epione Centre.** A combatant has three scenarios,
 # each a row of `counseling_archive` (`<combatant>_<n>`) naming its story
 # (`counseling_<combatant>_0<n>`) and the record's title. The story's
-# choice lines are the scenario's twelve options: `choice` 1-4 the
-# openers, two filed `SCORE_CHOICE_L` and two `_R`; 5-12 the follow-ups,
-# each naming its opener in `use_choice`, one L and one R an opener. A
+# choice lines are the scenario's options: the openers first by
+# `choice`, two filed `SCORE_CHOICE_L` and two `_R`, or one of each in a
+# short scenario; then the follow-ups, each naming its opener in
+# `use_choice`, one L and one R an opener: twelve options, or six. A
 # choice's wire id is the story's id and its number, which the newer
 # combatants' lines leave out of `link_story_choice_id`; its stability is
 # `counseling_story_choice`'s, and the two picked add up to the cure
@@ -2684,6 +2685,11 @@ COUNSELING_RESULTS = "counseling_result@counseling_result"
 # last, a story's newest row standing.
 COUNSELING_STORIES = re.compile(r"story_counseling(?:_(\d+))?@story")
 COUNSELING_SIDES = {"SCORE_CHOICE_L": "L", "SCORE_CHOICE_R": "R"}
+# The openers a scenario may have, by side: two a side of which the game
+# offers one each, or the one a side it always offers.
+COUNSELING_SHAPES = ("LLRR", "LR")
+# A scenario's options by those: each opener and its two follow-ups.
+COUNSELING_OPTIONS = tuple(3 * len(shape) for shape in COUNSELING_SHAPES)
 COUNSELING_END = re.compile(r"story_compo_(\d+)_end_\d+")
 
 
@@ -2701,8 +2707,9 @@ def counseling(client):
       bands, highest first;
     * `set`: [item, count] for all three records.
 
-    A scenario whose story does not hold four openers of two follow-ups
-    each is left out: the tab's whiff counts rest on that shape."""
+    A scenario whose story does not hold openers as `COUNSELING_SHAPES`
+    has them, of two follow-ups each, is left out: the tab's cards and
+    whiff counts rest on that shape."""
     texts = client.text()
     names = [path[3:-3] for path in client.archive.files
              if path.startswith("db/") and path.endswith(".db")]
@@ -2787,9 +2794,10 @@ def _counseling_scenario(archive, info, stability, contents, texts):
     openers = [c[0] for c in choices if not c[1]]
     shape = {opener: sorted(c[0] for c in choices if c[1] == opener)
              for opener in openers}
-    if (len(openers) != 4 or any(len(kids) != 2 for kids in shape.values())
-            or len(choices) != 12
-            or sorted(c[2] for c in choices if not c[1]) != list("LLRR")):
+    if ("".join(sorted(c[2] for c in choices if not c[1]))
+            not in COUNSELING_SHAPES
+            or any(len(kids) != 2 for kids in shape.values())
+            or len(choices) != 3 * len(openers)):
         return None
     return {"id": archive["id"], "story": story,
             "title": clean(texts.get(archive.get("title"))), "line": line,
@@ -3635,7 +3643,7 @@ def known_counseling():
                     and isinstance(held.get("scenarios"), list)
                     and all(isinstance(s, dict)
                             and isinstance(s.get("choices"), list)
-                            and len(s["choices"]) == 12
+                            and len(s["choices"]) in COUNSELING_OPTIONS
                             for s in held["scenarios"])):
                 out[int(res_id)] = held
     return out

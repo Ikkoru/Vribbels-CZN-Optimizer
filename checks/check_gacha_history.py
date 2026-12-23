@@ -1358,11 +1358,24 @@ def _seasonal_on_load(gh, folder, failures):
                  _record(1, "gacha_pickup_combatant_30075_1", 1000, [1005]),
                  _record(2, "gacha_pickup_combatant_1052_1", 1001, [1005])],
              "rates": {"gacha_general": {"pools": {"ssr_pool_ids": [
-                 "general_ssr_c_1052"]}, "seen": "2026-09-30T00:00:00"}}}
+                 "general_ssr_c_1052"]}, "seen": "2026-09-30T00:00:00"}},
+             "pity": {"gacha_pity_genal_p_combatant": {
+                 "res_id": "gacha_pity_genal_p_combatant",
+                 "pity_ssr_count": 31, "pity_sr_count": 4,
+                 "updateAt": "1000", "version": 1}}}
     store_dir = gh.folder_in(folder)
     store_dir.mkdir(parents=True)
     (store_dir / gh.CAPTURED).write_text(json.dumps(store), encoding="utf-8")
-    pools = {b["gacha_id"]: b["pool"] for b in gh.load(folder).batches}
+    history = gh.load(folder)
+    counted = {name: entry.stats.game_pity
+               for name, entry in history.pools.items()
+               if entry.stats.game_pity is not None}
+    if counted != {"pickup_combatant_rerun": 31}:
+        failures.append(
+            f"a rerun's pity record counts {counted}, not 31 on the Normal "
+            f"Combatant Rate-Up: the game names it `genal_p_combatant` "
+            f"(`PITY_NAMES`).")
+    pools = {b["gacha_id"]: b["pool"] for b in history.batches}
     gh.note_general_pool({})         # no list left behind for other checks
     want = {"gacha_pickup_combatant_30075_1": "pickup_combatant",
             "gacha_pickup_combatant_1052_1": "pickup_combatant_rerun"}
@@ -1375,6 +1388,9 @@ def _seasonal_on_load(gh, folder, failures):
 
 # What this check must catch, for `checks/faults.py`.
 FAULTS = [
+    ("a rerun's pity record under the pool's own name",
+     "gacha_history:pity_record_name", "PITY_NAMES.get(pool, pool)", "pool",
+     "a rerun's pity record counts"),
     ("the guarantee left out of the odds", "gacha_history:guarded_odds",
      "+ [(1 - chance) ** (guarantee - 1)]",
      "+ [chance * (1 - chance) ** (guarantee - 1)]",

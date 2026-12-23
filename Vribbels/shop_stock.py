@@ -57,8 +57,8 @@ MONTH_START_FIELD = "month_start"
 # sends. `none` is the sub-category of a category with only one shop.
 #
 # `ALL_SCREENS` stands where a category's screens are one shelf to the
-# person shopping: the Galactic Disaster's three pages share a purse
-# and a deadline, and sell the same item on two or three of them.
+# person shopping: the Galactic Disaster's pages share a purse and a
+# deadline, and sell the same item on several of them.
 ALL_SCREENS = "all"
 
 SHOPS = {

@@ -11,7 +11,9 @@ cell slack).
 
 **What the Qt tab adds**: a refresh while the tab is hidden waits for it
 to be shown; the note and the opening lines, cut at the column's edge,
-still get the width that is left.
+still get the width that is left; a scenario of two openers shows two
+cards across the row's width, advised on without a click, and the next
+combatant of four has its four back.
 """
 
 import tempfile
@@ -216,6 +218,70 @@ def _epione_marks_and_advises(window, tab):
     return out
 
 
+def _two_openers(window, tab):
+    """A scenario of two openers: two cards sharing the row, the pick said
+    unasked, nothing to mark."""
+    import epione
+    from views import epione as view
+
+    from .check_epione import _held
+
+    out = []
+    short = _held()
+    scenario = short["scenarios"][0]
+    kept_ids = {1: (1, 0), 3: (2, 0), 5: (3, 1), 6: (4, 1), 9: (5, 2),
+                10: (6, 2)}
+    scenario["choices"] = [[*kept_ids[c[0]], *c[2:]]
+                           for c in scenario["choices"] if c[0] in kept_ids]
+    short["scenarios"] = [scenario]
+    counseling = {1003: short, 1004: _held()}
+    real, core = epione.combatants, tab.core
+    kept = core.optimizer
+    epione.combatants = lambda r, owned, counseling_=None: real(
+        r, owned, counseling)
+    core.optimizer = SimpleNamespace(raw_data={}, character_info={
+        "Nia": SimpleNamespace(res_id=1003),
+        "Other": SimpleNamespace(res_id=1004)})
+    cards = tab.blocks[0][2]
+
+    def shown():
+        return [n for n, card in enumerate(cards) if card.isVisibleTo(tab)]
+
+    try:
+        tab.refresh_epione()
+        tab._select(1003)
+        pump()
+        if shown() != [0, 2]:
+            out.append(f"two openers show on cards {shown()}, not the first "
+                       f"of each side")
+        ends = [cards[n].lines()[-1] for n in (0, 2)]
+        if view.PICK_THIS not in ends or tab.note.text().startswith("Click"):
+            out.append(f"the two cards end on {ends} under the note "
+                       f"{tab.note.text()!r}: the pick is told without a "
+                       f"click")
+        left, right = (cards[n].geometry() for n in (0, 2))
+        if abs(left.width() - right.width()) > 1 \
+                or right.right() < cards[0].parentWidget().width() - 2:
+            out.append(f"two cards are {left.width()}px and "
+                       f"{right.width()}px of "
+                       f"{cards[0].parentWidget().width()}px: they share the "
+                       f"row")
+        before = [card.fill for card in cards]
+        tab._on_card(0, 0)
+        if tab.offered or [card.fill for card in cards] != before:
+            out.append("a click marked an opener the game always offers")
+        tab._select(1004)
+        pump()
+        if shown() != [0, 1, 2, 3] or not all(card.marks for card in cards):
+            out.append(f"after a scenario of two openers one of four shows "
+                       f"on cards {shown()}")
+    finally:
+        epione.combatants = real
+        core.optimizer = kept
+        tab.refresh_epione()
+    return out
+
+
 def _hidden_waits(window, tab):
     """A refresh while another tab shows draws nothing; showing the tab
     draws it."""
@@ -277,7 +343,8 @@ def _lines_are_shown(window, tab):
     return out
 
 
-STEPS = (_epione_marks_and_advises, _hidden_waits, _fits_the_window,
+STEPS = (_epione_marks_and_advises, _two_openers, _hidden_waits,
+         _fits_the_window,
          _lines_are_shown)
 
 
@@ -368,6 +435,14 @@ FAULTS = [
      "            line.addWidget(words, 0, Qt.AlignBottom)\n"
      "            line.addStretch(1)\n",
      "opening line is"),
+    ("two openers' empty cards left showing",
+     "ui_qt.epione_tab:EpioneTab._draw",
+     "card.setVisible(opener is not None)", "card.setVisible(True)",
+     "not the first of each side"),
+    ("a click marking an only pair",
+     "views.epione:markable",
+     "or epione.only_pair(scenario) is not None", "",
+     "a click marked an opener"),
     ("a hidden tab drawing",
      "ui_qt.epione_tab:EpioneTab.refresh_epione",
      "        if not self.isVisible():\n",

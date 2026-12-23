@@ -660,9 +660,9 @@ def shop_products(shop, period, raw, season=None):
 
 
 # Shops whose screens are one shelf, so whose rows merge by the item
-# they give. The Galactic Disaster's three pages sell the same
-# material two or three times over, and a player asking how many are
-# left means all of them.
+# they give. The Galactic Disaster's pages sell the same material
+# several times over, and a player asking how many are left means all
+# of them.
 #
 # **The BILL never merges.** Two of the season's materials are priced
 # 30 on two pages and 120 on a third, so one price times a summed cap
@@ -966,7 +966,7 @@ def shop_pages_open(shop, period, raw, now):
     asked.
 
     **Nothing on the wire says a page is open.** No schedule names
-    one, and `shop_res_data` sends all three from the season's first
+    one, and `shop_res_data` sends all of them from the season's first
     login. The game client does -- each page is a Supply round, opening
     a stated number of days after the season's schedule
     (`_client_rounds`) -- and so do the update notices, whose dates

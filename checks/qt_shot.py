@@ -12,8 +12,9 @@ quiet `MainWindow` over a scratch copy of `settings/` and the newest
 snapshot, at the design size (`views.shell.WINDOW_W` x `WINDOW_H`), at
 the UI scale given (1 by default). `TAB` is a tab's key, as `--list`
 prints them; `all` writes every tab as `<key>.png` into a folder.
-`--select NAME` picks a row in the tab's list first (a combatant's name
-on Combatants). `--look` paints it in another look (`ui_qt/theme.py`,
+`--select NAME` picks a row in the tab's list first, by its first
+cell's words: a combatant's name on Combatants and Epione. `--look`
+paints it in another look (`ui_qt/theme.py`,
 `LOOKS`). The image is the whole window, at the scale's pixels.
 
 Offscreen by default. **`--real` renders on the Windows platform**, the
@@ -95,7 +96,13 @@ def _grab(window, key, out, select):
         chooser = getattr(getattr(tab, "list", None), "select_key", None)
         if chooser is None:
             return {"error": f"the {key} tab has no list to select in"}
-        chooser(select)
+        model = tab.list.model()
+        key = next((key for key, cells in zip(
+            model.keys, model.cells, strict=True) if cells[0][0] == select),
+            None)
+        if key is None or not chooser(key):
+            return {"error": f"no row of the {key} tab's list reads "
+                             f"{select}"}
         pump(100)
     image = window.grab()
     if not image.save(out):

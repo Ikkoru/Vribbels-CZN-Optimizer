@@ -123,6 +123,11 @@ PREFIX_POOLS = (
     ("gacha_partner_reform", "partner_reform"),
 )
 
+# And the reruns', which the client's `gacha_list` names
+# (`link_gacha_pity_id`): {pool: the record's name past `gacha_pity_`}.
+PITY_NAMES = {"pickup_combatant_rerun": "genal_p_combatant",
+              "pickup_supporter_rerun": "genal_p_supporter"}
+
 # The game's names for each family, as the Probabilities notices and
 # the event notices spell them, in the order the tab lists them.
 #
@@ -138,7 +143,7 @@ POOL_LABELS = {
     "pickup_supporter_rerun": "Normal Partner Rate-Up Rescue",
     "general": "Normal Combatant Rescue",
     "general_supporter": "Normal Partner Rescue",
-    "card_factor": "Observe Prism Module",
+    "card_factor": "Prism Module Observation",
     "partner_reform": "Partner Special Rescue",
     "first_select": "Special Rescue Request",
 }
@@ -237,7 +242,7 @@ def pack_featured(pack):
 
 def pity_record_name(pool):
     """The `gacha_pity_*` record that counts this pool."""
-    return "gacha_pity_" + pool
+    return "gacha_pity_" + PITY_NAMES.get(pool, pool)
 
 
 # ------------------------------------------------------- past banners
@@ -866,7 +871,7 @@ class Standout:
 class Overall:
     """What the pools add up to together -- `across_pools`.
 
-    **The Observe Prism Module is kept apart**, because it spends its
+    **The Prism Module Observation is kept apart**, because it spends its
     own currency and pays a 5-star three times as often: where it would
     dominate a figure, the figure is given without it, and the Module's
     records are its own. **So are the Card Skin Packs** (`SKIN_POOL`),
@@ -1373,9 +1378,11 @@ def load(folder, now=None):
     # Pools the game counts pulls for and no history has reached yet --
     # read-only knowledge of the pity, and a note that the list is
     # there to be read.
+    named = {name: pool for pool, name in PITY_NAMES.items()}
     for name in history.pity:
         pool = name[len("gacha_pity_"):] if name.startswith(
             "gacha_pity_") else None
+        pool = named.get(pool, pool)
         if pool and pool not in history.pools:
             history.pools[pool] = _work_out(pool, [], tiers, history)
     history.skin_records = _skin_records(captured, imported)

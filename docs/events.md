@@ -57,6 +57,8 @@ It comes off where something states the total — the game client, or the rows' 
 
 The Overclock cap is the worked example. The wire never states how many doubled runs a day holds, and the game uses two shapes, six a day and two. But `overclock_entities` keeps one row per Overclock event ever played, each carrying its own `count`, so the shapes are simply there to be read. `_overclock_cap` reads them, which puts a six-shape event's third run at `3/6` where a written-down two would have clamped it to `2/2` and called a day with three runs left finished. The game client states each event's cap (`event_overclock`'s `limit_count`), which the row reads first; the shapes answer for an event the client does not hold.
 
+**A cap can cover the whole event instead of a day** (`limit_type` `LIMIT_SCHEDULE`, against the daily `LIMIT_DAY`): 36 doubled runs from its first day to its last, `count` and `total_count` rising together and never reset. Such a row counts `total_count` out of the cap, and is finished once the cap is spent (`limits`' `overclock_totals`).
+
 Which shape the live event is comes from its own record where that can say: a lifetime `total_count` above two a day, over the days before today, proves the six before a run is taken today (`_overclock_days_before`). Where it cannot, the event reads as the last one played (`_latest_overclock_shape`), so a day opens on `0/6` or `0/2` rather than always on the smaller.
 
 Two guards make that safe:
@@ -66,7 +68,7 @@ Two guards make that safe:
 
 ### The two Overclock shapes in game
 
-The shape follows the kind of Simulation mission the event doubles, and the two kinds are different contents with different economics.
+A daily cap's shape follows the kind of Simulation mission the event doubles, and the two kinds are different contents with different economics.
 
 | Simulation mission | Aether per run | Multiplier | Overclock shape |
 | ------------------ | -------------- | ---------- | --------------- |
@@ -109,7 +111,7 @@ The same applies to a mission-tallied event: the write-down holds while the rows
 
 | Group | Categories | Where its progress lives | Notes |
 | ----- | ---------- | ------------------------ | ----- |
-| `EVENT_OVERCLOCK` | Generic, Forced Daily | `overclock_entities[event id]` | doubled Simulation runs. `count` is today's tally, `total_count` the event's lifetime one, `reset_time` when the day's was last written. The cap is the client's (`event_overclock`); for an event the client does not hold, `_overclock_cap` reads the shapes off the ended events' own counts, and the live event's own days or the last event pick one |
+| `EVENT_OVERCLOCK` | Generic, Forced Daily | `overclock_entities[event id]` | doubled Simulation runs. `count` is today's tally, `total_count` the event's lifetime one, `reset_time` when the day's was last written. The cap is the client's (`event_overclock`), a day's or the whole event's; for an event the client does not hold, `_overclock_cap` reads the shapes off the ended events' own counts, and the live event's own days or the last event pick one |
 | `EVENT_DAILY_CHECK` | Tallied | `attendance_entities` | a login streak. The attendance row is the FIRST one started after the event was — the ids do not match |
 | `EVENT_COMBATANT_TRIAL` | Tallied, Generic | `combat_trial_entities` | a trial per slot, every slot the client lists for it (`game_client.trial_slots`): three where one trial holds a banner's ★5 and two ★4s, two and one where they are split. Without the client, three per combatant banner sharing the event's window |
 | `EVENT_SCHEDULE` | Open-ended | `event_mission_entities`, plus `event_mission_reward_entities` for the completion flag | the catch-all: story events, seasonal events, `event_bartender_1`. A step-track event (below) reads its completion record instead, a story-chapter event its episodes cleared, `completed_episode_ids` (*Story chapters*), and a payment event its tiers (below) |
@@ -132,7 +134,7 @@ The same applies to a mission-tallied event: the write-down holds while the rows
 3. a row done for the day (`CYCLE_DONE`, orange), which comes back tomorrow;
 4. the finished, with the rows answered `Finished?`; an orange row answered so sorts among them.
 
-**The Galactic Disaster is not one event but a season of them**: three parts of 21 days, each with a supply store, a medal screen, five pages of challenge missions, a story track, three distortion bosses and a Great Rift half. The Checklist gives it a column of its own, holding the season-long shop and a deadline; the weekly chaos progress and the seasonal score are rows in `Weekly`. Between one season's content and the next, the shop is shut and the two rows read `Not open` (`views.checklist.disaster_off_season`). That stretch is the three weeks the new season's window spends in preseason, under the ended season's `DISASTER_SEASON_END` tail window. The challenge pages are the Galactic Disaster tab's (`docs/disaster_challenges.md`); the medal screen is read by nothing.
+**The Galactic Disaster is not one event but a season of them**: parts of 21 days, three through season 5 and four in season 6, each with a supply store, a medal screen, five pages of challenge missions, a story track, distortion bosses and, in some, a Great Rift part. The Checklist gives it a column of its own, holding the season-long shop and a deadline; the weekly chaos progress and the seasonal score are rows in `Weekly`. Between one season's content and the next, the shop is shut and the two rows read `Not open` (`views.checklist.disaster_off_season`). That stretch is the three weeks a new season's window spent in preseason through season 5, under the ended season's `DISASTER_SEASON_END` tail window; season 6's content opened with its window, so it had none. The challenge pages are the Galactic Disaster tab's (`docs/disaster_challenges.md`); the medal screen is read by nothing.
 
 **A story chapter's stars are an Events row of their own**, `<chapter name> - Stars`, in a group the program makes (`STORY_STARS_GROUP`), since no schedule names a chapter. Each numbered chapter of the season's story (`disaster_s05_01`) has ten star battles of three stars, and a reward ladder on the stars earned. The battles go when the season does: the client marks every past season's `no_use`. So the row runs from the day the chapter opens to the season's end.
 
@@ -341,7 +343,7 @@ Such a row reads `~1/20` rather than `1/3+?`: the tilde is the tab's mark for a 
 
 ## Naming, and how to find an event's records
 
-An event's schedule id and its records' ids differ, but only in decoration. `views.checklist._event_key` strips the words `schedule`, `mission` and `season` (`EVENT_NOISE_WORDS`) and the zero padding, after which they match:
+An event's schedule id and its records' ids differ, but only in decoration. `views.checklist._event_key` strips the words `schedule`, `mission` and `season` (`EVENT_NOISE_WORDS`) and the zero padding, after which they match. **`season` in an event's own id is not decoration**: `event_chaos_assault_season_1` and `event_chaos_assault_1` are two events, so a row counts for the first only where it holds the word too (`_names_season`).
 
 ```
 event_schedule_policy_005  ->  event_policy_5_*

@@ -494,11 +494,12 @@ NAMED_MATERIALS = {
     3000003: ("Undetermined Ego Crystal", "icon_item_card_levelup_all_1.png"), # Used for the final level of specific Potential Nodes
     3110001: ("Eye of Wailing Prodigal", "icon_item_akcalion_3.png"),          # Used for the final several levels of specific Potential Nodes
     3110004: ("Shards of Condemnation", "currency_chaos.png"),                 # Used for the final several levels of specific Potential Nodes
-    # The two gacha currencies. Neither has a tier or a NAME_RARITY
-    # entry to derive a rarity from, so each row states it: Mythic, the
-    # game client's `RARITY_UNIQUE`.
+    # The gacha currencies. None has a tier or a NAME_RARITY entry to
+    # derive a rarity from, so each row states it: Mythic, the game
+    # client's `RARITY_UNIQUE`.
     2000004: ("Crystals", "currency_paid_crystal.png", "Mythic"),                                     # 160 to a pull
-    2000010: ("Signal Amplification Anchor", "currency_gacha_ticket_rateup_supporter.png", "Mythic"), # one pull each
+    2000010: ("Signal Amplification Anchor", "currency_gacha_ticket_rateup_supporter.png", "Mythic"), # one pull each; turns into the next one for one
+    2000058: ("Shortwave Capture Anchor", "currency_gacha_ticket_pickup_partner.png", "Mythic"),      # one pull each, Partner Rate-Up banners only
 }
 
 # Ids the program can NAME and does nothing else with. Not an item

@@ -9502,6 +9502,36 @@ COUNSELING = {
             ]},
         ],
     },
+    30142: {
+        'tiers': [[90, 110, 15], [80, 89, 10], [70, 79, 5], [0, 69, 1]],
+        'set': [2000004, 150],
+        'scenarios': [
+            {'id': '30142_1', 'story': 'counseling_30142_01', 'title': 'The Helpless Scientist', 'line': 'Ethea is tearing up her research papers.', 'reward': [2000004, 50], 'choices': [
+                [1, 0, 'L', 'Persuade', 'Tell her that not all research can be valuable.', 45, 2000004, 10],
+                [2, 0, 'R', 'Restore', 'Gather the torn papers and bring them back to her.', 40, 2000004, 10],
+                [3, 1, 'L', 'Try', 'All research finds its value through failure.', 30, 2000004, 10],
+                [4, 1, 'R', 'Impact', 'A single breakthrough can change the world.', 50, 2000004, 10],
+                [5, 2, 'L', 'Prestige', 'Ask her for an autograph.', 50, 2000004, 10],
+                [6, 2, 'R', 'Destruction', "Tell her it's better to destroy them completely if she wants them gone.", 20, 2000004, 10],
+            ]},
+            {'id': '30142_2', 'story': 'counseling_30142_02', 'title': 'Research Amid Confusion', 'line': "Ethea doesn't know what to do and is beside herself with anxiety.", 'reward': [2000004, 50], 'choices': [
+                [1, 0, 'L', 'Optimism', 'Tell her that mistakes can sometimes be useful.', 50, 2000004, 10],
+                [2, 0, 'R', 'Mastery', 'Tell her to try doing what she does best.', 40, 2000004, 10],
+                [3, 1, 'L', 'Inspiration', 'Tell her that many discoveries come from chance.', 50, 2000004, 10],
+                [4, 1, 'R', 'Reputation', "Tell her that a single mistake won't change how she's evaluated.", 35, 2000004, 10],
+                [5, 2, 'L', 'Reassure', 'Tell Ethea that her skills are worth trusting.', 45, 2000004, 10],
+                [6, 2, 'R', 'Dismiss', 'Tell her she can ignore criticism like that.', 30, 2000004, 10],
+            ]},
+            {'id': '30142_3', 'story': 'counseling_30142_03', 'title': 'Worthless Research', 'line': 'Ethea is doubting her own abilities.', 'reward': [2000004, 50], 'choices': [
+                [1, 0, 'L', 'Perspective', 'Tell her not to sell herself short.', 50, 2000004, 10],
+                [2, 0, 'R', 'Prepare', 'Tell her that meticulous preparation for everything will see her through.', 45, 2000004, 10],
+                [3, 1, 'L', 'Utilize', 'Cook something for Ethea.', 45, 2000004, 10],
+                [4, 1, 'R', 'Worth', 'Emphasize that Ethea is an outstanding researcher.', 30, 2000004, 10],
+                [5, 2, 'L', 'Solidarity', 'Tell her to ask her friends for help.', 35, 2000004, 10],
+                [6, 2, 'R', 'Focus', 'Tell her to prepare even if it means pulling all-nighters.', 30, 2000004, 10],
+            ]},
+        ],
+    },
 }
 
 # {ranking: (percent, ...)}: the share of the field each subdivision of a

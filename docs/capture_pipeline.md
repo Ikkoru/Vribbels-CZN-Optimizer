@@ -120,7 +120,7 @@ A Zero System map is a Chaos Codex. Creating one (`zero_orb/get_codex_synthesis_
 A codex carries what the run records under `codex`:
 
 - `lv`: set by the difficulty, 76 to 80 at difficulty 10 and 31 to 39 at 4 on the wire, and higher with each clear; it is what monster stats scale on.
-- `option.special_infos`: the Effect (`zero_orb_special_v1_05` to `_09`, seasons 1 to 5), and Divine Intervention beside it or alone, one god's each: `_v1_01` Kyrken, `_02` Diallos, `_03` Sekred, `_04` Nihilum. The wire spells two of them `circen` and `secred`, in the first spot's reward (`get_fate_god_<god>_01`) and in the Archive, which gains `archive_<god>_<n>` a clear. `zero_orb/get_list`'s `zero_orb_codex_special_entities` counts each special's clears. No codex the wire has shown carried `_01`.
+- `option.special_infos`: the Effect (`zero_orb_special_v1_05` to `_10`, seasons 1 to 6), and Divine Intervention beside it or alone, one god's each: `_v1_01` Kyrken, `_02` Diallos, `_03` Sekred, `_04` Nihilum. The wire spells two of them `circen` and `secred`, in the first spot's reward (`get_fate_god_<god>_01`) and in the Archive, which gains `archive_<god>_<n>` a clear. `zero_orb/get_list`'s `zero_orb_codex_special_entities` counts each special's clears. No codex the wire has shown carried `_01`.
 - `option.bonus_infos`: one positive trait, `zero_orb_bonus_000` to `_010` seen -- more Chaos Orbs, a higher Rare Fate chance (`FATE_RATIOUP`).
 - `option.penalty_infos`: one to four negative traits, `zero_orb_penalty_110` to `_135` seen. Their number goes with the deck quality a clear can keep (the Save Data Storage Limit, 110 to 170 points). Not named one by one.
 - `res_id` and `coordinate`: which map and where on the Zero System's board; nothing reads them.

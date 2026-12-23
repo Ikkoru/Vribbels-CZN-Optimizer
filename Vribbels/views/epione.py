@@ -77,7 +77,10 @@ STATE_COLOURS = {NEW_TAG: "fg", PICKED_TAG: "fg_dim",
 CARD_FILL = "bg_light"
 OFFERED_FILL = "select"
 
-# What a card's last line says once the game's offer is marked.
+# What a card's last line says once the game's offer is marked, or
+# unasked where the scenario has only the two openers it always offers:
+# that one has no whiffs to count (`epione.only_pair`).
+PICK_THIS = "Pick this"
 WHIFFS = "%.2f whiffs to come"
 WHIFFS_ADVISED = "Pick this: %.2f whiffs to come"
 NOTHING_NEW = "Nothing new here"
@@ -90,10 +93,12 @@ RESULT = "%d%%"
 WIDEST_RESULT = "100%"
 
 # What the counseling column says around the scenarios.
-NOTE = ("Click the two openers the game offers, the one one from the left "
-        "pair, one from the right, to see which to pick.")
+NOTE = ("Click the two openers the game offers, one from the left pair, one "
+        "from the right, to see which to pick.")
 NOTE_ANY_TWO = ("Click the two openers the game offers to see which to "
                 "pick.")
+NOTE_ONLY_PAIR = ("The game always offers the same two openers: the ones to "
+                  "pick are in green.")
 AWAITING = "Awaiting counseling"
 LEFT_TO_EARN = "%s left to earn"
 TO_CLAIM = "%s to claim in the Counseling Records"
@@ -192,6 +197,33 @@ def next_sort(sort, key):
 # `marked_at` the person's done count when it was last marked: a
 # counseling since then unmarks it.
 
+# The cards a scenario's row has, two a side, and those its openers take:
+# two openers stand on the first card of each side.
+CARDS = 4
+ONLY_PAIR_CARDS = (0, 2)
+
+
+def carded(scenario):
+    """[Opener or None] a card, left to right: None for a card this
+    scenario has no opener for."""
+    if epione.only_pair(scenario) is None:
+        return list(scenario.openers)
+    out = [None] * CARDS
+    for slot, opener in zip(ONLY_PAIR_CARDS, scenario.openers, strict=True):
+        out[slot] = opener
+    return out
+
+
+def markable(scenario, slot):
+    """The option a click on card `slot` marks offered, or None: a card
+    with no opener, or a scenario whose two openers are always the
+    offer."""
+    opener = carded(scenario)[slot]
+    if opener is None or epione.only_pair(scenario) is not None:
+        return None
+    return opener.option
+
+
 def mark(offered, scenario, option):
     """`offered` once the card showing opener `option` of `scenario` is
     clicked: marked, or unmarked if it was. Under `ONE_PER_SIDE` it
@@ -265,8 +297,11 @@ def status(person):
     return ". ".join(said), "red" if person.awaiting else "fg_dim"
 
 
-def note():
-    """How to mark the offer, as `epione.PAIRING` has it."""
+def note(person):
+    """How to mark the offer, as `epione.PAIRING` has it, or that there
+    is none to mark in any of `person`'s scenarios."""
+    if all(epione.only_pair(s) is not None for s in person.scenarios):
+        return NOTE_ONLY_PAIR
     return NOTE if epione.PAIRING == epione.ONE_PER_SIDE else NOTE_ANY_TWO
 
 
@@ -281,11 +316,37 @@ def option_state(option, advised):
     return PICKED_TAG if option.picked else NEW_TAG
 
 
-def card_lines(person, opener, advice):
+def advice_for(scenario, index, pair):
+    """`epione.advice` for the `index`-th scenario: for its only pair, or
+    for `pair` (`offered_pair`'s) where that is this scenario's; else
+    None."""
+    offer = epione.only_pair(scenario)
+    if offer is None and pair is not None and pair[0] == index:
+        offer = pair[1]
+    return None if offer is None else epione.advice(scenario, offer)
+
+
+def _last_words(opener, advice, advised, only):
+    """The line an offered card ends on, or None: `only` for a scenario's
+    only pair, whose whiffs are none while an option is left."""
+    whiffs = advice.whiffs[opener.option.number]
+    if advice.whiff:
+        best = max(k.result for k in opener.follow_ups)
+        return NOTHING_NEW_ADVISED % min(best, 100) if advised \
+            else NOTHING_NEW
+    if whiffs is None:
+        return NOTHING_NEW
+    if only:
+        return PICK_THIS if advised else None
+    return (WHIFFS_ADVISED if advised else WHIFFS) % whiffs
+
+
+def card_lines(person, opener, advice, only=False):
     """(lines, offered) for one card: each line its runs as (words,
-    tags) and the line's own tags, and whether the game offers this
-    card's opener. `advice` is `epione.advice` for the marked pair, or
-    None; an offered card ends on its whiff line."""
+    tags) and the line's own tags, and whether the opener is marked
+    offered. `advice` is `advice_for`'s, or None; an offered card ends
+    on its whiff line. `only` for a scenario's only pair, whose cards
+    are advised on without being marked."""
     number = opener.option.number
     offered = advice is not None and number in advice.whiffs
     advised = offered and advice.opener == number
@@ -305,16 +366,10 @@ def card_lines(person, opener, advice):
                       (OPTION_TAG, HANGING_TAG)))
         lines.append((((kid.words, (state,)),),
                       (WORDS_TAG, INDENT_TAG)))
-    if offered:
-        whiffs = advice.whiffs[number]
-        if advice.whiff:
-            best = max(k.result for k in opener.follow_ups)
-            words = (NOTHING_NEW_ADVISED % min(best, 100) if advised
-                     else NOTHING_NEW)
-        elif whiffs is None:
-            words = NOTHING_NEW
-        else:
-            words = (WHIFFS_ADVISED if advised else WHIFFS) % whiffs
-        lines.append((((words, (ADVISED_TAG if advised else PICKED_TAG,
-                                WHIFF_TAG)),), (OPTION_TAG,)))
-    return lines, offered
+    words = _last_words(opener, advice, advised, only) if offered else None
+    if words is not None:
+        # The whiffs' tip explains a count the only pair never shows.
+        tags = (ADVISED_TAG if advised else PICKED_TAG,)
+        lines.append((((words, tags if only else tags + (WHIFF_TAG,)),),
+                      (OPTION_TAG,)))
+    return lines, offered and not only

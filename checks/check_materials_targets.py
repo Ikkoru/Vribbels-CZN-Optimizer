@@ -168,9 +168,11 @@ def _gacha_counts_pulls():
     it the other way reports a pull the account cannot spend.
     """
     from views.materials import (
+        COLUMNS,
         GACHA_ITEMS,
         GACHA_PER_PULL,
         GACHA_TARGETS,
+        PARTNER_ANCHOR,
         gacha_pulls,
     )
 
@@ -192,6 +194,14 @@ def _gacha_counts_pulls():
     if gacha_pulls({crystals: per * 3, anchors: 2}) != 5:
         out.append("three pulls of Crystals and two Anchors did not come "
                    "to five pulls")
+    shown = [spec.gacha for spec in COLUMNS if spec.gacha]
+    if shown != [(*GACHA_ITEMS, PARTNER_ANCHOR)] \
+            or gacha_pulls({PARTNER_ANCHOR: 9}) != 0:
+        out.append(
+            f"the gacha row shows {shown} and counts nine Shortwave Capture "
+            f"Anchors as {gacha_pulls({PARTNER_ANCHOR: 9})} pulls: shown "
+            f"beside the others, and 0 toward a Combatant's targets."
+        )
     for _label, needed, tip in GACHA_TARGETS:
         if str(needed) not in tip:
             out.append(
@@ -261,3 +271,16 @@ def _advanced_accumulates_per_item():
             "them means a total crossed between items."
         )
     return out
+
+
+# What this check must catch, for `checks/faults.py`.
+FAULTS = [
+    ("the partner anchor left off its row", "views.materials:COLUMNS",
+     "gacha=(*GACHA_ITEMS, PARTNER_ANCHOR)", "gacha=GACHA_ITEMS",
+     "the gacha row shows"),
+    ("the partner anchor counted as a Combatant's pull",
+     "views.materials:gacha_pulls",
+     "in zip(GACHA_ITEMS, GACHA_PER_PULL, strict=True))",
+     "in zip((*GACHA_ITEMS, PARTNER_ANCHOR), (*GACHA_PER_PULL, 1), "
+     "strict=True))", "the gacha row shows"),
+]

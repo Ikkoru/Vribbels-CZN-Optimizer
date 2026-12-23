@@ -239,8 +239,12 @@ def _rounded_percent(part, whole):
 RESERVED_RARITY = "Uncommon"
 
 # The gacha currencies, left to right beside their figures, under the
-# Growth Stones column's Advanced row.
+# Growth Stones column's Advanced row. **The figures count the first two
+# alone**: the targets are a Combatant's, and the Shortwave Capture
+# Anchor pulls on Partner Rate-Up banners only, so its tile says what is
+# held and no more.
 GACHA_ITEMS = (2000004, 2000010)
+PARTNER_ANCHOR = 2000058
 GACHA_LABEL = "Gacha Pulls"
 
 # What one pull costs in each, same order. An Anchor IS a pull;
@@ -386,7 +390,7 @@ COLUMNS = (
     Column("stones", "Potential Growth Stones", ELEMENT_ORDER,
            GROWTH_STONES, ("Premium", "Great", "Common"),
            2100003, STONE_TARGETS, advanced=ADVANCED_ITEMS,
-           gacha=GACHA_ITEMS),
+           gacha=(*GACHA_ITEMS, PARTNER_ANCHOR)),
 )
 
 # What a figure reads before any snapshot has been loaded.

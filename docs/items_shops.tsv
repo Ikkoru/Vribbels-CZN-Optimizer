@@ -29,6 +29,8 @@ Shop	Memory Archive	Traveler	3300001	Sweet Choconilla	20	10	Weekly		gacha_duplic
 Shop	Memory Archive	Traveler	3200001	Particles of Memory	5	80	Monthly		gacha_duplicate_legend_10	Particles of Memory x1
 Shop	Memory Archive	Traveler	2000001	Unit	30	40	Monthly		gacha_duplicate_legend_11	Units x15000
 Shop	Memory Archive	Traveler	2000001	Unit	60	-	-		gacha_duplicate_legend_12	Units x15000
+Shop	Memory Archive	Hero	3210003	Memorial Quartz	20	2	Monthly	Hero currency = Moment of the Radiant Hero	gacha_duplicate_unique_1005	Memorial Quartz x1
+Shop	Memory Archive	Hero	3210004	Shuffling Quartz	40	4	Monthly		gacha_duplicate_unique_1006	Shuffling Quartz x1
 Shop	Zeronium Shop		3000003	Undetermined Ego Crystal	100	1	Monthly	Zeronium Shop currency = Zeronium	hyperspace_1	Undetermined Ego Crystal x1
 Shop	Zeronium Shop		2000023	Prism Lens	30	5	Monthly		hyperspace_2	Prism Lens x1
 Shop	Zeronium Shop		3210002	Multidimensional Alignment Material	100	1	Monthly		hyperspace_3	Multidimensional Alignment Material x1
@@ -38,6 +40,7 @@ Shop	Zeronium Shop		2000001	Unit	20	-	-		hyperspace_12	Units x8000
 Shop	Blackhorn Trade		2000016	Rescue Anchor	600	5	Monthly	Blackhorn Trade currency = Crystal of Discord	chaos_01	Rescue Anchor x1
 Shop	Exchange Shop	Prism Module	2000023	Prism Lens	10	20	Monthly	Prism Module currency = Prism Film	card_factor_1	Prism Lens x1
 Shop	Exchange Shop	Prism Module	5210001	Prism Module - Masterpiece	600	1	Monthly		card_factor_3	Prism Module - Masterpiece x1
+Shop	Exchange Shop	Crystal Shop	2000058	Shortwave Capture Anchor	160 Crystals	-	-		partner_pickup_ticket_1	Shortwave Capture Anchor x1
 Seasonal Event	Supply Store	1st Supply	2000014	Tear of God	-	1	Weekly	Free	disaster_s04_01	Tear of God x1
 Sortie	Chaos Analysis Lab		3920013	Core of the Reverse	8000	1	Account	Chaos Analysis Lab currency = Black Mass (3920007)	assault_shop_product_1	Core of the Reverse x1
 Sortie	Chaos Analysis Lab		3920014	Core of Annihilation	6000	1	Account		assault_shop_product_5	Core of Annihilation x1
@@ -69,6 +72,14 @@ Shop	Starshine Package	pick_up_261021	4501095	Nightmare Carnival Chest II	328 ca
 Shop	Starshine Package	pick_up_261021	4501096	Nightmare Carnival Chest III	648 cash	2	Account		package_cash_0062_100	Signal Amplification Anchor x30, Crystals x6480, Multidimensional Alignment Material x3
 Shop	Starshine Package	pick_up_261021	4501102	Normal Rescue Support Special	48 cash	1	Account		package_cash_0066_8	Rescue Anchor x10
 Shop	Starshine Package	pick_up_261021	4501103	Lumina Theater Commemorative Chest	128 cash	2	Account		package_cash_0067_20	Crystals x1700, Lumina Lens x10
+Shop	Starshine Package	pick_up_261202	4501105	Anticipation, A Promise Ⅰ	98 cash	2	Account		package_cash_0068_15	Signal Amplification Anchor x10
+Shop	Starshine Package	pick_up_261202	4501106	Anticipation, A Promise Ⅱ	328 cash	2	Account		package_cash_0069_50	Signal Amplification Anchor x20, Crystals x2480
+Shop	Starshine Package	pick_up_261202	4501107	Anticipation, A Promise Ⅲ	648 cash	1	Account		package_cash_0070_100	Signal Amplification Anchor x30, Crystals x6480, Multidimensional Alignment Material x3
+Shop	Starshine Package	pick_up_261223	4501108	Provisioner's Essence Ⅰ	98 cash	2	Account		package_cash_0071_15	Signal Amplification Anchor x10
+Shop	Starshine Package	pick_up_261223	4501109	Provisioner's Essence Ⅲ	328 cash	2	Account		package_cash_0072_50	Signal Amplification Anchor x20, Crystals x2480
+Shop	Starshine Package	pick_up_261223	4501110	Provisioner's Essence Ⅳ	648 cash	2	Account		package_cash_0073_100	Signal Amplification Anchor x30, Crystals x6480, Multidimensional Alignment Material x3
+Shop	Starshine Package	pick_up_261223	4501115	Provisioner's Essence Ⅱ	198 cash	2	Account		package_cash_0077_30	Signal Amplification Anchor x10, Crystals x1580
+Shop	Starshine Package	pick_up_261223	4501121	Record of a Moment	128 cash	2	Account		package_cash_0081_20	Crystals x1700, Lumina Lens x10
 Shop	Starshine Package		4501006	New Captain Support Kit I	1200 cash	1	Account		package_cash_0001	Signal Amplification Anchor x1, Crystals x100
 Shop	Starshine Package		4501007	New Captain Support Kit II	5900 cash	1	Account		package_cash_0002	Crystals x300, Crystals x150, Rescue Anchor x2
 Shop	Starshine Package		4501008	Emergency Rescue Operation I	9900 cash	2	Account		package_cash_0003	Signal Amplification Anchor x5
