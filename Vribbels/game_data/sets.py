@@ -194,10 +194,10 @@ SETS = {
     22: {
         "name": "Orb of Inhibition",
         "pieces": 4,
-        "bonus": "+30% Void Card DMG for Cards with 2 or more Hits",
+        "bonus": "+30% Void Card DMG for Cards with 2 or more Hits. When Bind card stacked, +24% Void Critical Damage for 1 turn (max 24%)",
         "type": "conditional",
-        "stat": "DMG add",
-        "value": 30,
+        "effects": [{"stat": "DMG add", "value": 30},
+                    {"stat": "Crit DMG", "value": 24}],
         "elements": ["Void"]
     },
     23: {
@@ -278,6 +278,24 @@ SETS = {
         "effects": [{"stat": "DMG multi", "value": 30},
                     {"stat": "Crit DMG", "value": 15}],
         "elements": ["Justice"]
+    },
+    32: {
+        "name": "Research and Proof",
+        "pieces": 4,
+        "bonus": "When a Status Ailment Card is created or changed by this unit, increase Void and Order ally DMG by 5% (max 20%)",
+        "type": "conditional",
+        "stat": "DMG multi",
+        "value": 20,
+        "elements": ["Void", "Order"]
+    },
+    33: {
+        "name": "Night Sky Lotus",
+        "pieces": 4,
+        "bonus": "When an Order card with a Draw effect is activated, +3% Critical Chance (max 15%)",
+        "type": "conditional",
+        "stat": "Crit Rate",
+        "value": 15,
+        "elements": ["Order"]
     },
 }
 

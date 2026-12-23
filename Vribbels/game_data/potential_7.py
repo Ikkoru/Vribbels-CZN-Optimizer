@@ -94,6 +94,8 @@ POTENTIAL_7 = {
                  card="Bind cards"),),
     30138: (_grow("Element%", 5, "ATK", 600, 20, 2, 10),),       # Dahlia
     1061: (_grow("Extra DMG%", 4, "CRate", 10, 5, 1, 8),),       # Diana
+    30142: ({"grants": "CDmg", "value": 10, "stat": "DEF",       # Ethea
+             "at": 300, "start": True},),
     30048: (_grow("Element%", 5, "ATK", 600, 20, 2, 10),),       # Fei
     1062: (                                                     # Haru
         {"grants": "card", "value": 10, "card": "Anchor Shot"},

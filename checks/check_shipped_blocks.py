@@ -16,9 +16,8 @@ a build unreviewed:
    `SHIPPED` without markers is left alone; a season `SHIPPED` lacks
    gets its entry, with markers, inside the table.
 4. **The season's terms are the client's**, the story scaled from the
-   parts the client holds to `SEASON_PARTS`, counted off the kept
-   `SEASON_NODES` grown by the client's read, as at the first `--ship`
-   after a patch opens a part.
+   parts whose reward ladder the client holds to the parts its chapters
+   name, and a term only some seasons have written for those alone.
 5. **Each writer points at the file that holds its table**: the real
    file each `--ship` opens defines the table it writes, and holds its
    markers. Parts 1 to 4 run on a sample, so a table moved to another
@@ -118,24 +117,35 @@ def run():
     terms = [("Mission Records (disaster_collection)", 10200, ""),
              ("Story nodes", 6000, ""), ("Story star tiers", 3600, ""),
              ("Great Rift records", 9400, "")]
-    for held, story in ((2, 14400), (3, 9600)):
-        lines = client_tables.season_lines(terms, held, 166)
+    for held, parts, story in ((2, 3, 14400), (3, 3, 9600), (1, 4, 38400)):
+        lines = client_tables.season_lines(terms, held, 166, parts)
         values = eval("(" + "\n".join(lines) + "\n)")
         if 10200 not in values or 9400 not in values or values[-1] != story:
-            out.append(f"with {held} of {client_tables.SEASON_PARTS} parts "
+            out.append(f"with {held} of {parts} parts "
                        f"on the client the season's terms read {values}, "
                        f"not the client's with the story at {story}: the "
                        f"story is scaled from the parts it holds.")
-    # The patch opening season 5's third part: two parts kept, and the
-    # client's single layout holding the whole season's 25 nodes.
-    parts = client_tables.season_parts({"disaster_s05": [25]},
-                                       {"disaster_s05": (13, 19)})
-    if len(parts.get("disaster_s05") or ()) != 3:
-        out.append(f"the first --ship after a patch opens season 5's third "
-                   f"part counts its parts as {parts}: the kept table is "
-                   f"not grown by the client's read, and the story is "
-                   f"scaled by a part too few (21,600 for 14,400 on build "
-                   f"196).")
+        if any("Workshop" in line for line in lines):
+            out.append(f"a season with no Workshop is written a term for "
+                       f"it: {lines}.")
+    lines = client_tables.season_lines(terms + [("Workshop", 8000, "")],
+                                       1, 229, 4)
+    if 8000 not in eval("(" + "\n".join(lines) + "\n)"):
+        out.append(f"the Workshop's 8,000 is not among the season's terms "
+                   f"written: {lines}.")
+
+    def chapter(owner, total, group="DISASTER_SEASON"):
+        return {"owner": owner, "group": group, "total": total}
+
+    parts = client_tables.story_parts(
+        {"a": chapter("disaster_s05", None), "b": chapter("disaster_s06", 30),
+         "c": chapter("disaster_s06", None), "d": chapter("disaster_s06", None),
+         "e": chapter("disaster_s06", None),
+         "f": chapter("event_x", 9, "EVENT_NODELIST_PAGE")})
+    if parts != {"disaster_s06": (4, 1)}:
+        out.append(f"a season naming four chapters, one with its reward "
+                   f"ladder, counts its parts as {parts}, not 4 with 1 held: "
+                   f"its story would be scaled by the wrong parts.")
 
     # 5
     for writer, path, table, tag in (
@@ -173,13 +183,16 @@ FAULTS = [
      "        if False:",
      "the maintainer's figures are theirs"),
     ("the story never scaled", "client_tables:season_lines",
-     "    whole = round(story * SEASON_PARTS / held)",
+     "    whole = round(story * parts / held)",
      "    whole = story",
      "the story is scaled"),
-    ("the kept parts not grown", "client_tables:season_parts",
-     "    return {s: game_client.grown_season_nodes(known.get(s), read.get(s))",
-     "    return {s: max(read.get(s) or (), known.get(s) or (), key=len)",
-     "scaled by a part too few"),
+    ("a chapter with no ladder counted as held", "client_tables:story_parts",
+     "held + (chapter[\"total\"] is not None))", "held + 1)",
+     "scaled by the wrong parts"),
+    ("a term of some seasons written for every one",
+     "client_tables:season_lines",
+     "        if key in SEASON_SOMETIMES and key not in paid:",
+     "        if False:", "written a term for it"),
     ("an unpaired marker written through", "marked_block:replace",
      "    if len(found) != 1 or len(ended) != 1 or ended[0] < found[0]:",
      "    if len(found) > 1:",

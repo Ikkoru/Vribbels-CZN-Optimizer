@@ -138,7 +138,21 @@ def _payouts(ce):
 def _nodes(ce, game_client, from_client):
     """3: a part's nodes."""
     failures = []
+    # The cases' own trees alone: the shipped table lists every part of
+    # season 5's.
+    shipped_nodes = from_client.SEASON_NODES
+    from_client.SEASON_NODES = {}
+    try:
+        _node_cases(ce, game_client, failures)
+    finally:
+        from_client.SEASON_NODES = shipped_nodes
+        game_client.use({"format": game_client.CACHE_FORMAT,
+                         "season_nodes": TREES})
+    return failures
 
+
+def _node_cases(ce, game_client, failures):
+    """`_nodes`' cases, no shipped tree in reach."""
     def nodes(live, parts, runs=(), shipped=None):
         return ce.season_nodes(live, parts, runs, None,
                                ce.SHIPPED if shipped is None else shipped)
@@ -163,33 +177,24 @@ def _nodes(ce, game_client, from_client):
         if got != want:
             failures.append(f"{live}'s parts read {got} nodes, not {want}: "
                             f"{what} (`season_nodes`).")
-    held = from_client.SEASON_NODES if hasattr(from_client,
-                                               "SEASON_NODES") else None
-    try:
-        from_client.SEASON_NODES = {}
-        game_client.use({"format": game_client.CACHE_FORMAT})
-        got = nodes("disaster_s05", 3,
-                    shipped={"disaster_s04": {"nodes": (10, 14)},
-                             "disaster_s05": {"nodes": (12,)}})
-        if got != [12, 16, 16]:
-            failures.append(f"with no client tree, season 5 reads {got}, not "
-                            f"[12, 16, 16]: the shipped `nodes`, carried by "
-                            f"season 4's, the last part holding its count.")
-        if nodes("disaster_s05", 2, shipped={}) != [0, 0]:
-            failures.append("with no tree anywhere, a part holds nodes.")
-    finally:
-        if held is None:
-            del from_client.SEASON_NODES
-        else:
-            from_client.SEASON_NODES = held
-        game_client.use({"format": game_client.CACHE_FORMAT,
-                         "season_nodes": TREES})
-    if ce.parts_shipped("disaster_s05") != 3:
+    game_client.use({"format": game_client.CACHE_FORMAT})
+    got = nodes("disaster_s05", 3,
+                shipped={"disaster_s04": {"nodes": (10, 14)},
+                         "disaster_s05": {"nodes": (12,)}})
+    if got != [12, 16, 16]:
+        failures.append(f"with no client tree, season 5 reads {got}, not "
+                        f"[12, 16, 16]: the shipped `nodes`, carried by "
+                        f"season 4's, the last part holding its count.")
+    if nodes("disaster_s05", 2, shipped={}) != [0, 0]:
+        failures.append("with no tree anywhere, a part holds nodes.")
+    game_client.use({"format": game_client.CACHE_FORMAT,
+                     "season_nodes": TREES})
+    one = {"disaster_s05": {"bosses": {1: {1: 144}}}}
+    if ce.parts_shipped("disaster_s05", one) != 3:
         failures.append(
-            f"season 5, its tree listing one part, is given "
-            f"{ce.parts_shipped('disaster_s05')} part(s) where nothing dates "
-            f"them, not season 4's 3.")
-    return failures
+            f"season 5, its bosses measured and its tree listed for one "
+            f"part, is given {ce.parts_shipped('disaster_s05', one)} part(s) "
+            f"where nothing dates them, not season 4's 3.")
 
 
 def _base_reading(ce, table):

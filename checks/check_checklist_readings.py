@@ -2890,8 +2890,9 @@ def _expiring(now):
 FAULTS = [
     ("the Great Rift's boss row not read",
      "views.checklist:_great_rift",
-     "raw.get(GREAT_RIFT_FIELD), raw.get(GREAT_RIFT_BOSS_FIELD)]",
-     "raw.get(GREAT_RIFT_FIELD)]",
+     "raw.get(GREAT_RIFT_FIELD),\n"
+     "                          raw.get(GREAT_RIFT_BOSS_FIELD))",
+     "raw.get(GREAT_RIFT_FIELD),)",
      "a season-5 Great Rift week"),
     ("a reached, unclaimed Great Rift week read as done",
      "views.checklist:_readings",

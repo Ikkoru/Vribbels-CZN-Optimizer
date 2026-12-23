@@ -93,6 +93,11 @@ def _client(gc):
         gc.OVERCLOCK_TABLE: [
             {"id": "event_overclock_live_15", "limit_type": "LIMIT_DAY",
              "limit_count": "5"}],
+        gc.MULTIPLAY_ACHIEVEMENTS: [
+            {"id": "op_01_weekly_01", "count": "300",
+             "condition_type": gc.MULTIPLAY_WEEKLY_POINT},
+            {"id": "op_01_battle_01", "count": "5",
+             "condition_type": "OTHER"}],
         gc.DISASTER_CONSTANTS: [
             {"id": "unlock_disaster_shop_1", "value": "20"},
             {"id": "unlock_disaster_shop_2", "value": "41"},
@@ -130,6 +135,7 @@ WANT = {
     "disaster_weekly": {"disaster_s05": 9000},
     "rift_target": 400000,
     "overclocks": {"event_overclock_live_15": 5},
+    "multiplay_weekly": {"op_01_weekly_01": 300},
     "disaster_constants": {"unlock_disaster_shop_1": 20,
                            "unlock_disaster_shop_2": 41},
     "visit_tickets": 4,
@@ -140,8 +146,12 @@ WANT = {
 def _reader(gc):
     """`game_client.limits` on a synthetic client. Returns complaints."""
     client = _client(gc)
-    got = gc.limits(client)
     out = []
+    try:
+        got = gc.limits(client)
+    except KeyError as exc:
+        return [f"with {exc} missing no limit is read at all: a kind whose "
+                f"table will not read is left out alone."]
     for kind, want in WANT.items():
         if got.get(kind) != want:
             out.append(
@@ -344,7 +354,7 @@ FAULTS = [
      "ahead of the shapes"),
     ("the pages not dated off the client",
      "views.checklist:_client_rounds",
-     "    if not _is_count(start):\n        return None",
+     "    if start is None:\n        return None",
      "    return None", "`arrives after` popup"),
     ("a mismatch not told", "views.checklist:limit_mismatches",
      "if theirs is not None and theirs != ours:", "if False:",

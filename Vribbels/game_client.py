@@ -77,7 +77,7 @@ GAMERES = Path("bin") / "appdata" / "cznlive" / "gameres"
 # reader that changes what it reads raises this: every install then
 # reads its client again once, rather than at the next patch.
 CACHE_FILE = "game_client.json"
-CACHE_FORMAT = 34
+CACHE_FORMAT = 35
 
 # The manifest layout this reads. A different version is a different
 # layout until shown otherwise.
@@ -1177,7 +1177,8 @@ def limits(client):
     * `overclocks`: {event id: daily runs};
     * `disaster_constants`: {constant id: figure}, the Galactic
       Disaster's, its shop pages' days into the season's schedule among
-      them (`unlock_disaster_shop_<page>`);
+      them (`unlock_disaster_shop_<page>`), 0 for what opens with the
+      season (`LIMITS_FROM_ZERO`);
     * `visit_tickets`: the Communication Passes a day grants before
       town research;
     * `visit_research`: {research node: [what the node adds at level
@@ -1237,10 +1238,26 @@ def limits(client):
             continue
         if isinstance(value, dict):
             value = {key: figure for key, figure in value.items()
-                     if _whole(figure)}
+                     if _stated(kind, figure)}
         if value and (isinstance(value, dict) or _whole(value)):
             out[kind] = value
     return out
+
+
+# The constant opening a Galactic Disaster season's nth part, in days
+# into its schedule: its Supply Store's nth page.
+SEASON_PART_OPENS = "unlock_disaster_shop_%d"
+# The kinds of limit where 0 is a reading: a day into a season's
+# schedule, 0 for what opens with it. Everywhere else a 0 is a cell
+# nobody filled in, and the Checklist's own figure stands for it.
+LIMITS_FROM_ZERO = ("disaster_constants",)
+
+
+def _stated(kind, figure):
+    """Whether `figure` states a limit of `kind`: a count (`_whole`), or
+    a 0 where that is a reading (`LIMITS_FROM_ZERO`)."""
+    return _whole(figure) or (kind in LIMITS_FROM_ZERO
+                              and type(figure) is int and figure == 0)
 
 
 def _whole(figure):
@@ -1654,7 +1671,9 @@ def _passive_stats(client):
 
 # A partner Ego card's text holds its figures as `#kind_N#` or
 # `#kind_N_M#`, N the card's Nth effect (`link_skill_eff_id`):
-# `result_damage` and `result_coeff_ev` a percentage of it, `result_ev`
+# `result_damage` and `result_coeff_ev` a percentage of it, or its bare
+# count where the effect draws or stacks (`EGO_COUNTS`; Tiana's), a
+# `mark_` before the kind no matter, `result_ev`
 # it bare, `cs_ev` the Mth effect of the status it applies, `during_ev`
 # its `during_eff_<M>` effect. `match_comb_char` and `own_char` name the
 # assigned combatant, and `final_ectc` and `result_vt_mul` are counts
@@ -1663,7 +1682,8 @@ EGO_FIGURE = re.compile(r"#([a-z_]+?)_(\d+)(?:_(\d+))?#")
 EGO_OWNER = re.compile(r"#(?:match_comb_char|own_char)#")
 EGO_COUNTER = re.compile(r"\(?#(?:final_ectc|result_vt_mul)_\d+(?:_\d+)?#\)?")
 EGO_ASSIGNED = "the assigned Combatant"
-EGO_PERCENT = ("result_damage", "result_coeff_ev")
+EGO_PERCENT = ("result_damage", "result_coeff_ev", "mark_result_coeff_ev")
+EGO_COUNTS = ("SKILL_EFF_CARD_DRAW", "SKILL_EFF_CS_SET_ADD")
 # Three kinds name what they read: `ecdv<N>_<M>` the Nth effect's
 # `eff_condition_value_<M>`, `cs_tv_max_<status>` a status's most
 # stacks (`overlay_value_max`), and `skill_eff_ev_<effect>` an effect by
@@ -1775,7 +1795,8 @@ def ego_text(card, texts, effects, statuses, status_effects, named=None):
         if effect is None:
             pass
         elif kind in EGO_PERCENT and m is None:
-            value, suffix = effect.get("eff_value"), "%"
+            value = effect.get("eff_value")
+            suffix = "" if effect.get("eff") in EGO_COUNTS else "%"
         elif kind == "result_ev" and m is None:
             value = effect.get("eff_value")
         elif kind == "cs_ev" and m is not None:
@@ -3196,11 +3217,25 @@ def known_limits():
                     held = out.setdefault(kind, {})
                     if isinstance(held, dict):
                         held.update({key: figure for key, figure
-                                     in value.items() if _whole(figure)})
+                                     in value.items()
+                                     if _stated(kind, figure)})
                 elif _whole(value):
                     out[kind] = value
         _limits = out
     return _limits
+
+
+def season_part_days():
+    """The days into its schedule the live Galactic Disaster season's
+    parts open on, first to last (`SEASON_PART_OPENS`), empty where
+    nothing states them. A first part past day 0 leaves a preseason
+    before it."""
+    held = known_limits().get("disaster_constants")
+    out = []
+    while isinstance(held, dict) \
+            and held.get(SEASON_PART_OPENS % (len(out) + 1)) is not None:
+        out.append(held[SEASON_PART_OPENS % (len(out) + 1)])
+    return tuple(out)
 
 
 def known_fragment_costs():

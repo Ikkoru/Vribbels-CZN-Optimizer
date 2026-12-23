@@ -554,6 +554,8 @@ SEASON_TERMS = {"score": "Chaos weekly progress, a week",
                 "disaster_battle": "Battle Report",
                 "disaster_collection": "Mission Records",
                 "disaster_ingame": "Chaos Investigation"}
+WORKSHOP_TABLES = ("workshop@workshop_progress_mission",
+                   "workshop@workshop_progress_step")
 # A reward column and the count beside it: `reward_1_link_item_id` with
 # `item_1_count` in the Galactic Disaster tables, `reward_0_count` in
 # the story map's.
@@ -594,9 +596,12 @@ def season_payouts(client, season):
         out.append((f"{words} ({category})", by_term.pop(category, 0), ""))
     out += [(f"other achievements ({category})", paid, "")
             for category, paid in sorted(by_term.items()) if paid]
+    # The difficulty named Disaster is `disaster_hard_s06_01`.
+    levels = (season + "_", season.replace("disaster_", "disaster_hard_", 1)
+              + "_")
     clears = [row for row in client.rows(
         "disaster_chaos_reward@disaster_chaos_reward")
-        if row.get("id", "").startswith(season + "_")]
+        if row.get("id", "").startswith(levels)]
     out.append(("Seasonal Chaos first clears",
                 sum(_pays(row, item) for row in clears),
                 f"{len(clears)} difficulties"))
@@ -607,11 +612,28 @@ def season_payouts(client, season):
                           "Story star tiers")):
         paying = [paid for paid in (_pays(r, item) for r in client.rows(table)) if paid]
         out.append((words, sum(paying), f"{len(paying)} rows"))
+    # Season 6's Workshop: a mission's rewards, and a level's. The dishes
+    # its Submit takes for currency are not counted: how many is play.
+    prefix = "ds" + season.rsplit("_s", 1)[1] + "_"
+    workshop = [row for table in WORKSHOP_TABLES
+                if f"db/{table}.db" in client.archive.files
+                for row in client.rows(table)
+                if row.get("id", "").startswith(prefix)]
+    if workshop:
+        out.append(("Workshop", sum(_pays(row, item) for row in workshop),
+                    f"{len(workshop)} missions and levels"))
     records = [row for row in client.rows(
         "disaster_rank_record_reward@disaster_rank_record_reward")
         if row.get("id", "").startswith(season + "_")]
-    out.append(("Great Rift records", sum(_pays(r, item) for r in records),
-                f"{len(records)} records"))
+    # Until the patch that opens a season's Great Rift, its records can
+    # name the season before's currency: counted as this one's, and said.
+    named = {r.get(c) for r in records for c in r
+             if REWARD_COLUMN.fullmatch(c) and r.get(c) in currencies}
+    paid_in = item if item in named or not named else max(named, key=int)
+    out.append(("Great Rift records", sum(_pays(r, paid_in) for r in records),
+                f"{len(records)} records" + (
+                    "" if paid_in == item else
+                    f", still in another season's currency, {paid_in}")))
     tiers = client.rows("disaster_rank_score_reward@disaster_rank_score_reward")
     named = {r.get(c) for r in tiers for c in r
              if REWARD_COLUMN.fullmatch(c) and r.get(c) in currencies}
@@ -625,9 +647,10 @@ def season_payouts(client, season):
     return item, out
 
 
-# How many parts a Galactic Disaster season has: every season so far
-# has had three. A part the client does not hold yet is taken to pay
-# the story the parts it holds pay, each (`season_lines`).
+# How many parts a Galactic Disaster season has where the client's story
+# lists no chapters for it (`story_parts`). A part whose story the client
+# does not hold yet is taken to pay what the parts it holds pay, each
+# (`season_lines`).
 SEASON_PARTS = 3
 # `views.checklist.SEASON_ESTIMATE`'s terms `--ship` writes, between this
 # tag's markers (`marked_block`), for each season that has them.
@@ -640,39 +663,50 @@ SEASON_WRITTEN = (("Great Rift records", "Great Rift records"),
                   ("Chaos Investigation", "Chaos Investigation"),
                   ("Battle Report", "Battle Report"),
                   ("Annihilation Rewards", "Annihilation Reward"),
-                  ("Seasonal Chaos first clears", "Seasonal Chaos first clear"))
+                  ("Seasonal Chaos first clears", "Seasonal Chaos first clear"),
+                  ("Workshop", "Workshop missions and levels"))
+# And of them, the ones a season without has no line for.
+SEASON_SOMETIMES = {"Workshop"}
 
 
-def season_lines(terms, parts_held, build):
+def season_lines(terms, parts_held, build, parts=SEASON_PARTS):
     """`SEASON_ESTIMATE`'s client-read `fixed` terms for one season, as
     source lines, from `season_payouts`' `terms`: each as the client
     pays it, and the story's nodes and star tiers together, scaled from
-    the `parts_held` parts on the client to `SEASON_PARTS`."""
+    the `parts_held` parts on the client to the season's `parts`."""
     paid = {}
     for words, amount, _note in terms:
         paid[words.split(" (")[0]] = amount
     lines = []
     for key, label in SEASON_WRITTEN:
+        if key in SEASON_SOMETIMES and key not in paid:
+            continue
         lines.append(f"            {str(paid.get(key, 0)) + ',':<40}# {label}")
     story = paid.get("Story nodes", 0) + paid.get("Story star tiers", 0)
-    held = max(1, min(parts_held, SEASON_PARTS))
-    whole = round(story * SEASON_PARTS / held)
-    note = "# Story" + ("" if held == SEASON_PARTS else
-                        f": {held} of {SEASON_PARTS} parts on build "
+    held = max(1, min(parts_held, parts))
+    whole = round(story * parts / held)
+    note = "# Story" + ("" if held == parts else
+                        f": {held} of {parts} parts on build "
                         f"{build}, the rest as theirs")
     lines.append(f"            {str(whole) + ',':<40}{note}")
     return lines
 
 
-def season_parts(read, known):
-    """{season: its node counts by part}: the program's table `known`
-    grown by the client's `read`, as `SEASON_NODES` is written. Season
-    5's later layouts list no number its first did not, so the client
-    alone reads it as one part, and `known` alone is a part short at the
-    first `--ship` after a patch opens one: the story then scales by
-    a part too few."""
-    return {s: game_client.grown_season_nodes(known.get(s), read.get(s))
-            for s in set(read) | set(known)}
+def story_parts(chapters):
+    """{season: (how many story parts it has, how many the client pays
+    the story of)}, off `game_client.story_stars`' `chapters`. **The
+    client names every chapter from the season's first patch and gives
+    one its reward ladder with the patch that opens it**, so the ladders
+    say which parts it holds. A season none of whose ladders are held is
+    left out: an ended season's are taken away."""
+    out = {}
+    for chapter in chapters.values():
+        if chapter["group"] != game_client.DISASTER_GROUP:
+            continue
+        parts, held = out.get(chapter["owner"], (0, 0))
+        out[chapter["owner"]] = (parts + 1,
+                                 held + (chapter["total"] is not None))
+    return {season: counts for season, counts in out.items() if counts[1]}
 
 
 def kept_rank_shares(shipped, read):
@@ -690,8 +724,7 @@ def ship_seasons(client, text):
     and `SEASON_ESTIMATE` does not name is said, for a hand entry."""
     import marked_block
     said = []
-    nodes = season_parts(game_client.season_nodes(client),
-                         game_client.known_season_nodes())
+    stories = story_parts(game_client.story_stars(client))
     seasons = sorted(row["id"] for row in
                      client.rows("disaster_season@disaster_season"))
     for season in seasons:
@@ -702,8 +735,8 @@ def ship_seasons(client, text):
         if not any(amount for _w, amount, _n in terms):
             continue
         weekly = {w.split(",")[0]: amount for w, amount, _n in terms}
-        body = season_lines(terms, len(nodes.get(season) or ()),
-                            client.archive.build)
+        parts, held = stories.get(season, (SEASON_PARTS, SEASON_PARTS))
+        body = season_lines(terms, held, client.archive.build, parts)
         new = marked_block.replace(text, SEASON_TAG, season, body)
         if new is None:
             if f'"{season}"' not in text:

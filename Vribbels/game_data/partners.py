@@ -448,7 +448,7 @@ PARTNERS = {
         "grade": 4.5,
         "class": "Psionic",
         "passive_name": "Clairvoyance",
-        "passive_desc": "Increase the assigned Combatant's Attack, Health, and Damage Amount by {ATKHPDMG%}%.\nWhen a card is created for the first time by the assigned Combatant each turn, +{CardDMG%}% Damage Amount to Attack Cards for 1 turn.",
+        "passive_desc": "Increase the assigned Combatant's Attack, Health, and Damage Amount by {ATKHPDMG%}%.\nWhen a card is created by the assigned Combatant, +{CardDMG%}% Damage Amount to the assigned Combatant's Attack Cards for 1 turn (1 time per turn).",
         "values": {
             "ATKHPDMG%": (12, 14, 16, 18, 20),
             "CardDMG%": (8, 10, 12, 14, 16),
@@ -484,7 +484,7 @@ PARTNERS = {
         "grade": 4.5,
         "class": "Controller",
         "passive_name": "Resonance",
-        "passive_desc": "Increase the assigned Combatant's Defense, Health, and Heal Amount by {DEFHPHEAL%}%.\nWhen the assigned combatant Draws for the first time each turn using an ability, +{DMG%}% Damage dealt by allies for 1 turn.",
+        "passive_desc": "Increase the assigned Combatant's Defense, Health, and Heal Amount by {DEFHPHEAL%}%.\nOn Draw through an ability of the assigned Combatant, +{DMG%}% Damage Amount dealt by allies for 1 turn (1 time per turn).",
         "values": {
             "DEFHPHEAL%": (12, 14, 16, 18, 20),
             "DMG%": (8, 10, 12, 14, 16),
@@ -542,7 +542,7 @@ PARTNERS = {
         "grade": 4.5,
         "class": "Ranger",
         "passive_name": "Spacetime Warp",
-        "passive_desc": "Increase the assigned Combatant's Attack by {ATK%}%.\n+{ExtraDMG%}% Damage Amount to Extra Attacks dealt by the assigned Combatant.\nWhen the assigned combatant Draws for the first time each turn through an ability, +{CardDMG%}% Damage Amount to Attack Cards for 1 turn.",
+        "passive_desc": "Increase the assigned Combatant's Attack by {ATK%}%.\n+{ExtraDMG%}% Damage Amount to Extra Attacks dealt by the assigned Combatant.\nOn Draw through an ability of the assigned Combatant, +{CardDMG%}% Damage Amount to the assigned Combatant's Attack Cards for 1 turn (1 time per turn).",
         "values": {
             "ATK%": (12, 14, 16, 18, 20),
             "ExtraDMG%": (20, 25, 30, 35, 40),
@@ -635,7 +635,7 @@ PARTNERS = {
         "grade": 5,
         "class": "Hunter",
         "passive_name": "Analyze Weakness",
-        "passive_desc": "Increase the assigned Combatant's Attack by {ATK%}%.\nWhen 10 or more cards are in the Graveyard, increase Damage Amount of the assigned Combatant's Attack Cards by {GraveDMG%}%.\nWhen a card is Discarded for the first time by the assigned Combatant each turn, +{DiscardDMG%}% Damage Amount to Attack Cards for 1 turn.",
+        "passive_desc": "Increase the assigned Combatant's Attack by {ATK%}%.\nWhen 10 or more cards are in the Graveyard, increase Damage Amount of the assigned Combatant's Attack Cards by {GraveDMG%}%.\nWhen a card is Discarded through an ability of the assigned Combatant, +{DiscardDMG%}% Damage Amount to the assigned Combatant's Attack Cards for 1 turn (1 time per turn).",
         "values": {
             "ATK%": (16, 18, 20, 22, 24),
             "GraveDMG%": (15, 19, 23, 27, 30),
@@ -671,7 +671,7 @@ PARTNERS = {
         "grade": 5,
         "class": "Ranger",
         "passive_name": "Raging Wave",
-        "passive_desc": "Increase the assigned Combatant's Attack by {ATK%}%.\nIncrease Damage Amount of Extra Attacks of cards created by the assigned Combatant's abilities by {ExtraDMG%}%.\nWhen the assigned Combatant activates a Skill Card for the first time each turn, +{SkillExtra%}% Damage Amount to Extra Attacks for 1 turn.",
+        "passive_desc": "Increase the assigned Combatant's Attack by {ATK%}%.\nIncrease Damage Amount of Extra Attacks of cards created by the assigned Combatant's abilities by {ExtraDMG%}%.\nWhen a Skill Card of the assigned Combatant is activated, +{SkillExtra%}% Damage Amount to the assigned Combatant's Extra Attacks for 1 turn (1 time per turn).",
         "values": {
             "ATK%": (16, 18, 20, 22, 24),
             "ExtraDMG%": (15, 19, 23, 27, 30),
@@ -1155,23 +1155,25 @@ PARTNERS = {
         "ego_desc": "Increase Damage Amount of the assigned Combatant's Justice Attack Cards by 50% for 3 turn(s)",
     },
     30143: {
-        "name": "Tonya",  # client-based block start
+        "name": "Tonya",
         "grade": 5,
         "class": "Controller",
         "passive_name": "Excellent Kitchen Assistant",
-        "passive_desc": "Increase the assigned Combatant's Defense by {v1}%.\nWhen a Void-Attribute Status Ailment Card is created through an ability of the assigned Combatant, increase Damage Amount of Void-Attribute allies by {v2}%, and for 1 turn, +{v3}% Critical Chance to Void-Attribute allies (cannot stack).",
+        "passive_desc": "Increase the assigned Combatant's Defense by {DEF%}%.\nWhen a Void-Attribute Status Ailment Card is created through an ability of the assigned Combatant, increase Damage Amount of Void-Attribute allies by {DMG%}%, and for 1 turn, +{CRate%}% Critical Chance to Void-Attribute allies (cannot stack).",
         "values": {
-            "v1": (16, 18, 20, 22, 24),
-            "v2": (20, 25, 30, 35, 40),
-            "v3": (6, 8, 9, 11, 12),
+            "DEF%": (16, 18, 20, 22, 24),
+            "DMG%": (20, 25, 30, 35, 40),
+            "CRate%": (6, 8, 9, 11, 12),
         },
         "stats": {
             "DEF%": (16, 18, 20, 22, 24),
         },
+        "stats_conditional": {
+            "CRate": (6, 8, 9, 11, 12),  # After a Void Status Ailment Card is created (cannot stack)
+        },
         "ego_name": "Leave the Prep to Me",
         "ego_cost": 2,
         "ego_desc": "270% Defense-Based Damage\nWhen a Status Ailment Card is created through an ability of the assigned Combatant, gain 1 AP (max 2 time(s))",
-        "from_client": True,  # client-based block end
     },
 }
 

@@ -75,7 +75,7 @@ The columns this script owns:
 | `part`    | which part of the season: the shop page open when it cleared   |
 | `chaos`   | which Chaos it was, by the stage id its clear names -- `chaos_estimate.CHAOS_NAMES`, else the game client's name (`chaos_estimate.chaos_names`) |
 | `door`    | how it was entered: `Galactic Disaster`, `Zero System` or `own screen` (a base-game Chaos's) |
-| `difficulty` | the number ending the list id it was entered with (`6`), or a Zero System map's level (`lv80`) |
+| `difficulty` | the number ending the list id it was entered with (`6`), `Disaster` for the one of that name, or a Zero System map's level (`lv80`) |
 | `floors`  | the map's floors as its entry gives them (`floor_info`): `0-28`, the last being the second boss's; `?` for a run filed before runs kept them |
 | `special` | a Zero System map's special options, by `chaos_estimate.ZERO_SPECIALS` where named, else the game client's name (`zero_special_name`) |
 | `options` | a Zero System map's bonus and penalty options: `b001 p112` |
@@ -342,7 +342,7 @@ DATA = "snapshots"
 # The season currencies seen so far. Only a run no standings named a
 # season for is placed by this; see the module docstring.
 CURRENCY = {3920001: "s01", 3920002: "s02", 3920006: "s03", 3920031: "s04",
-            3920032: "s05"}
+            3920032: "s05", 3920049: "s06"}
 
 # What this script fills in. Anything after them in an existing file
 # is the maintainer's and is carried over by `date`.
@@ -655,10 +655,17 @@ DOORS = {"disaster": "Galactic Disaster", "zero_orb": "Zero System",
          "chaos": "own screen"}
 
 
+# The difficulty above the numbered ones, as the game and the
+# `difficulty` column name it.
+HARD = "Disaster"
+
+
 def difficulty_of(run):
     """A run's difficulty as the `difficulty` column writes it: the
     number ending the list id a base-game or Galactic Disaster Chaos is
-    entered with (`embody_chaos_04_06` is 6), a Zero System map's level
+    entered with (`embody_chaos_04_06` is 6), `HARD` for
+    `disaster_hard_s06_01` (`Disaster 2` were there a second), a Zero
+    System map's level
     (`lv80`), '?' where the record holds neither: season 4's runs at
     difficulty 8 entered `disaster_s04_08`. A Zero System map's
     difficulty is set when it is made and is not on the map; its level
@@ -667,8 +674,16 @@ def difficulty_of(run):
     codex = run.get("codex")
     if isinstance(codex, dict) and codex.get("lv") is not None:
         return "lv%s" % codex["lv"]
+    hard = chaos_estimate.hard_level(run)
+    if hard is not None:
+        return HARD if hard == 1 else "%s %d" % (HARD, hard)
     tail = str(run.get("difficulty") or "").rsplit("_", 1)[-1]
     return str(int(tail)) if tail.isdigit() else "?"
+
+
+def on_hard(row):
+    """Whether a row's run was on the difficulty named `HARD`."""
+    return (row.get("difficulty") or "").startswith(HARD)
 
 
 def short_option(option):
@@ -1722,7 +1737,8 @@ def _reference(rows, row):
     """({boss place: amount}, {mark: amount}) to price a lost run's
     `missed` by: its part's bosses as the latest cleared run of that
     season part paid them, and each mark as last paid -- the shipped
-    figures where no run has. Each is taken to the lost run's own nodes
+    figures where no run has. A run on `HARD` is priced by its like
+    alone, and so is any other. Each is taken to the lost run's own nodes
     (`chaos_estimate.amplified`): a shipped figure from base, a run's
     from base at that run's nodes (`base_of`), the `flat` bosses as
     they are."""
@@ -1745,6 +1761,8 @@ def _reference(rows, row):
                   entry, int(found.group(1))) if found else {}).items()}
     for date in sorted(rows):
         other = rows[date]
+        if on_hard(other) != on_hard(row):
+            continue
         for _floor, spot, amount, mark in payouts_of(other["payouts"]):
             if mark and spot != "boss":
                 marks[mark] = at(amount, _nodes(other))
@@ -1885,9 +1903,10 @@ def _setting(row):
 
 
 # A season's Effect by the Zero System special option that carries it:
-# `v1_05` to `v1_09` are seasons 1 to 5's (`chaos_estimate.ZERO_SPECIALS`).
-EFFECT_SEASONS = {"zero_orb_special_v1_0%d" % (n + 4): "s%02d" % n
-                  for n in range(1, 6)}
+# `v1_05` is season 1's, and each season's the next
+# (`chaos_estimate.ZERO_SPECIALS`).
+EFFECT_SEASONS = {"zero_orb_special_v1_%02d" % (n + 4): "s%02d" % n
+                  for n in range(1, len(chaos_estimate.ZERO_SPECIALS) - 3)}
 
 
 def effect_season(row):
@@ -1898,8 +1917,11 @@ def effect_season(row):
     with none. **The Effect is what makes a season's map** -- its
     warps, its hidden areas, its Center of Elites -- so it, not the
     season a run was played in, is what pools runs alike."""
-    named = {chaos_estimate.zero_special_name(special): season
-             for special, season in EFFECT_SEASONS.items()}
+    named = {}
+    for special, season in EFFECT_SEASONS.items():
+        # The client gives season 6's Effect season 2's name, with no
+        # codex offering it yet: the name is the earlier season's.
+        named.setdefault(chaos_estimate.zero_special_name(special), season)
     for special in (row.get("special") or "").split("+"):
         if special in named:
             return named[special]
@@ -2271,10 +2293,12 @@ def measured_figures(rows):
     Invasion raise (`chaos_estimate.base_rates`); `nodes` the client's
     tree, every node of each part, as the maintainer buys them all
     within a season's first days. Beside them, `whole` the whole runs
-    the marks are over and `most` the most nodes a part's runs had."""
+    the marks are over and `most` the most nodes a part's runs had. The
+    runs on `HARD` are left out, which pays more a boss
+    (`chaos_estimate.is_measured`)."""
     by_season = collections.defaultdict(dict)
     for date, row in rows.items():
-        if row["season"] != "?":
+        if row["season"] != "?" and not on_hard(row):
             by_season[row["season"]][date] = row
     out = {}
     for season in sorted(by_season):

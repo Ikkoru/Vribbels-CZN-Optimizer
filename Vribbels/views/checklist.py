@@ -196,8 +196,8 @@ SEASON_EARNED_LABEL = "You have earned this Season:"
 # each of its patches.
 #
 # **The weekly Chaos progress is what its five score tiers pay**, 1,000
-# each. The week's top score, 8,000, is in points and pays nothing
-# itself.
+# each through season 5. The week's top score, 8,000, is in points and
+# pays nothing itself.
 #
 # **Keyed by SEASON, so a table left behind says nothing rather than
 # something wrong.** A season this does not name gets no estimate,
@@ -231,11 +231,12 @@ SEASON_ESTIMATE = {
     },
     # The terms between the markers are written by `docs/client_tables.py
     # --ship` off the client (`season_lines`); the weeks and `days` are
-    # hand-counted.
+    # hand-counted. A week the content opens or ends in pays whole: 63
+    # days from one Wednesday to another meet 10 resets' weeks.
     "disaster_s05": {
         "days": 63,
         "fixed": (
-            9 * 5 * 1000,                           # Chaos weekly progress
+            10 * 5 * 1000,                          # Chaos weekly progress
             (4 + 4) * 4000,                         # Great Rift weekly
             # client-season block start disaster_s05
             9400,                                   # Great Rift records
@@ -246,6 +247,25 @@ SEASON_ESTIMATE = {
             11000,                                  # Seasonal Chaos first clear
             14400,                                  # Story
             # client-season block end disaster_s05
+        ),
+    },
+    # Its content opens with its schedule, in four parts of 21 days, the
+    # Great Rift in the second and the fourth.
+    "disaster_s06": {
+        "days": 84,
+        "fixed": (
+            13 * (4 * 1000 + 1500),                 # Chaos weekly progress
+            (4 + 4) * 4000,                         # Great Rift weekly
+            # client-season block start disaster_s06
+            9400,                                   # Great Rift records
+            11300,                                  # Mission Records
+            21400,                                  # Chaos Investigation
+            12500,                                  # Battle Report
+            30000,                                  # Annihilation Reward
+            12000,                                  # Seasonal Chaos first clear
+            8000,                                   # Workshop missions and levels
+            32000,                                  # Story: 1 of 4 parts on build 229, the rest as theirs
+            # client-season block end disaster_s06
         ),
     },
 }
@@ -550,10 +570,10 @@ SEASONAL_SHOP_CATEGORY = "shop_disaster"
 DISASTER_TAIL_GROUP = "DISASTER_SEASON_END"
 
 # How long the game leaves between one Galactic Disaster's content
-# ending and the next one's shop opening. Three weeks at every
-# handover the account has seen -- 2026-01-14 to 02-04, 04-08 to
-# 04-29, 07-08 to 07-29 -- and the same three the next season spends
-# in preseason.
+# ending and the next one's shop opening, where the game client does not
+# say (`_handover`): three weeks at every handover through season 5's --
+# 2026-01-14 to 02-04, 04-08 to 04-29, 07-08 to 07-29, 09-30 to 10-21 --
+# and the same three the next season spent in preseason.
 #
 # **Only a fallback.** The wire states the date once the next
 # season's schedule arrives, which is what the tail window and the
@@ -575,24 +595,35 @@ PRESEASON_SAME_START = 24 * 3600
 DISASTER_NOT_OPEN = "Not open"
 
 # When each Supply Store round of a Galactic Disaster season opens -- its
-# shop pages, first to last. **The game client states it**: page `n`
-# opens `unlock_disaster_shop_<n>` days after the season's schedule
-# does (`disaster_constant_meta`: 21, 42 and 63), which is what the
-# game's own `[2nd Supply] arrives after 20d.` counts down to
-# (`_client_rounds`). The wire names no round.
+# shop pages, first to last, and with each a part of the season. **The
+# game client states it**: page `n` opens `unlock_disaster_shop_<n>`
+# days after the season's schedule does (`game_client.season_part_days`),
+# which is what the game's own `[2nd Supply] arrives after 20d.` counts
+# down to (`_client_rounds`). The wire names no round.
 #
-# Where the client is not read, the season's first update notice
-# ("1st Supply: 07/29/2026 after the maintenance") stands in, and a
-# season it does not name has its pages dated off the Sortie seasons,
-# which opened with the rounds through season 5. Dates only, in UTC: a
-# round opens when that day's maintenance ends, and every schedule
-# starting that day starts then, so the hour is read off the wire
-# (`_supply_rounds`). `limit_mismatches` says where a notice and the
-# client part.
-CLIENT_ROUND = "unlock_disaster_shop_%d"
+# **A season has a preseason only where its first page opens after day
+# 0.** Season 5's opened on days 21, 42 and 63, behind three weeks with
+# neither shop nor Chaos; season 6's on 0, 21, 42 and 63, its content
+# running from the schedule's first hour.
+#
+# **The client's figures are the live season's alone**, one table for
+# whichever season runs, so a past season's rounds are kept here, as its
+# update notices dated them, and are read first (`_page_openings`).
+# Where neither says, the pages are dated off the Sortie seasons, which
+# opened with the rounds through season 5. Dates only, in UTC: a round
+# opens when that day's maintenance ends, and every schedule starting
+# that day starts then, so the hour is read off the wire
+# (`_supply_rounds`).
 SUPPLY_ROUNDS = {
     "disaster_s04": ("2026-07-29", "2026-08-19", "2026-09-09"),
+    "disaster_s05": ("2026-10-21", "2026-11-11", "2026-12-02"),
 }
+
+# When each half of the season's Great Rift opens, and how long it runs,
+# in days: the client's `disaster_constant_meta`, numbered from 1. The
+# halves need not follow one another: season 6's run in its second and
+# fourth parts.
+CLIENT_RIFT = ("open_boss_%d", "period_boss_%d")
 
 # Shop products the tab does not list, by the id the wire gives them.
 # The shop rows are built from `shop_res_data` whole, so this is the
@@ -677,17 +708,21 @@ def disaster_off_season(raw, now):
     no season live, or the live one still in its preseason. No weekly
     Chaos, no Great Rift and no seasonal shop then.
 
-    The preseason is read two ways, either enough. The ended season's
-    tail window (`DISASTER_TAIL_GROUP`) is still open: it runs from that
-    season's end to the next one's shop opening. Or `now` falls in the
-    live season's first Sortie rotation, as `shop_pages_open` and the
-    capture's `_disaster_part` count it.
+    Where the season's rounds are dated (`_stated_rounds`), the
+    preseason is the time before the first of them, and a season whose
+    first round opens with its schedule has none.
 
-    **The page dates alone cannot tell.** The wire lists a Sortie
-    rotation only once it has begun, so a preseason holds one rotation
-    and dates no page, and an undated page reads as open. The weekly
-    rows would read the ended season's records, stale from the first
-    weekly reset and red.
+    Where they are not, it is read two ways, either enough. The ended
+    season's tail window (`DISASTER_TAIL_GROUP`) is still open: it runs
+    from that season's end to the next one's shop opening. Or `now`
+    falls in the live season's first Sortie rotation, as
+    `shop_pages_open` counts it.
+
+    **The rotations' page dates alone cannot tell.** The wire lists a
+    Sortie rotation only once it has begun, so a preseason holds one
+    rotation and dates no page, and an undated page reads as open. The
+    weekly rows would read the ended season's records, stale from the
+    first weekly reset and red.
 
     False on a snapshot carrying no season table: that says nothing
     about whether a season is running.
@@ -695,9 +730,12 @@ def disaster_off_season(raw, now):
     group = shop_stock.season_group_of(SEASONAL_SHOP_CATEGORY)
     if not schedules.groups(raw).get(group):
         return False
-    _name, season = schedules.live(group, raw, now)
+    name, season = schedules.live(group, raw, now)
     if not isinstance(season, dict):
         return True
+    rounds = _stated_rounds(raw, name)
+    if rounds is not None:
+        return now < rounds[0]
     _tail, tail = schedules.live(DISASTER_TAIL_GROUP, raw, now)
     if isinstance(tail, dict):
         return True
@@ -730,12 +768,12 @@ def disaster_subtext(raw, now):
 def next_disaster_words(raw, now):
     """What stands where the seasonal shop stood, or None.
 
-    Neither source names the date the next season's shop opens: the
-    tail window in `DISASTER_SEASON_END` ENDS on it, and where the
-    next season's schedule is already running, its first page opens
-    one Sortie rotation in. A date already past is the fallback having
-    run out rather than a season about to start, and `over` is not a
-    thing to promise.
+    No schedule names the date the next season's shop opens: the client
+    counts it in days off the season's own (`_stated_rounds`), the tail
+    window in `DISASTER_SEASON_END` ENDS on it, and with neither, a
+    season already running opens its first page one Sortie rotation in.
+    A date already past is the fallback having run out rather than a
+    season about to start, and `over` is not a thing to promise.
     """
     name, season = schedules.live(
         shop_stock.season_group_of(SEASONAL_SHOP_CATEGORY), raw, now)
@@ -745,8 +783,20 @@ def next_disaster_words(raw, now):
     return DISASTER_NEXT % schedules.countdown(opens - now)
 
 
+def _handover():
+    """Seconds between one season's end and the next one's shop opening:
+    the day the client opens a season's first page on, the next season's
+    schedule opening as the last one's closes; else
+    `DISASTER_HANDOVER`."""
+    days = game_client.season_part_days()
+    return days[0] * 86400 if days else DISASTER_HANDOVER
+
+
 def _next_disaster(raw, name, season, now):
     """When the next Galactic Disaster's shop opens, or None."""
+    rounds = _stated_rounds(raw, name)
+    if rounds is not None:
+        return rounds[0]
     _name, tail = schedules.live(DISASTER_TAIL_GROUP, raw, now)
     if isinstance(tail, dict) and _is_count(tail.get("end_time")):
         return tail["end_time"]
@@ -765,7 +815,7 @@ def _next_disaster(raw, name, season, now):
     _name, last = schedules.current(
         shop_stock.season_group_of(SEASONAL_SHOP_CATEGORY), raw, now)
     if isinstance(last, dict) and _is_count(last.get("end_time")):
-        return last["end_time"] + DISASTER_HANDOVER
+        return last["end_time"] + _handover()
     return None
 
 
@@ -837,23 +887,26 @@ def _preseason_end(raw, season):
     return end if _is_count(end) else None
 
 
-def _client_rounds(raw, name):
-    """When each of season `name`'s Supply rounds opens by the game
-    client's offsets (`CLIENT_ROUND`), counted from the season's own
-    schedule opening, or None where the client states none or the
-    snapshot holds no window for the season."""
+def _season_start(raw, name):
+    """When season `name`'s schedule opens, or None where the snapshot
+    holds no window for it."""
     windows = schedules.groups(raw).get(
         shop_stock.season_group_of(SEASONAL_SHOP_CATEGORY)) or {}
     window = windows.get(name) if isinstance(windows, dict) else None
     start = window.get("start_time") if isinstance(window, dict) else None
-    if not _is_count(start):
+    return start if _is_count(start) else None
+
+
+def _client_rounds(raw, name):
+    """When each of season `name`'s Supply rounds opens by the game
+    client's offsets (`game_client.season_part_days`), counted from the
+    season's own schedule opening, or None where the client states none
+    or the snapshot holds no window for the season."""
+    start = _season_start(raw, name)
+    if start is None:
         return None
-    out, page = [], 1
-    while _limit("disaster_constants", CLIENT_ROUND % page) is not None:
-        out.append(start + _limit("disaster_constants",
-                                  CLIENT_ROUND % page) * 86400)
-        page += 1
-    return out or None
+    return [start + day * 86400
+            for day in game_client.season_part_days()] or None
 
 
 def _supply_rounds(raw, name):
@@ -882,14 +935,24 @@ def _supply_rounds(raw, name):
     return out
 
 
-def _page_openings(raw, name, season):
-    """When each of a season's shop pages opens, first to last, or None:
-    the game client's offsets (`_client_rounds`), else the notice's
-    Supply rounds where `SUPPLY_ROUNDS` has them, else the Sortie seasons
-    after the preseason."""
-    for rounds in (_client_rounds(raw, name), _supply_rounds(raw, name)):
+def _stated_rounds(raw, name):
+    """When each of season `name`'s Supply rounds opens, as somebody
+    states it: the notices' dates for a past season (`SUPPLY_ROUNDS`),
+    else the game client's offsets (`_client_rounds`), which are the
+    live season's; None where neither says."""
+    for rounds in (_supply_rounds(raw, name), _client_rounds(raw, name)):
         if rounds is not None:
             return rounds
+    return None
+
+
+def _page_openings(raw, name, season):
+    """When each of a season's shop pages opens, first to last, or None:
+    its stated rounds (`_stated_rounds`), else the Sortie seasons after
+    the preseason."""
+    rounds = _stated_rounds(raw, name)
+    if rounds is not None:
+        return rounds
     starts = _season_rotations(raw, season)
     return None if starts is None else starts[1:]
 
@@ -905,24 +968,22 @@ def shop_pages_open(shop, period, raw, now):
     **Nothing on the wire says a page is open.** No schedule names
     one, and `shop_res_data` sends all three from the season's first
     login. The game client does -- each page is a Supply round, opening
-    a stated number of days after the season's schedule (`SUPPLY_ROUNDS`
-    says where) -- and so do the update notices, whose dates
-    `SUPPLY_ROUNDS` holds where they have been copied in.
+    a stated number of days after the season's schedule
+    (`_client_rounds`) -- and so do the update notices, whose dates
+    `SUPPLY_ROUNDS` holds for past seasons.
     Past those, the pages are read off the SORTIE seasons falling
-    inside the season: the first of them is the preseason -- a Galactic
-    Disaster season's schedule opens three weeks before its content
-    does, with no shop and no currency in between -- and each one after
-    it opens the next page, the ones not begun yet projected from the
-    live one (`_season_rotations`).
+    inside the season: the first of them is taken as a preseason, with
+    no shop and no currency, as every season through the fifth had one,
+    and each one after it opens the next page, the ones not begun yet
+    projected from the live one (`_season_rotations`).
 
     The Sortie reading was checked against the purchase record, which
     stamps every buy: this account's first purchase on each page lands
     on a Sortie season's start (nine more inside ten minutes of the
     second page's, ten of the third's), which is somebody shopping the
-    hour a page opened. **A season whose parts are not one Sortie
-    season long is misdated by it** -- season three ran 28 days and
-    then two of 21 -- which costs the colour of a row until its rounds
-    are in the table.
+    hour a page opened. **A season with no preseason, or whose parts are
+    not one Sortie season long, is misdated by it**: season three ran 28
+    days and then two of 21.
     """
     if shop[0] != SEASONAL_SHOP_CATEGORY:
         return None
@@ -3611,9 +3672,8 @@ def _pass_limits(pass_id):
 
 def limit_mismatches(raw=None, now=None):
     """Lines naming each maximum the game client states otherwise than
-    this module, and each Supply round `SUPPLY_ROUNDS` dates otherwise
-    than the client's offsets do: what the maintainer updates, the tab
-    already reading the client's.
+    this module: what the maintainer updates, the tab already reading
+    the client's.
 
     With `raw`, the ids the snapshot has live -- its pass, its season,
     its Offensive, its reward track; without, every id the client holds
@@ -3677,13 +3737,6 @@ def limit_mismatches(raw=None, now=None):
     research = game_client.known_limits().get("visit_research")
     compare("excursions.VISIT_RESEARCH", excursions.VISIT_RESEARCH,
             research if isinstance(research, dict) and research else None)
-    for season, days in sorted(SUPPLY_ROUNDS.items()):
-        stated = _client_rounds(raw, season) if raw else None
-        if stated is None:
-            continue
-        theirs = tuple(datetime.fromtimestamp(t, UTC).strftime(
-            "%Y-%m-%d") for t in stated)
-        compare(f"SUPPLY_ROUNDS[{season!r}]", tuple(days), theirs)
     return out
 
 
@@ -4197,10 +4250,12 @@ def _readings(raw, now=None, tracked=None):
     opens = None if off_season else rift_opens(raw, now)
     if off_season:
         out["seasonal_score"] = _one(DISASTER_NOT_OPEN, MUTED)
-    elif opens is not None and now < opens:
-        # **Not open before the season's second part**, so the row says
-        # how long until it is, in no colour: an opening is no deadline,
-        # and drawing it as one would warn of nothing.
+    elif opens is not None and now < opens and not score:
+        # **Not open before the season's second part**, nor between its
+        # halves, so the row says how long until it is, in no colour: an
+        # opening is no deadline, and drawing it as one would warn of
+        # nothing. A score this week says it is open, whatever the dates
+        # do.
         out["seasonal_score"] = _one(countdown_words(opens - now), UNKNOWN)
     elif score is None:
         out["seasonal_score"] = _one("%s/%d" % (NO_DATA, target), UNKNOWN)
@@ -4805,8 +4860,19 @@ def _chaos_progress(raw, now):
     That same stamp says whether the score is THIS week's. It is not
     zeroed at the reset, so a row left over from last week reads a full
     8000 into a week nothing has been cleared in -- see `_this_week`.
+
+    **Where the schedule names the live season, only its own row
+    counts**: a season can end mid-week and the next open the same hour,
+    and the ended one's row is then this week's too. No row of its own
+    yet is nothing cleared.
     """
     rows = raw.get(DISASTER_FIELD)
+    season = _scheduled_season(raw)
+    if season and isinstance(rows, list) and rows:
+        rows = [row for row in rows if isinstance(row, dict)
+                and row.get("res_id") == season]
+        if not rows:
+            return 0
     live = None
     for row in rows if isinstance(rows, list) else ():
         if not isinstance(row, dict) or not _is_count(
@@ -4872,25 +4938,31 @@ def _operation_points(raw, now):
     return points, full
 
 
-def _live_season(raw):
-    """The live disaster season's id, or None.
-
-    The season schedule's newest window, where the snapshot carries
-    one: it opens with the season, the standings gaining a row of it
-    only with its Great Rift, three weeks at the least later; and no
-    season's window has ever been listed before it opened. Else the
-    standings, which keep a row per season
-    the account has played, the live one carrying the latest
-    `score_week_id` -- the same reading the Great Rift row makes.
-    """
+def _scheduled_season(raw):
+    """The season schedule's newest window, by name, or None where the
+    snapshot carries none. It opens with the season, and no season's
+    window has ever been listed before it opened."""
     windows = schedules.groups(raw).get(
         shop_stock.season_group_of(SEASONAL_SHOP_CATEGORY)) or {}
     newest = max(((window["start_time"], name)
                   for name, window in windows.items()
                   if isinstance(window, dict)
                   and _is_count(window.get("start_time"))), default=None)
-    if newest:
-        return newest[1]
+    return newest[1] if newest else None
+
+
+def _live_season(raw):
+    """The live disaster season's id, or None.
+
+    The schedule's (`_scheduled_season`), where the snapshot carries
+    one: the standings gain a row of a season only with its Great Rift,
+    three weeks at the least after it opens. Else the standings, which
+    keep a row per season the account has played, the live one carrying
+    the latest `score_week_id`.
+    """
+    scheduled = _scheduled_season(raw)
+    if scheduled:
+        return scheduled
     seasons = raw.get(GREAT_RIFT_FIELD)
     live = None
     for name, slots in (seasons or {}).items() if isinstance(
@@ -4925,10 +4997,13 @@ def _great_rift(raw, now):
 
     The standings nest season -> rank slot -> record, and every season
     the account has played keeps its row -- so the live one is picked
-    by the LATEST `score_week_id`, not by the biggest score. Past
-    seasons carry higher totals than the current week does, and their
-    thresholds differ too, one season's top tier asking 500000 and
-    another's 300000.
+    by the schedule's name for it (`_scheduled_season`), else by the
+    LATEST `score_week_id`, not by the biggest score. Past seasons carry
+    higher totals than the current week does, and their thresholds
+    differ too, one season's top tier asking 500000 and another's
+    300000. An ended season's last week can be the new one's first, so
+    the week alone does not say. A live season with no row yet has
+    scored nothing.
 
     **A row is not zeroed at the reset**, so the latest one can still
     be last week's: its `score_week_id` is what says which, and a stale
@@ -4945,9 +5020,15 @@ def _great_rift(raw, now):
     both tables are read, and the higher score of the week wins.
     """
     stand_in = _limit("rift_target") or GREAT_RIFT_TARGET
-    tables = [raw.get(GREAT_RIFT_FIELD), raw.get(GREAT_RIFT_BOSS_FIELD)]
-    live = None
-    seasons = [s for t in tables if isinstance(t, dict) for s in t.values()]
+    tables = [t for t in (raw.get(GREAT_RIFT_FIELD),
+                          raw.get(GREAT_RIFT_BOSS_FIELD))
+              if isinstance(t, dict) and t]
+    live, season = None, _scheduled_season(raw)
+    if season and tables:
+        tables = [{season: t[season]} for t in tables if season in t]
+        if not tables:
+            return 0, stand_in, False
+    seasons = [s for t in tables for s in t.values()]
     for slots in seasons:
         for row in (slots or {}).values() if isinstance(slots, dict) else ():
             if not isinstance(row, dict) or not _is_count(
@@ -4970,13 +5051,38 @@ def _great_rift(raw, now):
     return score, target, this_week and paid >= target
 
 
+def rift_windows(raw, name):
+    """[(opens, closes)] of season `name`'s Great Rift halves by the
+    game client (`CLIENT_RIFT`), or None where it states none. A past
+    season's are not the client's to say (`SUPPLY_ROUNDS`)."""
+    start = None if name in SUPPLY_ROUNDS else _season_start(raw, name)
+    if start is None:
+        return None
+    out, half = [], 1
+    while True:
+        opens, runs = (_limit("disaster_constants", constant % half)
+                       for constant in CLIENT_RIFT)
+        if opens is None or runs is None:
+            return out or None
+        out.append((start + opens * 86400, start + (opens + runs) * 86400))
+        half += 1
+
+
 def rift_opens(raw, now):
-    """When the live Galactic Disaster season's Great Rift opens, or
-    None: with its second part, as the shop's pages date the parts
-    (`_page_openings`). None where nothing dates a second part, and the
-    row reads the standings as it always has."""
+    """When the live Galactic Disaster season's Great Rift opens next,
+    or None while a half of it runs (`rift_windows`), past the last, and
+    where nothing dates it: the row then reads the standings.
+
+    Where the client states no half, it opens with the season's second
+    part, as the shop's pages date the parts (`_page_openings`)."""
     name, window = schedules.live(
         shop_stock.season_group_of(SEASONAL_SHOP_CATEGORY), raw, now)
+    halves = rift_windows(raw, name) if name else None
+    if halves:
+        if any(opens <= now < closes for opens, closes in halves):
+            return None
+        return next((opens for opens, _closes in halves if now < opens),
+                    None)
     starts = _page_openings(raw, name, window) if name else None
     return starts[1] if starts and len(starts) > 1 else None
 

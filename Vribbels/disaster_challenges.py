@@ -57,7 +57,8 @@ RUN_OPEN_FIELD = "chaos_run_open"
 
 SEASON_GROUP = "DISASTER_SEASON"
 # A Supply round's page opens this many days into the season's
-# schedule, and with it the season's part (`disaster_constant_meta`).
+# schedule, and with it the season's part (`disaster_constant_meta`):
+# `game_client.SEASON_PART_OPENS`.
 PART_STARTS = "unlock_disaster_shop_%d"
 DAY = 24 * 3600
 

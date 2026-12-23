@@ -229,11 +229,16 @@ CHAOS_DOORS = (("disaster_info", "disaster"), ("zero_info", "zero_orb"),
 CHAOS_FIGHT_SPOTS = ("SPOT_TYPE_BATTLE", "SPOT_TYPE_ELITE",
                      "SPOT_TYPE_BOSS", "SPOT_TYPE_UNKNOWN")
 # The schedule groups a run's season is named by and its part dated
-# from: the Galactic Disaster's own window, and the Sortie rotations
-# inside it, the first of which is the preseason. The Checklist dates
-# its shop pages off the same two -- `views.checklist._season_rotations`.
+# from: the Galactic Disaster's own window, and, where the app hands no
+# `SEASON_PART_DAYS` over, the Sortie rotations inside it, the first of
+# which is taken as the preseason. The Checklist dates its shop pages
+# off the same -- `views.checklist._page_openings`.
 CHAOS_SEASON_GROUP = "DISASTER_SEASON"
 CHAOS_PART_GROUP = "ASSAULT_SCHEDULE"
+# The days into the live season's schedule its parts open on, first to
+# last, by the game client. The app writes it below the addon
+# (`capture.manager`); empty where the client states none.
+SEASON_PART_DAYS = ()
 # What a run pays in: the season's currency, whatever its id this
 # season, is filed under this group.
 CHAOS_PAID_GROUP = "disaster_material"
@@ -5228,13 +5233,13 @@ class Addon:
 
     def _disaster_part(self, when):
         """Which part of its Galactic Disaster season `when` falls in: 1
-        from the first shop page's opening, 0 in the preseason, None
+        from the first shop page's opening, 0 in a preseason, None
         outside a season or where the schedules cannot say.
 
-        The Checklist's reading, less its hand table of Supply rounds
-        (`views.checklist._page_openings`): a season whose parts are not
-        one Sortie rotation long is misdated here as it is there before
-        the table names it.
+        By the days the client opens the season's parts on
+        (`SEASON_PART_DAYS`), as the Checklist dates its pages. Without
+        them, by the Sortie rotations inside the season, the first taken
+        as its preseason.
         """
         groups = self.event_schedules if isinstance(
             self.event_schedules, dict) else {}
@@ -5249,6 +5254,9 @@ class Addon:
                 season = window
         if season is None:
             return None
+        if SEASON_PART_DAYS:
+            return sum(1 for day in SEASON_PART_DAYS
+                       if season["start_time"] + day * 86400 <= when)
         starts = sorted(
             window["start_time"]
             for window in (groups.get(CHAOS_PART_GROUP) or {}).values()

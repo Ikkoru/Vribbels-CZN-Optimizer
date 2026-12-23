@@ -67,11 +67,14 @@ the one before it, else the one after.
 no non-boss fight was left on its map: every mark it could meet, it met.
 What it would have paid besides is `missed`.
 
-**Only the live season's own Chaos counts** (`is_current`). A past
-season's Chaos pays the live currency too, at lower amounts -- 135 a
-boss and 45 a Rare Species in the past ones captured in season 4, at
-its 25 nodes, against 180 and 60 -- and the estimate is of the live
-one.
+**Only the live season's own Chaos counts** (`is_current`), and of it
+the numbered difficulties alone (`is_measured`). A past season's Chaos
+pays the live currency too, at lower amounts -- 135 a boss and 45 a Rare
+Species in the past ones captured in season 4, at its 25 nodes, against
+180 and 60 -- and the difficulty named Disaster, above the numbered ones,
+pays more: the client lists 480 for its bosses against 288 at levels 8
+to 11 (`disaster_chaos_list`). The estimate is of the live season's at
+level 8 and up.
 
 **A partner can raise the Invasion chance**, and a Senectus breaking in
 on a Rare Species pays as one (`b1+k5`). The break-in marks' rates are
@@ -168,6 +171,7 @@ CHAOS_NAMES = {
     70000: ("Theater of Illusions", "disaster_s03"),         # chaos_08
     80000: ("The Kaleidoscope Hatchery", "disaster_s04"),    # chaos_09
     100000: ("Celestial Bulwark", "disaster_s05"),           # chaos_10
+    110000: ("Seeded Evolution", "disaster_s06"),            # chaos_11
     110000003: ("The Blue Pot", None),                       # chaos_01
     115000001: ("Twin Star's Shadow", None),                 # chaos_02
     120000002: ("City of Mist", None),                       # chaos_03
@@ -183,9 +187,10 @@ CHAOS_NAMES = {
 # adds a Core of Discord style boss -- fewer ordinary fights a run, so
 # fewer marked ones, at an unmoved rate a fight. `v1_01` to `v1_04` are
 # Divine Intervention, one god's each, beside the Effect or without one;
-# the wire spells Kyrken `circen` and Sekred `secred`. `v1_05` to `v1_09`
-# are seasons 1 to 5's Effects. Each by the game's name for it, which
-# the client's own goes over (`zero_special_name`).
+# the wire spells Kyrken `circen` and Sekred `secred`. From `v1_05` on
+# each is a season's Effect, season 1's first. Each by the game's name
+# for it, which the client's own goes over (`zero_special_name`); season
+# 6's bears season 2's name on the client.
 # `docs/capture_pipeline.md`, *The Zero System's codex*.
 ZERO_SPECIALS = {
     "zero_orb_special_v1_01": "Kyrken's Oracle",
@@ -197,6 +202,7 @@ ZERO_SPECIALS = {
     "zero_orb_special_v1_07": "A Song Rippling Through the Stars",
     "zero_orb_special_v1_08": "Shattered Light and Claw",
     "zero_orb_special_v1_09": "Promise Upon the Snow",
+    "zero_orb_special_v1_10": "Seed of Karmic Fire",
 }
 
 # Windows in which something raised how often the marks turn up, as
@@ -296,6 +302,25 @@ def is_current(run):
     the live one. A record with no `via` came the Galactic Disaster's
     way: none other was followed when it was made."""
     return run.get("via", "disaster") == "disaster"
+
+
+# The list id of the difficulty named Disaster, `disaster_hard_s06_01`,
+# where a numbered one is `disaster_s06_08`.
+HARD_LIST_ID = re.compile(r"disaster_hard_s\d+_(\d+)$")
+
+
+def hard_level(run):
+    """Which of a season's Disaster difficulties a run was played on, 1
+    the first, by the list id it was entered with (`HARD_LIST_ID`); None
+    for a numbered difficulty and for a record that kept none."""
+    found = HARD_LIST_ID.match(str(run.get("difficulty") or ""))
+    return int(found.group(1)) if found else None
+
+
+def is_measured(run):
+    """Whether a run's payouts and marks speak for the estimate: the
+    live season's own Chaos (`is_current`) at a numbered difficulty."""
+    return is_current(run) and hard_level(run) is None
 
 
 def chaos_names():
@@ -677,7 +702,7 @@ def boss_table(live, part, runs, starts=None, shipped=SHIPPED, stale=0):
     wanted = _seasons_read(live, stale)
     seen, counts = collections.defaultdict(list), {}
     for run in runs:
-        if (not is_current(run)
+        if (not is_measured(run)
                 or season_number(run.get("season")) not in wanted
                 or run_part(run, live, starts) != part):
             continue
@@ -701,7 +726,7 @@ def mark_values(live, runs, shipped=SHIPPED, stale=0, starts=None):
     wanted = _seasons_read(live, stale)
     seen, counts = collections.defaultdict(list), {}
     for run in runs:
-        if (not is_current(run)
+        if (not is_measured(run)
                 or season_number(run.get("season")) not in wanted):
             continue
         nodes = _nodes_of(run, live, starts, shipped, counts)
@@ -885,10 +910,10 @@ def met_invasion(run):
 
 def _counted(runs):
     """The runs a mark's rate is counted over: whole, of the live
-    season's own Chaos, every fight known, none inside a `RATE_EVENTS`
-    window."""
+    season's own Chaos (`is_measured`), every fight known, none inside a
+    `RATE_EVENTS` window."""
     return [run for run in runs
-            if is_current(run) and is_full(run) and not is_partial(run)
+            if is_measured(run) and is_full(run) and not is_partial(run)
             and not in_rate_event(run["closed"])]
 
 

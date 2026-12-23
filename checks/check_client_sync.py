@@ -440,6 +440,18 @@ def _ego_texts():
                    f"`cs_tv_max_<status>` the status's overlay_value_max, "
                    f"`skill_eff_ev_<id>` that effect's eff_value.")
 
+    texts["card@desc@p"] = ("Draw #result_coeff_ev_0#, the next "
+                            "#mark_result_coeff_ev_1# times")
+    got = game_client.ego_text(
+        card, texts, {"e0": {"eff_value": "1", "eff": "SKILL_EFF_CARD_DRAW"},
+                      "e1": {"eff_value": "2",
+                             "eff": "SKILL_EFF_CS_SET_ADD"}},
+        statuses, status_effects)
+    if got != "Draw 1, the next 2 times":
+        out.append(f"an Ego card drawing cards and stacking a status reads "
+                   f"{got!r}, not 'Draw 1, the next 2 times': those effects' "
+                   f"figures are counts, not percentages.")
+
     class _Archive:
         files = ("db/card@skill_eff.db", "db/card(c1)@skill_eff.db",
                  "db/card@desc.db")
@@ -492,6 +504,9 @@ FAULTS = [
     ("a battle's count left in", "game_client:ego_text",
      'text = EGO_COUNTER.sub("", raw)', "text = raw",
      "an Ego card's text reads"),
+    ("a card's draws read as a percentage", "game_client:ego_text",
+     'suffix = "" if effect.get("eff") in EGO_COUNTS else "%"',
+     'suffix = "%"', "are counts, not percentages"),
     ("a #code# left in the text", "game_client:ego_text",
      "if unread or EGO_UNREAD.search(text):", "if unread:",
      "a figure the reader does not read"),

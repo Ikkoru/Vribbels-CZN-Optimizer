@@ -558,6 +558,10 @@ class CaptureManager:
             skin_pack_names = {pack: held[0] for pack, held
                                in skin_packs.items() if held and held[0]}
 
+            # The days the live season's parts open on, for the part a
+            # Chaos run is filed under.
+            season_part_days = game_client.season_part_days()
+
             addon_code = f'''{addon_source()}
 
 OUTPUT_DIR = Path(r"{self.output_folder.absolute()}")
@@ -582,6 +586,7 @@ CHAOS_OPEN = {chaos_store.OPEN_FILE!r}
 BASE_FOLDER = {base_stats_store.FOLDER!r}
 BASE_FILE = {base_stats_store.FILE!r}
 BASE_KIND = {base_stats_store.KIND!r}
+SEASON_PART_DAYS = {season_part_days!r}
 
 addons =[Addon(OUTPUT_DIR, dict_path=DICT_PATH, debug_mode={debug_mode},
                 catalogue_path=CATALOGUE_PATH)]
