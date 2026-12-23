@@ -12,7 +12,7 @@ The topic docs are NOT loaded; read them on demand.
 - **Doc-first.** When in-game behaviour disagrees with the code or with `docs/game_formulas.md`, fix the doc first, then the code. A formula doc records what the user is ASKED TO ENTER as well as what the program computes: the Important Settings shares are read off the deck, not off damage numbers. So establish what an input MEANS before changing math because it "should" behave differently.
 - **Load-bearing code that looks removable:** `make_checkbox`'s `winfo_id()`, the `realize_windows()` walks in `_reveal_window` and `TabSlot.build`, `_ScrolledText`'s copy of the wrapper's geometry methods, and `OptimizerSettingsManager.load()`'s unknown-key passthrough. All pinned with a check. The UI ones are in `docs/ui_runtime.md`, the settings one in `docs/settings_architecture.md`.
 - **Windows here.** Launching the app (`zRUN.bat`) needs no asking: no bat raises a UAC prompt. The app opens on an `Administrator Required` Yes/No box; answer **No** unless capture is needed, since Yes brings a UAC prompt that waits for the maintainer. The spacing audit needs no asking either: it renders the app without ever showing it, and exits when done. It works in a copy of the data and takes no single-instance lock, so it runs with the program open.
-- End-of-turn commits go after `checks/run_all.py`; messages use the CHANGELOG's register.
+- End-of-turn commits go after `checks/run_all.py`.
 
 ## Commands
 
