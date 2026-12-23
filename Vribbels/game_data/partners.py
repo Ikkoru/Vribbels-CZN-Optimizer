@@ -1154,6 +1154,25 @@ PARTNERS = {
         "ego_cost": 2,
         "ego_desc": "Increase Damage Amount of the assigned Combatant's Justice Attack Cards by 50% for 3 turn(s)",
     },
+    30143: {
+        "name": "Tonya",  # client-based block start
+        "grade": 5,
+        "class": "Controller",
+        "passive_name": "Excellent Kitchen Assistant",
+        "passive_desc": "Increase the assigned Combatant's Defense by {v1}%.\nWhen a Void-Attribute Status Ailment Card is created through an ability of the assigned Combatant, increase Damage Amount of Void-Attribute allies by {v2}%, and for 1 turn, +{v3}% Critical Chance to Void-Attribute allies (cannot stack).",
+        "values": {
+            "v1": (16, 18, 20, 22, 24),
+            "v2": (20, 25, 30, 35, 40),
+            "v3": (6, 8, 9, 11, 12),
+        },
+        "stats": {
+            "DEF%": (16, 18, 20, 22, 24),
+        },
+        "ego_name": "Leave the Prep to Me",
+        "ego_cost": 2,
+        "ego_desc": "270% Defense-Based Damage\nWhen a Status Ailment Card is created through an ability of the assigned Combatant, gain 1 AP (max 2 time(s))",
+        "from_client": True,  # client-based block end
+    },
 }
 
 # Base stats by grade and class at level 60
@@ -1328,6 +1347,7 @@ SIGNATURE_PARTNERS = {
     "Rossweisse": "Sig",
     "Blazebell": "Vivian",  # client-based
     "Dahlia": "Edelyn",  # client-based
+    "Ethea": "Tonya",  # client-based
 }
 
 # PARTNER_EXCEPTIONS: a combatant with no signature partner -- 4-stars
