@@ -282,7 +282,7 @@ SETS = {
     32: {
         "name": "Research and Proof",
         "pieces": 4,
-        "bonus": "When a Status Ailment Card is created or changed by this unit, increase Void and Order ally DMG by 5% (max 20%)",
+        "bonus": "When Status Ailment Card is created or changed by this unit, increase Void and Order ally DMG by 5% (max 20%)",
         "type": "conditional",
         "stat": "DMG multi",
         "value": 20,
@@ -291,7 +291,7 @@ SETS = {
     33: {
         "name": "Night Sky Lotus",
         "pieces": 4,
-        "bonus": "When an Order card with a Draw effect is activated, +3% Critical Chance (max 15%)",
+        "bonus": "When Order card with a Draw effect is activated, +3% Critical Chance (max 15%)",
         "type": "conditional",
         "stat": "Crit Rate",
         "value": 15,
