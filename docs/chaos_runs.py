@@ -538,7 +538,7 @@ def snapshots():
     contents."""
     stored, note = chaos_store.read(DATA)
     if note:
-        print(paint("   ! the runs' file: %s" % note, FLAG))
+        print(paint("   ! the runs' file: %s" % note, ALARM))
     runs = [(chaos_store.FILE, run) for run in stored if run.get("closed")]
     newest = None
     for path in sorted(glob.glob(os.path.join(glob.escape(DATA),
@@ -1080,7 +1080,7 @@ def missed_of(row):
         return int(cell)
     except ValueError:
         print(paint("   ! %s: `%s` is %r, not a number -- counted as 0"
-                    % (row["date"], MISSED, cell), FLAG))
+                    % (row["date"], MISSED, cell), ALARM))
         return 0
 
 
@@ -1515,7 +1515,10 @@ def _rate_moved(a, b, fewest=FEWEST_FIGHTS):
 
 
 
-# What marks a row that breaks a pattern the others keep.
+# What marks a row that breaks a pattern the others keep, and a line
+# opening with `!`, which asks the maintainer for something: a build
+# shows those red and repeats them at its end
+# (`build_tools/colour_output.py`).
 ALARM = "31"
 
 
@@ -1616,7 +1619,7 @@ def report(rows):
     heading("Changes run by run, at 0 nodes%s" % ("" if found or flags
                                                    else ": none"))
     for line in flags:
-        print(paint("   ! " + line, FLAG))
+        print(paint("   ! " + line, ALARM))
     grid(found, head=["date", "what", "was", "now", "last paid",
                       "since then"] if found else ())
 
@@ -1814,7 +1817,7 @@ def fill_missed(rows):
                 filled.append("%s +%d" % (date, due))
         elif missed_of(row) != due:
             print(paint("   ! %s: `missed` says %s; the loss comes to %d"
-                        % (date, cell, due), FLAG))
+                        % (date, cell, due), ALARM))
     return filled
 
 
@@ -2043,6 +2046,52 @@ def _shift_cell(ks, ns, among, per):
         else [("too few runs", QUIET)]
 
 
+def _rate_series(members, mark, over, invasion):
+    """(what each run of `members` met of `mark`, what it is counted
+    over), as `shifts` reads them; Senectus by the run, met or not."""
+    ks, ns = [], []
+    for row in members:
+        held = sum(n for key, n in counts_of(row.get("marked")).items()
+                   if mark in identities(key))
+        fought = counts_of(row.get("fought"))
+        ks.append(min(1, held) if invasion else held)
+        ns.append(1 if invasion else sum(fought.get(spot, 0)
+                                         for spot in over))
+    return ks, ns
+
+
+def live_season(parts, now):
+    """The season whose first part opened last by `now`, of `parts`
+    (`season_parts`), or None."""
+    opened = [(starts[0], season) for season, starts in parts.items()
+              if starts and starts[0] <= now]
+    return max(opened)[1] if opened else None
+
+
+def live_shifts(rows, season):
+    """A line for each mark whose rate shifted inside `season`, over its
+    own Chaos's whole runs: the one finding of the rate tables that asks
+    for something, since an event that raised a rate wants its window in
+    `chaos_estimate.RATE_EVENTS` before the season's figures ship. A
+    past season's shift ships nothing any more, and one between seasons
+    is in the new season's figures already."""
+    runs = [row for row in _whole_runs(rows)
+            if current(row) and "disaster_" + row["season"] == season
+            and row["part"] != "preseason"]
+    met_on = spots_met(runs)
+    out = []
+    for mark in _order(_met_in(runs)):
+        invasion = chaos_estimate.is_invasion(mark)
+        among = [row for row in runs if not (invasion and raise_of(row))]
+        ks, ns = _rate_series(among, mark, counted_over(mark, met_on),
+                              invasion)
+        out += ["%s: %s's rate shifted on %s: if an event moved it, add the "
+                "event's window to chaos_estimate.RATE_EVENTS"
+                % (season, _named(mark), among[at]["date"][:10])
+                for at, _p in shifts(ks, ns, random.Random(0))]
+    return out
+
+
 def rate_shifts(rows):
     """Print each mark's rate over the whole runs of every Chaos it has
     been met in, pooled from one map up to every season (`POOLS`): over
@@ -2073,14 +2122,7 @@ def rate_shifts(rows):
                 POOLS[1:]):
             facts = _group_facts(members)
             met, out_of = over_of(facts, mark, met_on)
-            ks, ns = [], []
-            for row in members:
-                held = sum(n for key, n in counts_of(row.get("marked"))
-                           .items() if mark in identities(key))
-                fought = counts_of(row.get("fought"))
-                ks.append(min(1, held) if invasion else held)
-                ns.append(1 if invasion else sum(fought.get(spot, 0)
-                                                 for spot in over))
+            ks, ns = _rate_series(members, mark, over, invasion)
             spots = []
             for spot in FIGHT_SPOTS:
                 k, n = facts["at"][mark][spot], facts["spots"][spot]
@@ -2133,9 +2175,9 @@ def invasion_rates(runs):
     heading("Senectus a whole run, one at most "
             "(`chaos_estimate.invasion_chance`)")
     if unknown:
-        print(paint("   ! played with Exploration Passives but no partners "
+        print(paint("   played with Exploration Passives but no partners "
                     "kept, counted as no raise: %s" % ", ".join(unknown),
-                    FLAG))
+                    QUIET))
     table = []
 
     def measure(members):
@@ -2437,11 +2479,11 @@ def ship_figures(figures, text):
     new = marked_block.replace(text, SHIP_TAG, season, body)
     if new is None:
         if season in chaos_estimate.SHIPPED:
-            return text, ("%s not shipped: its SHIPPED entry is the "
+            return text, ("! %s not shipped: its SHIPPED entry is the "
                           "maintainer's, without `%s` markers"
                           % (season, SHIP_TAG))
         if TABLE_OPENS not in text:
-            return text, "nothing shipped: no SHIPPED table found"
+            return text, "! nothing shipped: no SHIPPED table found"
         head, tail = text.split(TABLE_OPENS, 1)
         # The table's own closing brace is the first at column 0.
         new = head + TABLE_OPENS + marked_block.insert(
@@ -2616,7 +2658,7 @@ def main():
     if any(row["season"] == "?" for row in kept.values()):
         print(paint("   ! a run with no season: no standings were read "
                     "before it cleared, and its currency is not in "
-                    "CURRENCY", FLAG))
+                    "CURRENCY", ALARM))
     if not kept:
         return
     own = {date: row for date, row in kept.items() if current(row)}
@@ -2676,6 +2718,8 @@ def main():
     report(own)
     bosses_table(kept)
     rate_shifts(kept)
+    for line in live_shifts(kept, live_season(parts, time.time())):
+        print(paint("   ! " + line, ALARM))
     figures = measured_figures(own)
     shipped_figures(figures)
     if SHIP:
@@ -2683,7 +2727,8 @@ def main():
         new, said = ship_figures(figures, text)
         if new != text:
             ESTIMATE.write_text(new, encoding="utf-8", newline="\n")
-        print(paint("   " + said, GOOD if new != text else QUIET))
+        print(paint("   " + said, GOOD if new != text else
+                    ALARM if said.startswith("!") else QUIET))
     if others:
         others_table(others, spots_met(kept.values()))
 

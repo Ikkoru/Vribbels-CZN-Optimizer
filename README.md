@@ -8,7 +8,7 @@ A fork of Vribbels, a Fribbels-inspired gear management and optimization tool fo
 You need Windows, the STOVE client, and Python with mitmproxy (`pip install mitmproxy`).
 
 1. Download the latest release from the [Releases page](https://github.com/Ikkoru/Vribbels-CZN-Optimizer/releases).
-2. Run `Vribbels_CZN_Optimizer_Ikkoru.exe` as Administrator.
+2. Run the `.exe` as Administrator.
 3. Open the **Setup & Settings** tab and follow `Setup Instructions`.
 4. Open the **Capture** tab and click Start Capture.
 5. Launch the game. Keep the program open: in-game changes are captured LIVE.
@@ -87,7 +87,7 @@ While capture is on, every Chaos run is recorded: what it paid, every fight and 
 
 1. Download the source code (on GitHub, **Code → Download ZIP**) and unzip it anywhere.
 2. Double-click `zRUN Chaos Runs Spreadsheet.cmd` in it. It checks for Python and the one add-on it needs, and says what to do if either is missing.
-3. When it asks, drag the folder holding `Vribbels_CZN_Optimizer_Ikkoru.exe` into the window and press Enter. Running the program from source, just press Enter.
+3. When it asks, drag the folder holding the program's `.exe` into the window and press Enter. Running the program from source, just press Enter.
 
 `my_chaos_runs.tsv` and `my_chaos_runs.xlsx` land on your Desktop. Run it again after more runs to add them. To combine several players' runs, paste every line but the first of one `.tsv` under another's and make the spreadsheet from that.
 

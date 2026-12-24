@@ -13,7 +13,7 @@ A beta: the new UI is unfinished, and the changes for the 2026.12.23 patch aren'
 
 ### Added
 
-- **New UI (beta)**, built on Qt, in its own exe: `Vribbels_CZN_Optimizer_Ikkoru_Qt.exe`. It has every tab, and uses the same `settings/` and `snapshots/` folders when put beside the old exe. Only one of the two can be open at a time.
+- **New UI (beta)**, built on Qt, with every tab. This release's only exe is `Vribbels_CZN_Optimizer_Ikkoru_Qt.exe`. Put it beside your old exe and it uses the same `settings/` and `snapshots/` folders. Only one of the two can be open at a time.
 - **Galactic Disaster season 6**, over its four parts: the Galactic Disaster tab's challenge pages, and the Checklist's Weekly and Season rows, Supply Store and season estimate.
 - **Ethea and Tonya**. Ethea has a Gear Score preset and Optimizer settings. Her Potential 7 and Tonya's Critical Chance count in the Optimizer.
 - **Dahlia and Edelyn**. Dahlia has a Gear Score preset and Optimizer settings. Her Potential 7 counts in her stats and score, and Edelyn's Critical Chance and Thorough Protection's Critical Damage in the Optimizer.

@@ -1,9 +1,15 @@
-"""Run one build step, and show its warnings dark yellow, its errors red.
+"""Run one build step, and show what needs the maintainer in red.
 
     python build_tools/colour_output.py COMMAND [ARG ...]
 
 What `build_exe.py` runs every step through. The exit code is the
 command's own, so a failed step still stops the build.
+
+**Red is for a line that needs something done, and nothing else is**: a
+step that failed, and a line a build script opens with `!` or `?`. Such
+lines are kept in `needs_you`, which `build_exe.py` repeats at the end,
+where they are not lost among PyInstaller's. PyInstaller's own warnings
+are dark yellow and need nothing: it gives some on every build.
 
 A line is judged by what it says, first match winning: `RULES` below.
 PyInstaller logs everything to stderr, INFO included, so the stream a
@@ -25,14 +31,15 @@ RESET = "\x1b[0m"
 
 # (what a line says, its colour). First match wins, so errors lead.
 RULES = (
-    # PyInstaller's own levels, Python's tracebacks, and the build
-    # scripts' `FAILED:` lines.
-    (re.compile(r"\b(ERROR|CRITICAL)\b|\berror:|^Traceback |FAILED"),
-     ERROR),
-    # PyInstaller's warnings, and `fold_shared_facts.py`'s refused (`!`)
-    # and went-down (`?`) lines with its count of the latter.
-    (re.compile(r"\bWARNING\b|^\s*[!?] |went DOWN"), WARNING),
+    # PyInstaller's own levels, Python's tracebacks, the build scripts'
+    # `FAILED:` lines, and those they open with `!` or `?`.
+    (re.compile(r"\b(ERROR|CRITICAL)\b|\berror:|^Traceback |FAILED"
+                r"|^\s*[!?] "), ERROR),
+    (re.compile(r"\bWARNING\b"), WARNING),
 )
+
+# Every red line shown since the build started, in order.
+needs_you = []
 
 
 def colour_of(line):
@@ -71,17 +78,27 @@ def main(argv):
                                  stderr=subprocess.STDOUT, env=env)
     except OSError as exc:
         line = "cannot run %s: %s" % (argv[0], exc)
+        needs_you.append(line)
         print(ERROR + line + RESET if coloured else line, flush=True)
         return 1
     encoding = sys.stdout.encoding or "utf-8"
+    last = ""
     for raw in child.stdout:
         line = raw.decode("utf-8", "replace").rstrip("\r\n")
-        colour = colour_of(line) if coloured else None
-        text = colour + line + RESET if colour else line
+        last = line.strip() or last
+        colour = colour_of(line)
+        if colour == ERROR:
+            needs_you.append(line.strip())
+        text = colour + line + RESET if colour and coloured else line
         sys.stdout.buffer.write(
             (text + "\n").encode(encoding, "replace"))
         sys.stdout.buffer.flush()
-    return child.wait()
+    code = child.wait()
+    # A step that fails says why on its last line, which no rule may
+    # know: a script's `SystemExit`, a traceback's exception.
+    if code and last and last not in needs_you:
+        needs_you.append(last)
+    return code
 
 
 if __name__ == "__main__":

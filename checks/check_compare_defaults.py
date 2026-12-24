@@ -5,7 +5,9 @@ from `settings/` would change.
 maintainer is told to delete files and relaunch, or to delete nothing.
 Wrong one way, a real change to the defaults never ships and nothing
 says so; wrong the other, the reminder is orange at every build over
-state the build strips anyway, and stops being read.
+state the build strips anyway, and stops being read. Worst, over a
+default the maintainer's settings have not taken in yet: deleting the
+file then takes that default out of the release.
 
 Held on scratch copies of the shipped files, changed one way at a time.
 """
@@ -33,8 +35,13 @@ def _case(compare, change):
             for name in compare.FILES:
                 shutil.copy(DEFAULTS / name, folder / name)
         change(mine, shipped)
-        found = compare.differing(mine, shipped)
-        return None if found is None else [name for name, _ in found]
+        held = {path: path.read_bytes() for path in root.rglob("*.json")}
+        found, pending = compare.compared(mine, shipped)
+        if {path: path.read_bytes() for path in root.rglob("*.json")} \
+                != held:
+            return "a changed settings or defaults folder"
+        names = None if found is None else [name for name, _ in found]
+        return (names, "launch first") if pending and names else names
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
@@ -54,6 +61,7 @@ def _first(mapping):
 
 def run():
     add_source_to_path()
+    import defaults_sync
     from default_settings.normalize import compare_defaults as compare
 
     out = []
@@ -86,6 +94,26 @@ def run():
     def labels(data):
         data.setdefault("name_hints", {})["99999"] = "Someone"
 
+    def new_default(mine, shipped):
+        """A preset and its assignment shipped since the last launch."""
+        for folder in (mine, shipped):
+            shutil.copy(DEFAULTS / "defaults_history.json", folder)
+        defaults_sync.sync_defaults(mine, shipped)
+        for name, key, value in (("presets.json", "presets", {"ATK%": 1.0}),
+                                 ("character_preset.json", "assignments",
+                                  "New One")):
+            data = json.loads((shipped / name).read_text(encoding="utf-8"))
+            data[key]["New One" if key == "presets" else "99998"] = value
+            (shipped / name).write_text(json.dumps(data), encoding="utf-8")
+
+    def new_default_and_an_edit(mine, shipped):
+        new_default(mine, shipped)
+        _edit("optimizer_settings.json", optimizer_value)(mine, shipped)
+
+    expect("a default the next launch brings", new_default, [])
+    expect("an edit beside a default the next launch brings",
+           new_default_and_an_edit,
+           (["optimizer_settings.json"], "launch first"))
     expect("identical copies", lambda m, s: None, [])
     expect("a Gear Score weight changed",
            _edit("presets.json", preset_weight), ["presets.json"])
@@ -114,12 +142,24 @@ def run():
         out.append(f"with presets.json to delete the reminder reads "
                    f"{lines}, not orange `Delete default json files: "
                    f"presets.json` / `zRUN Vribbels`.")
+    _colour, lines = compare.steps([("presets.json", None)], True)
+    if "BEFORE deleting" not in lines[0]:
+        out.append(f"with a default still to be synced the reminder reads "
+                   f"{lines}, without asking for a launch before the "
+                   f"deletion.")
     return out
 
 
 CMP = "default_settings.normalize.compare_defaults"
 
 FAULTS = [
+    ("the settings compared before the sync",
+     f"{CMP}:compared",
+     "        defaults_sync.sync_defaults(mine, shipped)\n", "",
+     "a default the next launch brings"),
+    ("a launch not asked for before the deletion",
+     f"{CMP}:steps", "    if pending:", "    if False:",
+     "without asking for a launch"),
     ("the per-user state compared",
      f"{CMP}:comparable",
      "        normalize_defaults.normalize(data)\n",

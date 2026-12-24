@@ -9,10 +9,13 @@ too: the `Export Facts` files players attach to a GitHub issue.
 
 Every file goes through `shared_facts`' whitelist on the way in, so
 nothing but the kinds of game fact it names can land in the shipped
-copy whatever a file holds. What each fold added is printed (`+`), and
-so is any later reading whose figures went down (`?`), which is folded: a ban
-shrinks a field for real, and only the maintainer can tell that from a
-wrong server or a doctored file.
+copy whatever a file holds. What each fold added is printed (`+`). Two
+kinds of line want the maintainer's eye, and the build shows them red:
+a later reading whose figures went down (`?`), folded all the same, as a
+ban shrinks a field for real and only the maintainer can tell that from
+a wrong server or a doctored file; and a base stat or partner flat
+reading that replaced a held one (`!`), which a patch does, and so does
+a unit carrying something of its own.
 
 **It stops, writing nothing, rather than lose anything.** A shipped
 file that will not read, or holds entries the whitelist drops, is
@@ -22,8 +25,8 @@ so is a fold that would leave out anything the shipped file held --
 which the fold's own rules never do, so it would be a bug. A non-zero
 exit stops the build.
 
-**Review the diff before committing.** This is the one file every
-player's copy reads facts from. See
+**Review the diff of a fold that took in a player's file**: this is the
+one file every player's copy reads facts from. See
 docs/how_to_maintain_default_settings.md.
 """
 
@@ -72,6 +75,14 @@ def _read_shipped():
     return shared_facts.read_document(data)
 
 
+def replaced(added):
+    """The lines of `added` whose stat reading replaced a held one."""
+    kinds = tuple(shared_facts.WORDS[kind][0] for kind in
+                  shared_facts.LEVELLED)
+    return [line for line in added
+            if line.startswith(kinds) and " -> " in line]
+
+
 def main(paths) -> int:
     contributed = [(Path(path).name, _read_export(path)) for path in paths]
     before = _read_shipped()
@@ -89,8 +100,11 @@ def main(paths) -> int:
     for name, added, refused, down in report:
         print("%s: %d added, %d refused, %d went down" % (
             name, len(added), len(refused), len(down)))
+        moved = replaced(added)
         for line in added:
-            print("  + " + line)
+            print("  ! %s (a replaced reading: a patch, or a unit carrying "
+                  "something of its own?)" % line if line in moved
+                  else "  + " + line)
         for line in refused:
             print("  ! " + line)
         for line in down:
@@ -107,11 +121,11 @@ def main(paths) -> int:
         print("%s: nothing new, nothing written" % TARGET.name)
         return 0
     shared_facts.write(TARGET, shared_facts.document(held))
-    print("%s: CHANGED, review its diff -- now holding %s" % (
+    print("%s: written, now holding %s" % (
         TARGET.name, shared_facts.describe(shared_facts.tally(held))
         or "nothing"))
     if fell:
-        print("%d reading(s) went DOWN, the `?` lines above: a ban is "
+        print("? %d reading(s) went DOWN, the `?` lines above: a ban is "
               "real, a wrong server or a doctored file is not." % fell)
     return 0
 

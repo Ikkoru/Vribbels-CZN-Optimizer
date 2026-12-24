@@ -2,10 +2,11 @@
 PyInstaller on `vribbels.spec`. What `zCreate exe.bat` runs.
 
     python build_tools/build_exe.py [--bundle-only] [--dist DIR] [--work DIR]
-                                    [--qt]
+                                    [--tk]
 
-`--qt` builds the Qt shell's exe (`exe_contents.QT_*`) in place of the
-Tk program's, and skips the Tcl step, which only the Tk exe needs.
+Builds the Qt program's exe (`exe_contents.QT_*`), which `--qt` names
+too; `--tk` builds the Tk program's instead, with the Tcl step only it
+needs.
 
 `--bundle-only` skips the steps that rewrite tracked files (the
 defaults, the shared facts, the client's facts, the season estimate)
@@ -18,6 +19,9 @@ where the exe and PyInstaller's working files go: by default
 A step that fails stops the build, except the two that only bring
 figures level with this machine's client and captures: those leave the
 last copy shipped, which is said, and the build goes on.
+
+It ends by repeating every line that needs the maintainer, in red
+(`colour_output`), or by saying in green that none does.
 """
 
 import argparse
@@ -31,8 +35,9 @@ ROOT = HERE.parent                      # Vribbels/
 sys.path.insert(0, str(HERE))
 import colour_output  # noqa: E402
 
-RED = "\x1b[91m"
-RESET = "\x1b[0m"
+RED = colour_output.ERROR
+GREEN = "\x1b[92m"
+RESET = colour_output.RESET
 
 # (what it runs, from Vribbels/; what it says when it fails; whether a
 # failure stops the build; whether `--bundle-only` runs it). In order:
@@ -42,8 +47,7 @@ STEPS = (
     (["default_settings/normalize/normalize_defaults.py"],
      "NORMALIZE FAILED", True, False),
     # The game facts every copy reads beside its own captures: yours
-    # are folded into the shipped file. Review its diff before
-    # committing.
+    # are folded into the shipped file.
     (["default_settings/normalize/fold_shared_facts.py"],
      "SHARED FACTS FOLD FAILED", True, False),
     # Every value each default has held, from git: what tells a
@@ -53,17 +57,15 @@ STEPS = (
      "DEFAULTS HISTORY FAILED", True, False),
     # The game client's facts the build ships, brought level with this
     # machine's client: game_data/from_client.py, and the units a patch
-    # added written into game_data's own tables. Review its diff before
-    # committing.
+    # added written into game_data's own tables.
     (["../docs/client_tables.py", "--ship"],
      "THE CLIENT'S FACTS WERE NOT SHIPPED: the build carries the last copy",
      False, False),
     # The live season's Chaos figures, off your captured runs, written
     # into chaos_estimate.SHIPPED between its markers, with
     # docs/chaos_runs.tsv; after the step above, which ships the node
-    # tree. Review both diffs before committing. A new season's flat
-    # bosses, the rate events and new currency ids stay yours: the
-    # report says so.
+    # tree. A new season's flat bosses, the rate events and new
+    # currency ids stay yours: the report says so, in red.
     (["../docs/chaos_runs.py", "--ship"],
      "THE CHAOS FIGURES WERE NOT SHIPPED: the build carries the last copy",
      False, False),
@@ -77,8 +79,27 @@ STEPS = (
 TK_ONLY = {"build_tcl/prepare_tcl_data.py"}
 
 
-def _red(text):
-    return RED + text + RESET if colour_output._ask_for_colour() else text
+def _say(text, colour):
+    print(colour + text + RESET if colour_output._ask_for_colour()
+          else text, flush=True)
+
+
+def _failed(text):
+    colour_output.needs_you.append(text)
+    _say(text, RED)
+
+
+def summary(needs, built):
+    """[(line, colour)]: the build's last lines. `needs` are its red
+    lines, `built` the exe, or None where none came out."""
+    out = [(f"Built {built}" if built else "NOTHING WAS BUILT",
+            GREEN if built else RED), ("", "")]
+    if needs:
+        out.append((f"{len(needs)} line(s) above need you. Paste these to "
+                    f"Claude:", RED))
+        return out + [("  " + line, RED) for line in needs]
+    return out + [("Nothing above needs you: no need to paste this output.",
+                   GREEN)]
 
 
 def _reminder():
@@ -110,22 +131,35 @@ def main(args=None):
     parser.add_argument("--bundle-only", action="store_true")
     parser.add_argument("--dist", type=Path, default=ROOT / "dist")
     parser.add_argument("--work", type=Path, default=ROOT / "build")
-    parser.add_argument("--qt", action="store_true")
+    which = parser.add_mutually_exclusive_group()
+    which.add_argument("--qt", action="store_true")
+    which.add_argument("--tk", action="store_true")
     opts = parser.parse_args(args)
     import exe_contents
+    word = "tk" if opts.tk else "qt"
     # Read by the spec, in the PyInstaller process this starts.
-    os.environ[exe_contents.VARIANT_ENV] = "qt" if opts.qt else "tk"
+    os.environ[exe_contents.VARIANT_ENV] = word
 
+    code = _build(opts)
+    exe = opts.dist.resolve() / (exe_contents.variant(word).NAME + ".exe")
+    print()
+    for line, colour in summary(colour_output.needs_you,
+                                None if code else exe):
+        _say(line, colour)
+    return code
+
+
+def _build(opts):
     os.chdir(ROOT)
     if not opts.bundle_only:
         _reminder()
     for argv, failed, stops, bundle in STEPS:
         if opts.bundle_only and not bundle:
             continue
-        if opts.qt and argv[0] in TK_ONLY:
+        if not opts.tk and argv[0] in TK_ONLY:
             continue
         if _run([sys.executable, *argv]) != 0:
-            print(_red(failed), flush=True)
+            _failed(failed)
             if stops:
                 return 1
 
@@ -137,7 +171,7 @@ def main(args=None):
     print(" ".join(f'"{c}"' if " " in c else c for c in command),
           flush=True)
     if _run(command) != 0:
-        print(_red("THE BUILD FAILED"), flush=True)
+        _failed("THE BUILD FAILED")
         return 1
     return 0
 

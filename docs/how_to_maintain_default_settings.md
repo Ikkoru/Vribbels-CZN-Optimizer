@@ -9,7 +9,7 @@ Maintainer workflow: what ships, what to hand-edit before a release, and how to 
 2. Check every character has a preset assigned. A new combatant's preset is derived, not set by eye: *The default Gear Score presets*, below.
 3. Check `zCreate exe.bat` reports a successful `optimizer_settings.json` cleanup.
 4. Run the release build in `dist\`.
-5. Review `shared_facts.json`'s diff: the build folded your own captures' game facts into it.
+5. Read the build's last lines: they repeat every line that needs you, in red, or say in green that none does. Only the red ones are worth pasting to Claude. Yellow is PyInstaller's own warnings, which come with every build.
 6. Commit `defaults_history.json` with the release: the build added this release's defaults to it.
 
 ## The shipped files
@@ -24,7 +24,7 @@ Three files, bundled from `default_settings/`, and a fourth that is not a settin
 
 Deleting the three from `default_settings/` and running the program copies your own `settings/` across — that is step 1, and it fires only for the ones missing there.
 
-`zCreate exe.bat` opens by saying which of the three that copy would change (`default_settings/normalize/compare_defaults.py`): those to delete, in orange, or `Delete nothing` in green. It compares them as the build ships them, so the per-user state below and the `name_hints` labels never count. It is a reminder, and the build goes on either way.
+`zCreate exe.bat` opens by saying which of the three that copy would change (`default_settings/normalize/compare_defaults.py`): those to delete, in orange, or `Delete nothing` in green. It compares them as the build ships them, so the per-user state below and the `name_hints` labels never count, and as the program's next launch would leave your settings, so a default added since the last one doesn't either. **Where it says to launch before deleting, do**: your settings lack a new default, and copying them would take it out of the release. It is a reminder, and the build goes on either way.
 
 `zCreate exe.bat` then runs `normalize_defaults.py`, which strips the per-user state that copy brings with it: exclude lists, the level-seen map, the levels you optimize at. Its line in the build output is step 3.
 
@@ -61,7 +61,7 @@ Presets that are not a combatant's plain settings (a named 4-piece set, an Upgra
 
 ## Shared game facts
 
-`default_settings/shared_facts/shared_facts.json` is built rather than copied. `zCreate exe.bat` runs `default_settings/normalize/fold_shared_facts.py`, which folds the game facts your own captures hold into it and prints each one it adds, ending on `CHANGED` when the file was rewritten. What the file is and how the program reads it: `settings_architecture.md`, *Shared game facts*.
+`default_settings/shared_facts/shared_facts.json` is built rather than copied. `zCreate exe.bat` runs `default_settings/normalize/fold_shared_facts.py`, which folds the game facts your own captures hold into it and prints each one it adds. What the file is and how the program reads it: `settings_architecture.md`, *Shared game facts*.
 
 **The fold only adds**: a new entry, or a later reading that says something different. It stops the build, writing nothing, rather than lose anything: when the shipped file will not read or holds entries the whitelist would drop, and when a fold would leave out anything the file held. The first means the file was damaged or hand-edited — compare it with git. Git is the backup; the write itself goes through a temp copy, so an interrupted run leaves the old file whole.
 
@@ -69,7 +69,7 @@ A player's `Export Facts` file arrives attached to a GitHub issue. Save it anywh
 
     python "default_settings/normalize/fold_shared_facts.py" path/to/shared_facts_2026-09-25.json
 
-The file goes through the same whitelist as your own facts, so nothing but game facts can land in the shipped copy, and a file that is not an export stops the run before anything is written. **Read what it prints, then the diff.** A later ranking reading replacing an earlier one is the fold working. A `?` line is a later reading whose figures went DOWN — fewer players, a lower top score. It is folded, since bans shrink a field for real; a reading from the wrong server or a doctored file looks the same, so check it against the rest of what that file sent. A Great Rift subdivision's top scoring lower at a deeper rank is not one: its boundary is a share of the field, so a field that grew puts it deeper, where scores are lower, and that is a `+` line.
+The file goes through the same whitelist as your own facts, so nothing but game facts can land in the shipped copy, and a file that is not an export stops the run before anything is written. **Read what it prints, then the diff.** A later ranking reading replacing an earlier one is the fold working. A `?` line is a later reading whose figures went DOWN — fewer players, a lower top score. It is folded, since bans shrink a field for real; a reading from the wrong server or a doctored file looks the same, so check it against the rest of what that file sent. A `!` line is a base stat or partner flat reading that replaced a held one, the case below. The build shows both in red. A Great Rift subdivision's top scoring lower at a deeper rank is not one: its boundary is a share of the field, so a field that grew puts it deeper, where scores are lower, and that is a `+` line.
 
 **A base stat or partner flat reading ships to every player without one of their own**, and the program uses it over `characters.py` and `partners.py`. One that replaces a held reading is a patch, or an account whose combatant carries something of its own: `checks/check_base_stats_on_wire.py`'s `UNEXPLAINED` is where such a case of yours is held. Check a replacement against your own captures before shipping it, and correct the tables to what you keep.
 

@@ -62,9 +62,9 @@ DROP = ()
 
 # ------------------------------------------------------------ the Qt shell
 #
-# The port's exe (`plan_qt_port.md`), built beside the Tk one until it
-# replaces it: `build_exe.py --qt`, which sets `VARIANT_ENV` for the
-# spec. The same data; no Tcl/Tk, and of Qt only what a Widgets program
+# What `build_exe.py` builds unless given `--tk`; it sets `VARIANT_ENV`
+# for the spec. Named apart from the Tk exe, which can sit in the same
+# folder over the same settings. The same data; no Tcl/Tk, and of Qt only what a Widgets program
 # drawing with Fusion uses.
 VARIANT_ENV = "VRIBBELS_EXE_VARIANT"
 
@@ -115,9 +115,9 @@ class Variant:
 
 
 def variant(word=None):
-    """The build `word` names ("tk", the default, or "qt"). Read when
+    """The build `word` names ("qt", the default, or "tk"). Read when
     called, so a check that patches a list here sees it in the spec."""
-    word = word or "tk"
+    word = word or "qt"
     if word not in ("tk", "qt"):
         raise ValueError(f"no exe variant {word!r}: tk or qt")
     if word == "qt":

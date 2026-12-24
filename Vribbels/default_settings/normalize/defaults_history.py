@@ -171,7 +171,7 @@ def main():
     try:
         history = build()
     except (OSError, subprocess.CalledProcessError) as exc:
-        print(f"WARNING: git could not be run ({exc}); "
+        print(f"! git could not be run ({exc}); "
               f"{OUT.name} is left as it is.")
         return 0
     text = json.dumps(history, indent=1, sort_keys=True) + "\n"

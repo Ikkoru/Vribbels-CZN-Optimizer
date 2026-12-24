@@ -15,6 +15,10 @@ meant to ship.
 
 Neither shows up in the program. A new user just starts with combatants
 excluded that they never excluded, and Optimizer levels they never set.
+
+The same copy can lose a default: one the maintainer's settings had not
+taken in yet goes out of the release, and its combatant then ships
+assigned to no preset, or to one that is not there.
 """
 
 import copy
@@ -69,7 +73,25 @@ def run():
         )
 
     failures.extend(_priced_minimums(data))
+    failures.extend(_unassigned(*(
+        json.loads((SHIPPED.parent / name).read_text(encoding="utf-8"))
+        for name in ("presets.json", "character_preset.json"))))
     return failures
+
+
+def _unassigned(presets, assigned):
+    """Every combatant the shipped assignments name has a preset, and
+    one that ships."""
+    held = presets.get("presets") or {}
+    hints = assigned.get("name_hints") or {}
+    lost = [f"{hints.get(rid, rid)} ({preset})" for rid, preset
+            in (assigned.get("assignments") or {}).items()
+            if preset not in held]
+    if not lost:
+        return []
+    return ["the shipped presets.json lacks the preset these combatants are "
+            "assigned: " + ", ".join(lost) + ". A copy from settings/ that "
+            "lacked a new default took it out: compare the file with git."]
 
 
 def _priced_minimums(data):

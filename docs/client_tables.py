@@ -77,6 +77,7 @@ program runs at launch. Python 3.14, for `compression.zstd`.
 """
 
 import argparse
+import ast
 import collections
 import re
 import subprocess
@@ -494,6 +495,26 @@ def shipped_source(client, partners=None):
     return "\n".join(lines)
 
 
+# What `client_sync` says of a line it wrote, which wants nothing more.
+WRITTEN = ("set to the client's", "rewritten from the client",
+           "added from the client")
+
+
+def _marked(line):
+    """A `client_sync` line, opened with `!` where the maintainer has
+    something to do, which the build shows in red: one it could not
+    write, and a combatant it added, who ships no preset or Optimizer
+    settings yet."""
+    from game_data import client_sync
+    if not line.endswith(WRITTEN):
+        return "! " + line
+    if line.startswith(client_sync.COMBATANTS[0]) and line.endswith("added "
+                                                    "from the client"):
+        return (f"! {line}: they need Optimizer settings and a preset "
+                f"(docs/how_to_maintain_default_settings.md)")
+    return line
+
+
 def ship(client):
     """Bring the program's own copy of the client's facts level with
     `client`: `from_client.py`, and the marked lines of `game_data`'s
@@ -510,7 +531,8 @@ def ship(client):
          "partners": partners,
          "recommended": game_client.recommended_partners(client)},
         write=False)
-    said += client_changes(client, partners)
+    said = [_marked(line) for line in said]
+    said += ["! " + line for line in client_changes(client, partners)]
     source = shipped_source(client, partners)
     client_sync.write_out(changed)
     held = SHIPPED.read_text(encoding="utf-8") if SHIPPED.exists() else ""
@@ -727,10 +749,42 @@ def kept_rank_shares(shipped, read):
     return out
 
 
+def weekly_problems(text, season, chaos, rift):
+    """Lines naming each weekly term of `season`'s entry in `text`
+    (`views/checklist.py`) that is no whole number of weeks at what the
+    client pays a week: `chaos` for the Chaos progress, the entry's
+    first term, and `rift` for the Great Rift, its second. The terms are
+    hand-kept, so nothing is written."""
+    fixed = None
+    for node in ast.walk(ast.parse(text)):
+        if not isinstance(node, ast.Dict):
+            continue
+        for key, value in zip(node.keys, node.values, strict=True):
+            if isinstance(key, ast.Constant) and key.value == season \
+                    and isinstance(value, ast.Dict):
+                fixed = next((v for k, v in zip(value.keys, value.values,
+                                                strict=True)
+                              if getattr(k, "value", None) == "fixed"), fixed)
+    if not isinstance(fixed, ast.Tuple) or len(fixed.elts) < 2:
+        return [f"! {season}: no weekly terms found in its SEASON_ESTIMATE "
+                f"entry"]
+    out = []
+    for words, node, week in (("Chaos", fixed.elts[0], chaos),
+                              ("Great Rift", fixed.elts[1], rift)):
+        held = eval(compile(ast.Expression(node), "<term>", "eval"), {})
+        if week and held % week:
+            out.append(f"! {season}: the client pays {week:,} a {words} "
+                       f"week, and the hand-kept {held:,} is no whole "
+                       f"number of those: correct SEASON_ESTIMATE")
+    return out
+
+
 def ship_seasons(client, text):
     """(`views/checklist.py`'s `text` with every marked season's terms
-    written off `client`, what to say). A season the client holds
-    and `SEASON_ESTIMATE` does not name is said, for a hand entry."""
+    written off `client`, what to say). A season the client holds and
+    `SEASON_ESTIMATE` does not name, or names with other weekly terms
+    than the client pays (`weekly_problems`), is said with a `!`, for
+    a hand entry."""
     import marked_block
     said = []
     stories = story_parts(game_client.story_stars(client))
@@ -749,7 +803,7 @@ def ship_seasons(client, text):
         new = marked_block.replace(text, SEASON_TAG, season, body)
         if new is None:
             if f'"{season}"' not in text:
-                said.append(f"{season}: no SEASON_ESTIMATE entry -- add one "
+                said.append(f"! {season}: no SEASON_ESTIMATE entry -- add one "
                             f"by hand (days, the weekly terms, the "
                             f"`{SEASON_TAG}` markers)")
             continue
@@ -757,11 +811,9 @@ def ship_seasons(client, text):
             said.append(f"{season}: SEASON_ESTIMATE's terms written off "
                         f"build {client.archive.build}")
             text = new
-        said.append(f"{season}: the weekly terms are hand-kept; the client "
-                    f"pays {weekly.get('Chaos weekly progress', 0):,} a "
-                    f"Chaos week and "
-                    f"{weekly.get('Great Rift weekly tiers', 0):,} a Great "
-                    f"Rift week")
+        said += weekly_problems(text, season,
+                                weekly.get("Chaos weekly progress", 0),
+                                weekly.get("Great Rift weekly tiers", 0))
     return text, said
 
 
@@ -1759,7 +1811,8 @@ def main(argv=None):
             text, told = ship_seasons(client, held)
             if text != held:
                 CHECKLIST.write_text(text, encoding="utf-8", newline="\n")
-            print("\n".join(told))
+            if told:
+                print("\n".join(told))
             if args.audit and said:
                 # This process holds the tables as they were before
                 # `--ship` wrote them: the audit reads them afresh.
