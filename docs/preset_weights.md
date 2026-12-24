@@ -30,7 +30,7 @@ A fragment is judged without knowing what the combatant wears now, so the build 
 
 Why archetype averages rather than each combatant's own best build. Both were compared: they agree on every flat and % weight and within about 0.1 on CRate and CDMG for most combatants. Where they part, the best build's crit is lopsided by what the inventory happens to hold — the in-a-vacuum judgement the presets exist for is the archetype's.
 
-**A preset named for a 4-piece set assumes it worn** (`VARIANTS`): Line of Justice's CRate or Conqueror's Aspect's CDMG, as `SETS` gives them, at the combatant's effect share. That is what moves CRate against CDMG for those combatants. Where the inventory has no such build, the set is added with Executioner's Tool ×2 (`PAIRED_TWO_PIECE`), and the report says so.
+**A preset can assume a 4-piece set worn** (`VARIANTS`), the one it is named for or the one that is the combatant's best: Line of Justice's CRate, Conqueror's Aspect's or Orb of Inhibition's CDMG, as `SETS` gives them, at the combatant's effect share. That is what moves CRate against CDMG for those combatants. Where the inventory has no such build, the set is added with Executioner's Tool ×2 (`PAIRED_TWO_PIECE`), and the report says so. `worn` in the archetypes file names the combatants whose stored build has the set: the stored bonuses cannot say, since two 2-piece sets can add as much.
 
 ## Presets that are not the combatant's own settings
 
@@ -45,12 +45,15 @@ From the repo root:
     python docs/preset_weights.py --check    # would today's archetypes move the weights? records the check
     python docs/preset_weights.py --write    # the derived weights into default_settings/presets.json
     python docs/preset_weights.py --new Blazebell [--like Mika]   # one new combatant's preset
+    python docs/preset_weights.py --redo Chizuru   # the presets one combatant already has, or one preset by its full name
 
-**`docs/preset_weights.tsv` mirrors the shipped presets**, one row per preset, every shipped one whether assigned or not, for the maintainer to read and sort. Rows and columns are found by their names, so either may be reordered, and a write keeps the order it finds: `--new` and `--write` update the rows of what they wrote, in place, and append a new one at the end, as does the build for a preset it copies out of the maintainer's settings (`ship_defaults.py`). `zCreate exe.bat` lists in red every way the table and `default_settings/presets.json` disagree (`docs/preset_weights_table.py`): a weight, a missing or extra row, a duplicate, a missing or unknown column. `python docs/preset_weights_table.py --fill` makes the table follow the shipped presets; a row for a preset that no longer ships is left to delete by hand.
+**`docs/preset_weights.tsv` mirrors the shipped presets**, one row per preset, every shipped one whether assigned or not, for the maintainer to read and sort. Rows and columns are found by their names, so either may be reordered, and a write keeps the order it finds: `--new`, `--redo` and `--write` update the rows of what they wrote, in place, and append a new one at the end, as does the build for a preset it copies out of the maintainer's settings (`ship_defaults.py`). `zCreate exe.bat` lists in red every way the table and `default_settings/presets.json` disagree (`docs/preset_weights_table.py`): a weight, a missing or extra row, a duplicate, a missing or unknown column. `python docs/preset_weights_table.py --fill` makes the table follow the shipped presets; a row for a preset that no longer ships is left to delete by hand.
 
 The report prints each preset's current and derived weights with the reference build's crit and ATK/DEF, and writes the whole proposal to `_tmp/preset_weights_proposal.json`. **Review it before `--write`**, and read the notes: a synthetic set, a combatant with no build. `--write` touches the shipped defaults only, and records the max rolls it derived with; a player's preset they never edited takes the new weights at their next launch after the release (`settings_architecture.md`, *Startup sync*), and an edited one through Restore Defaults.
 
 **When:** on demand, and once per Galactic Disaster from its part 2. `checks/check_preset_weights.py` fails until `--check` has been run in the season's part 2 or later, because the archetypes follow the game: new sets, new main stats, a change to a roll range all move them. `--check` re-derives, compares, and prints every weight that would move by more than 10%. If any does, re-derive with `--derive` and review.
+
+**When a patch changes one combatant's best sets**, `--redo <combatant>` derives their presets again from the stored archetypes, shows them against the shipped ones and writes them on a yes, every other preset left alone. Where the inventory cannot make the new best build yet, name its 4-piece in `VARIANTS` first.
 
 ## A new combatant's preset
 
@@ -59,7 +62,7 @@ The report prints each preset's current and derived weights with the reference b
 - **The preset's name** is the one the maintainer's settings assign the combatant, or the combatant's own name where they assign none.
 - **Its tie-breakers** (Ego, HP, anything the score prices at nothing) are those of the first preset, by name, of a combatant in the same archetype; `--like <preset>` names another.
 - **Its sets** are the combatant's own best build's, which go into the archetypes file's `sets`. Their fragment stats join the averages only at the next `--derive`, so the archetype stays the one every other preset was derived from.
-- **Written on a yes**: the preset into `default_settings/presets.json` and a new last row of `preset_weights.tsv`, and the combatant's assignment and Optimizer settings into `character_preset.json` and `optimizer_settings.json` where those lack them, then `defaults_history.json` is rebuilt. An existing preset is refused: `--write` re-derives it with the rest.
+- **Written on a yes**: the preset into `default_settings/presets.json` and a new last row of `preset_weights.tsv`, and the combatant's assignment and Optimizer settings into `character_preset.json` and `optimizer_settings.json` where those lack them, then `defaults_history.json` is rebuilt. An existing preset is refused: `--redo` derives it again, `--write` with the rest.
 
 A combatant `archetype()` puts in a group with no members yet is refused too: run `--derive` first.
 

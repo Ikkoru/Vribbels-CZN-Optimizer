@@ -4372,6 +4372,19 @@
   "Chizuru (non-Conq's Aspect)": [
    {
     "ATK%": 1.0,
+    "CDmg": 1.68,
+    "CRate": 1.83,
+    "DEF%": 0.05,
+    "DoT%": 0.05,
+    "Ego": 0.05,
+    "Extra DMG%": 0.0,
+    "Flat ATK": 1.02,
+    "Flat DEF": 0.11,
+    "Flat HP": 0.021,
+    "HP%": 0.01
+   },
+   {
+    "ATK%": 1.0,
     "CDmg": 1.96,
     "CRate": 1.75,
     "DEF%": 0.05,

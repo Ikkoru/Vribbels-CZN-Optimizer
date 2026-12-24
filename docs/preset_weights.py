@@ -9,6 +9,8 @@ score. The method, its assumptions and how to redo it:
     python docs/preset_weights.py --write    # into default_settings/
     python docs/preset_weights.py --new Blazebell [--like Mika]
                                              # a new combatant's preset
+    python docs/preset_weights.py --redo Chizuru
+                                             # one combatant's presets again
 
 The archetype averages are derived from the maintainer's inventory and
 kept in `Vribbels/default_settings/preset_archetypes.json`, so the
@@ -20,13 +22,15 @@ tells the program to re-work its presets when the game client's differ.
 
 `--new` derives the preset of one combatant the shipped presets lack,
 from the stored archetypes, and leaves every other preset alone: see
-`add_new`.
+`add_new`. `--redo` does the same for the presets one already has, or
+for the one preset named: see `redo`.
 
 Read-only over Vribbels/settings/ and the snapshots; `--write` writes
 default_settings/presets.json and the archetypes file's `max_rolls`
-only, `--new` the one combatant's entries in default_settings/, and
-each prints what it changed. Both also write what they wrote into
-`docs/preset_weights.tsv` (`preset_weights_table`).
+only, `--new` and `--redo` the one combatant's entries in
+default_settings/, and each prints what it changed. All three also
+write what they wrote into `docs/preset_weights.tsv`
+(`preset_weights_table`).
 """
 
 import glob
@@ -172,9 +176,14 @@ def forced_set(name):
 
 
 def derive(world):
-    """Every combatant's best build, and the archetype averages."""
+    """Every combatant's best build, and the archetype averages.
+
+    `worn` names the 4-piece set a preset assumes, for the combatants
+    whose build has it. Where the inventory makes no such build, theirs
+    is their best without it, so their fragments still count in the
+    averages, and `derive_preset` adds the set."""
     from optimizer import core
-    sets, groups = {}, defaultdict(list)
+    sets, worn, groups = {}, {}, defaultdict(list)
     for name, s in sorted(world.settings.items()):
         spec = VARIANTS.get(world.assigned_preset(name)) or {}
         s = dict(s, **spec.get("settings", {}))
@@ -182,6 +191,10 @@ def derive(world):
         start = time.perf_counter()
         results = world.opt.optimize(name, world.run_settings(name, s,
                                                               forced))
+        if results and forced:
+            worn[name] = forced
+        elif forced:
+            results = world.opt.optimize(name, world.run_settings(name, s))
         took = time.perf_counter() - start
         if not results:
             print("  %-11s no build (%.1f s)" % (name, took))
@@ -197,7 +210,8 @@ def derive(world):
                              3) for k in MF_KEYS}
                 for g, rows in groups.items()}
     members = {g: [n for n, _v in rows] for g, rows in groups.items()}
-    return {"averages": averages, "members": members, "sets": sets}
+    return {"averages": averages, "members": members, "sets": sets,
+            "worn": worn}
 
 
 def season_part(snapshot, now=None):
@@ -335,13 +349,64 @@ def add_new(world, name, like=None, confirm=input):
         _write_json(path, osm)
         print("Written: %s's Optimizer settings into %s" % (name,
                                                             path.name))
-    # Without the shipped values in the history, a player's untouched
-    # copies read as their own edits and stop following the defaults.
+    _rebuild_history()
+    return True
+
+
+def _rebuild_history():
+    """Without the shipped values in the history, a player's untouched
+    copies read as their own edits and stop following the defaults."""
     import subprocess
     sys.stdout.flush()
     subprocess.run([sys.executable, str(SOURCE / "default_settings"
                                         / "normalize" / "defaults_history.py")],
                    cwd=SOURCE, check=False)
+
+
+def redo(world, name, confirm=input):
+    """Derive again the shipped presets of `name`, a combatant or one
+    preset by its full name, and write them, every other preset left
+    alone: for a combatant whose sets or settings changed. From the
+    STORED archetypes and the max rolls the shipped presets were derived
+    with; the tie-breakers stay. Written after `confirm` says yes."""
+    target = SOURCE / "default_settings" / "presets.json"
+    shipped = _read_json(target)
+    presets = [p for p in shipped["presets"]
+               if name in (p, combatant_of(p))
+               and combatant_of(p) in world.settings]
+    if not presets:
+        print("No shipped preset of %r to derive again." % name)
+        return False
+    stored = _read_json(ARCHETYPES)
+    moved = {}
+    for preset in presets:
+        derived, stats, notes = derive_preset(world, stored, preset,
+                                              stored.get("max_rolls"))
+        current = shipped["presets"][preset]
+        print("%s  reference CR %.1f CD %.1f ATK %.0f DEF %.0f" % (
+            preset, stats["CRate"], stats["CDmg"], stats["ATK"],
+            stats["DEF"]))
+        for note_ in notes:
+            print("   note: " + note_)
+        print("   %-8s" % "" + "".join("%9s" % k[:8] for k in STATS_SHOWN))
+        for label, row in (("current", current), ("derived", derived)):
+            print("   %-8s" % label + "".join(
+                "%9s" % ("%.3g" % row.get(k, 0)) for k in STATS_SHOWN))
+        if derived != current:
+            moved[preset] = derived
+    if not moved:
+        print("Nothing moved.")
+        return False
+    if confirm("Write %s into default_settings/? [y/N] " % ", ".join(
+            repr(p) for p in moved)).strip().lower() not in ("y", "yes"):
+        print("Nothing written.")
+        return False
+    shipped["presets"].update(moved)
+    _write_json(target, shipped)
+    preset_weights_table.update(moved)
+    print("Written into %s and %s" % (target.name,
+                                      preset_weights_table.TABLE.name))
+    _rebuild_history()
     return True
 
 
@@ -353,6 +418,14 @@ def main(argv):
             print("--new needs a combatant's name: --new Blazebell")
             return
         add_new(world, new, _option(argv, "--like"))
+        return
+    if "--redo" in argv:
+        again = _option(argv, "--redo")
+        if not again:
+            print("--redo needs a combatant's or a preset's name: "
+                  "--redo Chizuru")
+            return
+        redo(world, again)
         return
     stored = None
     if ARCHETYPES.exists() and "--derive" not in argv \

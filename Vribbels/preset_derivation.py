@@ -66,6 +66,8 @@ VARIANTS = {
     "Rita (Line of Justice)": {"set": 20},
     "Renoa (Conqueror's Aspect)": {"set": 6},
     "Rin (Conqueror's Aspect)": {"set": 6},
+    # Orb of Inhibition, which beats her three 2-piece sets.
+    "Chizuru (non-Conq's Aspect)": {"set": 22},
     "Maribell (Shelter Strike DPS)": {"unique_lean": 0.5},
     "Maribell": {"unique_lean": 0.0},
     "Orlea (slight DMG skew)": {
@@ -269,8 +271,10 @@ def derive_preset(ref, stored, preset, max_rolls=None):
     vector = dict(stored["averages"][archetype(s)])
     own_sets = stored["sets"].get(name)
     notes = []
-    if spec.get("set") and (own_sets is None or not _has_set(
-            own_sets, spec["set"])):
+    # By the record of what each stored build wore, never by its set
+    # bonuses: two 2-piece sets can add what a 4-piece does.
+    if spec.get("set") and (own_sets is None or stored.get(
+            "worn", {}).get(name) != spec["set"]):
         from game_data import SETS
         from optimizer import core
         shares = core.build_score_precompute(s)["set_effect_shares"]
@@ -293,14 +297,6 @@ def derive_preset(ref, stored, preset, max_rolls=None):
         else:
             out[stat] = rounded(gain / unit)
     return out, stats, notes
-
-
-def _has_set(vector, sid):
-    from game_data import SETS
-    from game_data.sets import SET_STAT_NAME_MAP, set_effects
-    return any(vector.get(SET_STAT_NAME_MAP.get(stat), 0) >= value * 0.5
-               for stat, value in set_effects(SETS[sid])
-               if SET_STAT_NAME_MAP.get(stat))
 
 
 def synthetic_sets(sid, shares):

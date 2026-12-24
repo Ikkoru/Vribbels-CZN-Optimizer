@@ -63,6 +63,8 @@ The shipped presets' weights are worked out from the Optimizer's own score, so a
 2. With a list: `python docs/preset_weights.py --derive` saves today's archetypes and prints every preset's current and derived weights; the whole proposal is in `_tmp/preset_weights_proposal.json`. Review it, notes included.
 3. `python docs/preset_weights.py --write` writes them into `default_settings/presets.json` and `docs/preset_weights.tsv`. A hand-set tie-breaker (Ego, HP) keeps its value.
 
+**One combatant.** When a patch changes which sets are best on someone, `python docs/preset_weights.py --redo <name>` works out their presets again and leaves the others alone. It shows the current and the new weights, and writes on a yes.
+
 **The table.** `docs/preset_weights.tsv` holds every shipped preset's weights, one row each; sort its rows or columns as you like, and the tools keep your order. `zCreate exe.bat` lists, in red, everything where it and `default_settings/presets.json` disagree, and goes on building. `python docs/preset_weights_table.py --fill` brings the table level, and a row for a preset that no longer ships is yours to delete.
 
 Presets that are not a combatant's plain settings (a named 4-piece set, an Upgrade deck, a skew) are entries in `VARIANTS` in `Vribbels/preset_derivation.py`: `preset_weights.md`, *Presets that are not the combatant's own settings*.
