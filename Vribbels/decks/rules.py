@@ -30,11 +30,12 @@ CAP = 18
 NEUTRAL_SORTS = frozenset({"SORT_NEUTRAL", "SORT_ETC"})
 MONSTER_SORT = "SORT_MONSTER_UNIQUE"
 # Card kinds no row prices that cost nothing, as Save Data holding them
-# confirm: a Combatant's own, season 4's Desire, season 5's Memory. Any
-# other kind with no `cd_get_<sort>` row is free by assumption, and
-# `Weight.assumed` says so.
+# confirm: a Combatant's own, season 4's Desire, season 5's Memory, and
+# season 6's dishes of the first two kinds. Any other kind with no
+# `cd_get_<sort>` row is free by assumption, and `Weight.assumed` says
+# so.
 FREE_SORTS = frozenset({"SORT_START", "SORT_UNIQUE", "SORT_DESIRE",
-                        "SORT_MEMORY"})
+                        "SORT_MEMORY", "SORT_FOOD1", "SORT_FOOD2"})
 # The preset cards whose deletion is charged: the three Basic cards and
 # the preset Signature card. Deleting another Signature card is free.
 PRESET_CARDS = ("srt1", "srt2", "srt3", "srt4")

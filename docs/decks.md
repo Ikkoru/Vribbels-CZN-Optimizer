@@ -17,7 +17,7 @@ Read with `game_client.Client` (`docs/client_data.md`), each table named as `--t
 
 | What | Tables | The catalogue's key |
 | --- | --- | --- |
-| Cards | every `card(<group>)@card`, and season 5's `memory_grade_define@card` | `cards`, by id: its group, name, text, kind (`sort`), category, rarity, cost, keywords (`talent`), classes, `r_spark_replace_cost`, Epiphany tags (`r_spark_tag_default`), whether it takes an Epiphany (`battle_r_spark_enable_flag`), effects, child cards |
+| Cards | every `card(<group>)@card`, and a season's own table: season 5's `memory_grade_define@card`, season 6's dishes in `disaster_power(s06)@card` | `cards`, by id: its group, name, text, kind (`sort`), category, rarity, cost, keywords (`talent`), classes, `r_spark_replace_cost`, Epiphany tags (`r_spark_tag_default`), whether it takes an Epiphany (`battle_r_spark_enable_flag`), effects, child cards |
 | A card's versions | every `card(<group>)@card_r_spark` | `versions`, the five Signature Epiphanies (`rsp1`–`rsp5_<card>`); `upgrades`, a Potential node's (`pot_`) and Ego Manifestation's (`lbk_`). A version with no name of its own in the text goes by its base card's |
 | Effects and statuses | every `@skill_eff` and `@cs` | `effects`, `statuses`: only those a card, an Epiphany, a Persona effect, a piece of Equipment, a Buff, a Mutation, a Potential node or an Ego Manifestation level reaches, through `link_cs_id`, `link_skill_eff_id`, `show_link_cs_id` and an effect's follow-ups (`during_eff_<n>_link_skill_eff_id`) |
 | Conditions | every `condition(<group>)` set's `@condition`, `@condition_control`, `@cond_card`, `@cond_unit` and `@cond_timing` | `conditions`: for each condition an effect names (`eff_link_condition_id`, a follow-up's `during_eff_<n>_link_condition_id`), its control rows in order, `<key>_<n>`. A `stack` row tests its card, unit and timing parts; a `reset` row says at which battle timing the count starts over |
@@ -82,6 +82,7 @@ No upgraded card has Signature Epiphanies: `uni4` has none, nor do the Basic car
   - `desire_talent_counts`, a Desire card's points per Desire keyword, adding up to its level. **A level-1 card records none**: it holds its own keyword's one, which `wire` fills in (`model.desire_of` reads the keyword and the level off the id, `card_ds04_des_<keyword><card><level>`);
   - `eidolon_reward_ids`, a Persona's effects, one per slot;
   - a season 5 Memory card's grade and variant are its id: `card_ds05_a_b<memory>_<grade>_<variant>`.
+  - a season 6 dish is a card like any other: `card_ds06_<course>_<variant>`, of the kinds `SORT_FOOD1` to `SORT_FOOD3`.
 - `remove_card_datas`, the removal record, may be missing. It lists the Combatant's own cards and added ones, and a card listed there can be back in the deck.
 - `equip_datas`: per piece `res_id`, `star_grade`, `reinforce_res_ids` (its Buff) and `bless_relic_res_ids` (season 2's hammer: another piece's effect added).
 
@@ -102,9 +103,9 @@ No upgraded card has Signature Epiphanies: `uni4` has none, nor do the Basic car
 | A removal | `cd_remove_revise_by_count` | as duplicates are, over the removals `rules.MAX_REMOVALS` counts; the row holds only zeros, so nothing shows which removals the game reads |
 | A hammer blessing | `cd_relic_hammer` | each piece that has one |
 | An Equipment Buff | `relic_reinforce_<kind>` | each |
-| Signature and Neutral Epiphanies, Persona effects, Desire levels, Memory grades | — | free |
+| Signature and Neutral Epiphanies, Persona effects, Desire levels, Memory grades, dishes | — | free |
 
-**Where the points come from.** No table names the card kind a row prices, so the program maps kinds to rows itself: a kind's row is `cd_get_<sort>`, so a future season's cards find theirs by name. **A kind with no row is free**: confirmed for Desire and Memory cards and the Combatant's own (`rules.FREE_SORTS`), assumed for any other, which `Weight.assumed` names until a Save Data holding one settles it. A row the program does not price is reported by `Catalogue.problems`. The game's help states each rule in words, on its Save Data pages (`tt_pg@desc@savedata@<nnn>` under `tt_outgame@title@ref@savedata_<nnn>`): 013 card types, 014 Divine Epiphany, 015 duplication, 016 removal, 017 Forbidden, 018 Refinement and God's Hammer, 020 editing, 021 Persona, 022 Desire.
+**Where the points come from.** No table names the card kind a row prices, so the program maps kinds to rows itself: a kind's row is `cd_get_<sort>`, so a future season's cards find theirs by name. **A kind with no row is free**: confirmed for Desire and Memory cards, two of the three kinds of dish and the Combatant's own (`rules.FREE_SORTS`), assumed for any other, which `Weight.assumed` names until a Save Data holding one settles it. A row the program does not price is reported by `Catalogue.problems`. The game's help states each rule in words, on its Save Data pages (`tt_pg@desc@savedata@<nnn>` under `tt_outgame@title@ref@savedata_<nnn>`): 013 card types, 014 Divine Epiphany, 015 duplication, 016 removal, 017 Forbidden, 018 Refinement and God's Hammer, 020 editing, 021 Persona, 022 Desire.
 
 **How it holds.** Every Save Data made since `RULES_SINCE` in `checks/check_deck_rules.py` weighs exactly what these rules give, the capture archive's included. Some made before it, in Seasons 1 and 2, weigh otherwise: a deck's weight is fixed when it is made, under the rules of the day. A patch that reprices a row reweighs every deck made before it, and the date moves to the patch's.
 

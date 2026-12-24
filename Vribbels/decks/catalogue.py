@@ -24,13 +24,16 @@ import re
 import tempfile
 from pathlib import Path
 
-CATALOGUE_FORMAT = 4
+CATALOGUE_FORMAT = 5
 CACHE_FILE = "deck_catalogue.json.gz"
 
 # The tables, as `game_client.Client.table` names them. Sortie's own
 # copies, `(assault)`, are left out throughout, and so are its rows in
-# the Epiphany table, `assault_r_spark_*`.
-CARD_TABLE = re.compile(r"^(?:card\((?P<group>[^)]+)\)|memory_grade_define)@card$")
+# the Epiphany table, `assault_r_spark_*`. A Galactic Disaster season's
+# own cards can sit in a table of its own: season 5's Memory cards in
+# `memory_grade_define`, season 6's dishes in `disaster_power(s06)`.
+CARD_TABLE = re.compile(r"^(?:card\((?P<group>[^)]+)\)|memory_grade_define"
+                        r"|(?P<power>disaster_power)\([^)]+\))@card$")
 VERSION_TABLE = re.compile(r"^card\([^)]+\)@card_r_spark$")
 EFFECT_TABLE = re.compile(r"@skill_eff$")
 STATUS_TABLE = re.compile(r"@cs$")
@@ -263,7 +266,8 @@ def read(client):
             continue
         found = CARD_TABLE.match(name)
         if found:
-            group = found.group("group") or "memory"
+            group = (found.group("group") or found.group("power")
+                     or "memory")
             for row in client.rows(name):
                 data["cards"][row["id"]] = _card(row, group, texts)
         elif VERSION_TABLE.match(name):
@@ -699,6 +703,11 @@ class Catalogue:
         if not self.released:
             out.append("the in-game deck builder's catalogue (archive_card) "
                        "offers no card.")
+        lost = sorted(set(self.released) - set(self.cards))
+        if lost:
+            out.append(f"{len(lost)} cards of the in-game deck builder's are "
+                       f"in no card table, such as {lost[:3]}: a new "
+                       f"season's may have one of its own (CARD_TABLE).")
         follows = sorted({follow for effect in effects.values()
                           for _condition, follow in chained(effect) if follow not in effects})
         if follows:

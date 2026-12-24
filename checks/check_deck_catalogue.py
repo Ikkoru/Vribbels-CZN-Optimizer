@@ -78,6 +78,12 @@ def _nothing_released(data):
     return dict(data, released={})
 
 
+def _season_table_unread(data):
+    held = next(iter(data["released"]))
+    return dict(data, cards={key: row for key, row in data["cards"].items()
+                             if key != held})
+
+
 def _every_epiphany_a_gods(data):
     return dict(data, epiphanies={key: dict(held, god=held["god"] or "none")
                                   for key, held in data["epiphanies"].items()})
@@ -157,6 +163,8 @@ MISREADS = [
      "is not one of base_class_define's"),
     ("the in-game deck builder offering nothing", _nothing_released,
      "offers no card"),
+    ("a season's own card table unread", _season_table_unread,
+     "may have one of its own"),
     ("every Epiphany read as a god's", _every_epiphany_a_gods,
      "no Neutral one"),
     ("the condition tables unread", _conditions_unread,
@@ -360,6 +368,16 @@ FAULTS = [
      "decks.catalogue:Catalogue.problems",
      "new = sorted(set(self.points) - KNOWN_POINT_ROWS)", "new = []",
      "the program does not price goes unreported"),
+    ("season 6's dishes unread",
+     "decks.catalogue:read", "        found = CARD_TABLE.match(name)\n",
+     "        found = CARD_TABLE.match(name)\n"
+     "        if name.startswith('disaster_power'):\n"
+     "            found = None\n", "may have one of its own"),
+    ("a season's own card table passes unread",
+     "decks.catalogue:Catalogue.problems",
+     "        if lost:\n            out.append(f\"{len(lost)} cards of",
+     "        if False:\n            out.append(f\"{len(lost)} cards of",
+     "a season's own card table unread"),
     ("a key rule's loss passes",
      "decks.catalogue:Catalogue.problems",
      "if row not in self.points:", "if False:",
