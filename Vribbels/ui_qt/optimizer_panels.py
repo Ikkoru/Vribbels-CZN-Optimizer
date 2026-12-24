@@ -575,7 +575,7 @@ class FlowList(QListWidget):
         self.model().rowsMoved.connect(self._moved)
         for change in (self.model().rowsInserted, self.model().rowsRemoved,
                        self.model().modelReset):
-            change.connect(lambda *_a: self.updateGeometry())
+            change.connect(self._refit)
 
     def _inset(self):
         """The first name's checkbox, or its words in Order Mode, at the
@@ -589,6 +589,13 @@ class FlowList(QListWidget):
                                           None, self) + 1
         self.setViewportMargins(-(self.spacing() + margin),
                                 -(self.spacing() - ITEM_TEXT_RISE), 0, 0)
+
+    def _refit(self, *_args):
+        """Ask the layout for the height the names need. A method, never
+        a lambda: Qt resets the list's model as it takes the list apart,
+        and a lambda is still called then, on a list already gone, which
+        put an error in the user's log at every close."""
+        self.updateGeometry()
 
     def _moved(self, *_args):
         self.clearSelection()

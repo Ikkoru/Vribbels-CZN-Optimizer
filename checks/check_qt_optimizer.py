@@ -1051,9 +1051,28 @@ def _the_breakdown_fits_and_closes(tab):
 
 # ------------------------------------------------------------ the child
 
+def _exclude_list_closes_quietly():
+    """The names' list taken apart raises nothing: an error there goes
+    into the user's error log at every close."""
+    import sys
+
+    import shiboken6
+    from ui_qt.optimizer_panels import FlowList
+    raised, held = [], sys.excepthook
+    sys.excepthook = lambda *said: raised.append(said[1])
+    try:
+        listing = FlowList()
+        listing.addItems(["Ama", "Bel"])
+        shiboken6.delete(listing)
+    finally:
+        sys.excepthook = held
+    return [f"closing the Exclude list raised {error}" for error in raised]
+
+
 def _check(work):
     core, tab, snap = _build(work)
-    out = []
+    out = [f"_exclude_list_closes_quietly: {c}"
+           for c in _exclude_list_closes_quietly()]
     for name, step in (
             ("_fields_under_captions", _fields_under_captions),
             ("_every_field_reaches_the_run", _every_field_reaches_the_run),
@@ -1169,6 +1188,17 @@ def _names_not_inset():
     optimizer_panels.FlowList._inset = lambda self: None
 
 
+def _list_refitted_by_a_lambda():
+    from ui_qt import optimizer_panels
+    made = optimizer_panels.FlowList.__init__
+
+    def init(self, *args, **kwargs):
+        made(self, *args, **kwargs)
+        self.model().modelReset.connect(lambda: self.updateGeometry())
+
+    optimizer_panels.FlowList.__init__ = init
+
+
 def _level_beside_its_caption():
     from PySide6.QtCore import Qt
 
@@ -1211,6 +1241,9 @@ def _swap_runs_hidden():
 
 
 FAULTS = [
+    ("the Exclude list refitted once it is gone",
+     _list_refitted_by_a_lambda, None, None,
+     "closing the Exclude list raised"),
     ("an Important Settings edit not saved",
      "ui_qt.optimizer_tab:OptimizerTab._wire",
      "p.important.edited.connect(lambda k, v: self._save(k, int(v)))",
