@@ -59,14 +59,10 @@ def settings_repairs_notice(repairs):
 
 def sync_failures_notice(failures):
     """(title, text) when the bundled defaults could not be installed;
-    None otherwise. Only the stages whose failure the USER feels: the
-    maintainer bootstrap writes INTO `default_settings/` and only ever
-    fires on the maintainer's own machine, so its failure is logged and
-    nothing more."""
-    shown = [f for f in failures if f[0] != "maintainer bootstrap"]
-    if not shown:
+    None otherwise."""
+    if not failures:
         return None
-    lines = "\n".join(f"  {fname}: {msg}" for _stage, fname, msg in shown)
+    lines = "\n".join(f"  {fname}: {msg}" for _stage, fname, msg in failures)
     return ("Default settings could not be installed",
             "The bundled defaults could not be copied into your settings "
             f"folder:\n\n{lines}\n\nThe program will run, but scoring "

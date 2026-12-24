@@ -1,11 +1,10 @@
 """Strip per-user state out of the shipped optimizer_settings.json.
 
-Run after bootstrapping `default_settings/` from your own `settings/`
-(the `_0` marker's step). That copy takes your working state wholesale,
-so the file arrives carrying which combatants YOU exclude, which res_ids
-your exclude bootstrap has already seen, what level each of your
-combatants has reached, and whichever levels you happen to optimize at.
-None of that belongs in a new user's first run.
+`ship_defaults.py` copies none of it, so this guards the file against
+any other way in, a hand copy of `settings/` first: which combatants
+YOU exclude, which res_ids your exclude bootstrap has already seen, what
+level each of your combatants has reached, and whichever levels you
+happen to optimize at. None of that belongs in a new user's first run.
 
 What it does, all of it idempotent:
 

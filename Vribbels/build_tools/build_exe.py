@@ -16,9 +16,10 @@ step still runs, as the bundle needs it. `--dist` and `--work` say
 where the exe and PyInstaller's working files go: by default
 `Vribbels/dist` and `Vribbels/build`.
 
-A step that fails stops the build, except the two that only bring
-figures level with this machine's client and captures: those leave the
-last copy shipped, which is said, and the build goes on.
+A step that fails stops the build, except the preset table's comparison
+and the two that only bring figures level with this machine's client
+and captures: those leave the last copy shipped, which is said, and the
+build goes on.
 
 It ends by repeating every line that needs the maintainer, in red
 (`colour_output`), or by saying in green that none does.
@@ -26,7 +27,6 @@ It ends by repeating every line that needs the maintainer, in red
 
 import argparse
 import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -43,7 +43,15 @@ RESET = colour_output.RESET
 # failure stops the build; whether `--bundle-only` runs it). In order:
 # each reads what the one before wrote.
 STEPS = (
-    # Strips the per-user state a copy from settings/ brings.
+    # The defaults the maintainer changed in settings/, copied into the
+    # shipped files one entry at a time, and a question where both
+    # sides changed one.
+    (["default_settings/normalize/ship_defaults.py"],
+     "THE DEFAULTS WERE NOT BROUGHT LEVEL", True, False),
+    # Where the preset table and the shipped presets disagree.
+    (["../docs/preset_weights_table.py"],
+     "THE PRESET TABLE WAS NOT COMPARED", False, False),
+    # Per-user state out of the shipped Optimizer settings.
     (["default_settings/normalize/normalize_defaults.py"],
      "NORMALIZE FAILED", True, False),
     # The game facts every copy reads beside its own captures: yours
@@ -102,24 +110,6 @@ def summary(needs, built):
                    GREEN)]
 
 
-def _reminder():
-    """What the maintainer is told before the build: where the preset
-    table and the shipped presets disagree, and which default files a
-    copy from settings/ would change. Reminders: the build goes on."""
-    subprocess.run([sys.executable, "../docs/preset_weights_table.py"],
-                   cwd=ROOT, check=False)
-    print()
-    print("Don't forget to:")
-    # Flushed: the script below writes to the same console, and output
-    # sent to a file would otherwise put its lines first.
-    print("0. Ensure the default settings are correct", flush=True)
-    subprocess.run([sys.executable,
-                    "./default_settings/normalize/compare_defaults.py"],
-                   cwd=ROOT, check=False)
-    print("3. Be happy")
-    print(flush=True)
-
-
 def _run(argv):
     """`argv` through `colour_output`, from Vribbels/: its exit code."""
     return colour_output.main(argv)
@@ -151,8 +141,6 @@ def main(args=None):
 
 def _build(opts):
     os.chdir(ROOT)
-    if not opts.bundle_only:
-        _reminder()
     for argv, failed, stops, bundle in STEPS:
         if opts.bundle_only and not bundle:
             continue

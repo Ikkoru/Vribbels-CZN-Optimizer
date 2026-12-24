@@ -3,18 +3,17 @@ defaults_sync - Reconciles bundled defaults (`default_settings/`, tracked
 in git / bundled into the exe) with the user's state (`settings/`,
 gitignored) on every startup, BEFORE any manager loads.
 
-Three stages, in order:
+**Nothing here writes a default from `settings/`.** The maintainer's
+changes reach `default_settings/` at the build, one entry at a time
+(`default_settings/normalize/ship_defaults.py`): a whole-file copy ships
+without every default `settings/` has not taken in yet.
 
-1.  Maintainer bootstrap: `default_settings/` file missing but the
-    user's `settings/` file exists -> copy settings -> defaults. Fires
-    on a maintainer machine before `default_settings/` is committed;
-    inert everywhere else. Skipped entirely in frozen builds (the
-    defaults dir lives in read-only _MEIPASS).
+Two stages, in order:
 
-2.  New-user bootstrap: user's `settings/` file missing but defaults
+1.  New-user bootstrap: user's `settings/` file missing but defaults
     exist -> copy defaults -> settings.
 
-3.  Update merge, per entry:
+2.  Update merge, per entry:
     - **Adds** default entries the user doesn't have. The sidecar
       `settings/.defaults_sync.json` records the keys present in
       defaults at the last sync; only keys NEW since then are
@@ -57,7 +56,7 @@ Three stages, in order:
     First-sync grandfathering: when the sidecar doesn't exist yet
     (upgrade from an older release), ALL current defaults are treated as
     already-known, protecting deletions made before tombstone tracking
-    existed. Fresh installs are unaffected (Stage 2 copied everything,
+    existed. Fresh installs are unaffected (Stage 1 copied everything,
     so there's nothing to add anyway).
 
 **Every file a launch changes is backed up first**, once a launch, into
@@ -173,7 +172,7 @@ def resolve_defaults_dir(base_dir: Path) -> Path:
 
 
 def sync_defaults(user_dir: Path, defaults_dir: Path) -> list:
-    """Run the three-stage reconciliation. Call before managers load.
+    """Run the two-stage reconciliation. Call before managers load.
 
     Args:
         user_dir: the writable settings/ folder.
@@ -187,7 +186,7 @@ def sync_defaults(user_dir: Path, defaults_dir: Path) -> list:
         merge changed is `report`.
 
         A failure here is not recoverable in place, but it MUST NOT be
-        silent: stage 2 failing means a new user starts with no presets,
+        silent: stage 1 failing means a new user starts with no presets,
         no combatant assignments and no optimizer settings, in an app
         that otherwise looks perfectly healthy.
     """
@@ -199,27 +198,12 @@ def sync_defaults(user_dir: Path, defaults_dir: Path) -> list:
 
     user_dir.mkdir(parents=True, exist_ok=True)
 
-    # Stage 1. The mkdir doubles as the frozen-build guard: _MEIPASS is
-    # read-only, so a failure here means "no writable defaults dir" and
-    # stages that write to it are skipped by returning early -- but the
-    # merge (which only READS defaults) must still run, so only return
-    # if the dir doesn't exist at all.
-    try:
-        defaults_dir.mkdir(parents=True, exist_ok=True)
-    except Exception as e:
-        if not defaults_dir.exists():
-            failures.append(("locate defaults", defaults_dir.name, str(e)))
-            return failures
-    for fname in _DEFAULTABLE_FILES:
-        d_path = defaults_dir / fname
-        u_path = user_dir / fname
-        if not d_path.exists() and u_path.exists():
-            try:
-                shutil.copy2(u_path, d_path)
-            except Exception as e:
-                failures.append(("maintainer bootstrap", fname, str(e)))
+    if not defaults_dir.is_dir():
+        failures.append(("locate defaults", defaults_dir.name,
+                         "the folder is missing"))
+        return failures
 
-    # Stage 2.
+    # Stage 1.
     for fname in _DEFAULTABLE_FILES:
         u_path = user_dir / fname
         d_path = defaults_dir / fname
@@ -229,7 +213,7 @@ def sync_defaults(user_dir: Path, defaults_dir: Path) -> list:
             except Exception as e:
                 failures.append(("new-user bootstrap", fname, str(e)))
 
-    # Stage 3.
+    # Stage 2.
     state_file = user_dir / _SYNC_STATE_FILENAME
     is_first_sync = not state_file.exists()
     synced = _load_sync_state(state_file)

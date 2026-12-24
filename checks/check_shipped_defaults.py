@@ -1,23 +1,21 @@
 """The shipped defaults must not carry the maintainer's own state.
 
-`default_settings/` is bootstrapped by copying the maintainer's
-`settings/` wholesale, which brings their exclude lists, the res_ids
-their exclude bootstrap has seen, their level-seen map and whatever
-levels they optimize at. `normalize/normalize_defaults.py` strips all of
-that, and `zCreate exe.bat` runs it before building.
+`settings/` holds it beside the defaults: their exclude lists, the
+res_ids their exclude bootstrap has seen, their level-seen map and
+whatever levels they optimize at. `normalize/ship_defaults.py` copies
+none of it, `normalize/normalize_defaults.py` strips what came in any
+other way, and `zCreate exe.bat` runs both before building.
 
 Two ways that goes wrong quietly. The normalizer finds its target by
-walking up from its own file, so moving it -- it lives in a subfolder
-precisely so that clearing the JSONs by hand cannot delete it -- points
-it at nothing. And a defaults file edited by hand after the last
-normalize run looks fine in a diff while carrying one res_id nobody
-meant to ship.
+walking up from its own file, so moving it points it at nothing. And a
+defaults file edited by hand after the last normalize run looks fine in
+a diff while carrying one res_id nobody meant to ship.
 
 Neither shows up in the program. A new user just starts with combatants
 excluded that they never excluded, and Optimizer levels they never set.
 
-The same copy can lose a default: one the maintainer's settings had not
-taken in yet goes out of the release, and its combatant then ships
+A default can go missing the same way: `settings/` copied over by hand
+takes out one it had not taken in yet, and its combatant then ships
 assigned to no preset, or to one that is not there.
 """
 

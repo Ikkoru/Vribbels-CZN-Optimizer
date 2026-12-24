@@ -11,8 +11,9 @@ holds are updated where they stand, missing ones are appended at the
 end. A row for a preset that no longer ships is left for the maintainer
 to delete, and warned about. `docs/preset_weights.py`'s `--new` and
 `--write` call `update` for the presets they write, and `zCreate
-exe.bat` runs the warning first thing. Always exits 0: a reminder, not
-a gate.
+exe.bat` runs the warning, whose lines open with `!` for its colouring
+to turn red. Always exits 0: a reminder, not a gate. The build's copy of
+the maintainer's own presets (`ship_defaults.py`) calls `update` too.
 
 **Rows and columns are found by name, never by position**, so the
 maintainer may reorder either; a write keeps the order it finds. The
@@ -44,10 +45,6 @@ COLUMNS = [
 ]
 KEY_OF = {h.casefold(): k for h, k in COLUMNS}
 HEADER_OF = {k: h for h, k in COLUMNS}
-
-ORANGE = "\x1b[38;5;208m"
-GREEN = "\x1b[92m"
-RESET = "\x1b[0m"
 
 
 def fmt(value):
@@ -178,15 +175,13 @@ def main(argv):
             (": " + ", ".join(added)) if added else ""))
     found = differences()
     if found:
-        print(ORANGE + "docs/preset_weights.tsv differs from the shipped "
-              "presets (default_settings/presets.json):" + RESET)
+        print("! docs/preset_weights.tsv differs from the shipped presets "
+              "(default_settings/presets.json). To make the table follow "
+              "them: python docs/preset_weights_table.py --fill")
         for line in found:
-            print(ORANGE + "   " + line + RESET)
-        print(ORANGE + "   To make the table follow the shipped presets: "
-              "python docs/preset_weights_table.py --fill" + RESET)
+            print("!   " + line)
     else:
-        print(GREEN + "docs/preset_weights.tsv matches the shipped "
-              "presets." + RESET)
+        print("docs/preset_weights.tsv matches the shipped presets.")
     return 0
 
 
