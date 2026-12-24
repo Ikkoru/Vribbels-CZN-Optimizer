@@ -25,6 +25,15 @@ first**: this fork's own version string reads
 `v1.0.0 (forked from v1.7.0)`, and splitting that on `.` attaches
 ` (forked from v1` to the third component -- which compares as newer
 than itself and reports a phantom update.
+
+**A pre-release sorts below the release of its own number**: `2.7.1-beta`
+is older than `2.7.1`, so whoever runs the beta hears of the finished
+version. A pre-release is a word joined to the number (`-beta`,
+`_beta2`, `rc1`); what follows a space is not part of the version.
+Do not compare or show `version_core` alone: it reads the two as one
+version, and a beta's user is told they are up to date. GitHub leaves a
+release marked as a pre-release out of `releases/latest`, so nobody is
+told of a beta.
 """
 
 import json
@@ -56,6 +65,14 @@ def version_core(version: str) -> str:
     return "".join(out).rstrip(".")
 
 
+def version_name(version: str) -> str:
+    """A version as it is shown and told from another: the number and
+    its pre-release word, without the leading `v` or the fork's note.
+    `v2.7.1-beta (forked from v1.7.0)` is `2.7.1-beta`."""
+    words = (version or "").lstrip("vV").split()
+    return words[0] if words else ""
+
+
 def is_newer(latest: str, current: str) -> bool:
     """True where `latest` is a higher version than `current`.
 
@@ -63,12 +80,18 @@ def is_newer(latest: str, current: str) -> bool:
     sure of is one it should not announce.
     """
     def parts(version):
+        core = version_core(version)
         out = []
-        for piece in version_core(version).split("."):
+        for piece in core.split("."):
             if not piece.isdigit():
                 break
             out.append(int(piece))
-        return tuple(out)
+        # The release itself after every pre-release of its number;
+        # those by their word, then its number (`beta2` over `beta`).
+        word = version_name(version)[len(core):].strip("-_.").lower()
+        name = word.rstrip("0123456789").rstrip("-_.")
+        digits = word[len(name):].strip("-_.")
+        return tuple(out), not word, name, int(digits or 0)
 
     try:
         return parts(latest) > parts(current)
@@ -187,10 +210,10 @@ def startup_check_due(settings_manager, current) -> bool:
         return True
     ignored = settings_manager.get(IGNORE_KEY) or ""
     return not (ignored and current
-                and version_core(ignored) == version_core(current))
+                and version_name(ignored) == version_name(current))
 
 
 def notice_text(latest, current) -> str:
     """The notice's words for a release `latest` over this `current`."""
-    return (f"Version {version_core(latest)} has been released.\n"
-            f"You have version {version_core(current)}.")
+    return (f"Version {version_name(latest)} has been released.\n"
+            f"You have version {version_name(current)}.")

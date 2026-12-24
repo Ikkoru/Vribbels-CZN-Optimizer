@@ -3867,7 +3867,7 @@ def _share_panel_lines_up(tab):
     import tkinter as tk
     from ui.scaling import px, WINDOW_H, WINDOW_W
     from ui.tabs.setup_tab import SHARE_PANEL_WIDTH
-    from ui.update_check import RESERVED_READINGS, version_core
+    from ui.update_check import RESERVED_READINGS, version_name
 
     root = tab.frame.winfo_toplevel()
     notebook = tab.frame.master
@@ -3915,7 +3915,7 @@ def _share_panel_lines_up(tab):
         # Every reading the value column is reserved for leaves the
         # panel the width it has.
         width = status.winfo_reqwidth()
-        current = version_core(updates.current)
+        current = version_name(updates.current)
         for latest, checked in (
                 [(f"{current} (up to date)", "Never")]
                 + [("", text) for text in RESERVED_READINGS]):

@@ -63,6 +63,37 @@ def _gating(uc):
     return out
 
 
+def _ordering(rc):
+    """Which release counts as newer, pre-releases included."""
+    out = []
+    fork = " (forked from v1.7.0)"
+    # Oldest first: each is newer than every one before it.
+    order = ("v2.7.0", "v2.7.1-beta", "v2.7.1-beta2", "v2.7.1-beta.10",
+             "v2.7.1-rc1", "v2.7.1", "v2.8.0", "v2.10.0-beta", "v3.0.0")
+    for i, latest in enumerate(order):
+        for j, current in enumerate(order):
+            if rc.is_newer(latest, current + fork) != (i > j):
+                out.append(
+                    f"a launch of {current} {'misses' if i > j else 'is told of'} "
+                    f"{latest}: a beta comes before the release of its own "
+                    f"number (`release_check.is_newer`).")
+    if rc.is_newer("latest", "v2.7.0") or rc.is_newer("", "v2.7.0"):
+        out.append("a tag with no version number was announced as newer.")
+    if rc.version_name("v2.7.1_beta" + fork) != "2.7.1_beta":
+        out.append("a beta's name lost its word, so the notice for its "
+                   "release would name one version twice "
+                   "(`release_check.version_name`).")
+    text = rc.notice_text("v2.7.1", "v2.7.1-beta" + fork)
+    if "2.7.1-beta" not in text:
+        out.append(f"the notice tells a beta's user {text!r}: one version "
+                   f"named twice.")
+    beta = _Settings(**{rc.IGNORE_KEY: "v2.7.1-beta" + fork})
+    if not rc.startup_check_due(beta, "v2.7.1" + fork):
+        out.append("updates ignored in a beta stay ignored in the release "
+                   "of its number (`release_check.startup_check_due`).")
+    return out
+
+
 def _buttons(dlg):
     import tkinter as tk
     from tkinter import ttk
@@ -86,7 +117,7 @@ def _launches(uc, root, colors):
              "exercised.")
         return out
     newer = f"v{int(uc.version_core(current).split('.')[0]) + 1}.0.0"
-    same = f"v{uc.version_core(current)}"
+    same = f"v{uc.version_name(current)}"
     opened = []
     open_page = uc.webbrowser.open
     uc.webbrowser.open = lambda url, *a, **k: opened.append(url)
@@ -231,7 +262,9 @@ def _state_key(uc):
 def run():
     add_source_to_path()
     from ui import update_check as uc
-    out = _gating(uc) + _gui_starts_it() + _state_key(uc)
+    import release_check
+    out = (_gating(uc) + _ordering(release_check) + _gui_starts_it()
+           + _state_key(uc))
 
     import tkinter as tk
     try:
@@ -269,16 +302,36 @@ def _gui_without_the_call():
 UC, RC = "ui.update_check", "release_check"
 
 FAULTS = [
+    ("a beta equal to its release",
+     f"{RC}:is_newer",
+     "return tuple(out), not word, name, int(digits or 0)",
+     "return tuple(out)",
+     "a beta comes before the release of its own number"),
+    ("a beta above its release",
+     f"{RC}:is_newer",
+     "return tuple(out), not word, name, int(digits or 0)",
+     "return tuple(out), bool(word), name, int(digits or 0)",
+     "a beta comes before the release of its own number"),
+    ("the notice drops the beta's word",
+     f"{RC}:notice_text",
+     "You have version {version_name(current)}",
+     "You have version {version_core(current)}",
+     "one version named twice"),
+    ("updates ignored in a beta ignored in its release",
+     f"{RC}:startup_check_due",
+     "version_name(ignored) == version_name(current)",
+     "version_core(ignored) == version_core(current)",
+     "stay ignored in the release"),
     ("Ignore Until Updated never lapses",
      f"{RC}:startup_check_due",
      "return not (ignored and current\n"
-     "                and version_core(ignored) == version_core(current))",
+     "                and version_name(ignored) == version_name(current))",
      "return not ignored",
      "lapse once it is updated"),
     ("Ignore Until Updated never holds",
      f"{RC}:startup_check_due",
      "return not (ignored and current\n"
-     "                and version_core(ignored) == version_core(current))",
+     "                and version_name(ignored) == version_name(current))",
      "return True",
      "Ignore Until Updated must hold"),
     ("the running version announced",

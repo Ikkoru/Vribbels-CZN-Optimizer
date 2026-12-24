@@ -166,7 +166,7 @@ class UpdatePanel(Panel):
         self.checked = label("", frame)
         self.checked.setObjectName("update_checked")
         reserved = release_check.RESERVED_READINGS + (
-            f"{release_check.version_core(self.current)} (up to date)",)
+            f"{release_check.version_name(self.current)} (up to date)",)
         measure = QFontMetrics(self.checked.font()).horizontalAdvance
         self.checked.setMinimumWidth(max(measure(text) for text in reserved))
         grid.addWidget(self.latest, 0, 1)
@@ -220,8 +220,8 @@ class UpdatePanel(Panel):
             self.render(latest, when_iso, None)
 
     def render(self, latest, when_iso, error):
-        core = release_check.version_core
-        if latest and self.current and core(latest) == core(self.current):
+        name = release_check.version_name
+        if latest and self.current and name(latest) == name(self.current):
             self.latest.setText(f"{latest} (up to date)")
         else:
             self.latest.setText(latest or "")

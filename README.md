@@ -40,7 +40,7 @@ In the results, scores run 0–100 with the run's best build at 100. `(E)` marks
 ## Other things worth knowing
 
 - **Gear Score** weights are per-combatant presets. Assign them on the **Combatants** tab, edit the weights on the **Gear Score** tab.
-- **The Memory Fragments tab** adds up the Units needed to level every fragment to 3 and use up your Cores of Memory, and says what you hold against that, or how many x6 runs of Growth - Unit - Difficulty 6 cover the rest.
+- **The Memory Fragments tab** adds up the Units needed to level every fragment to 3 and use up your Cores of Memory, and says what you hold against that, or how many x6 runs of Growth - Unit - Difficulty 10 cover the rest.
 - **Double-click** or select a preset and press Apply in the **Gear Score** tab to change the GS and Potential values in the **Memory Fragments** tab. Useful for finding good MFs to level and bad MFs to dismantle.
 - **The optimizer uses every CPU core.** Change that with **Optimizer cores** in the **Setup & Settings** tab's Settings panel. It applies on the next launch.
 - **Affinity, potential nodes and Partner bonuses** are all counted in the stats the optimizer scores.
@@ -122,6 +122,8 @@ The Stats & Gacha History tab's pull history takes its idea from [hub-czn](https
 ## License
 
 MIT License — see [LICENSE](LICENSE) file for details.
+
+`Vribbels_CZN_Optimizer_Ikkoru_Qt.exe` uses Qt and PySide6 under the LGPL-3.0 — see [licenses/Qt_LICENSES.txt](licenses/Qt_LICENSES.txt).
 
 Chaos Zero Nightmare and all related assets are property of their respective owners.
 

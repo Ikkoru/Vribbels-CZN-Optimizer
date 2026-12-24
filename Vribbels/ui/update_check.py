@@ -37,7 +37,7 @@ from release_check import (  # noqa: F401 (read here by checks)
     OPEN_TEXT, RELEASES_API_URL, RELEASES_HTML_URL, RESERVED_READINGS,
     current_version,
     fetch_latest, format_age, is_newer, notice_text, record_result,
-    startup_check_due, version_core,
+    startup_check_due, version_core, version_name,
 )
 from ui.utils.button_width import BUTTON_W_LARGE
 from ui.utils.escape import close_on_escape
@@ -257,7 +257,7 @@ class UpdateStatus:
         # which sits inside the cell. MEASURED, so `check_ui_scales`
         # skips the column.
         reserved = RESERVED_READINGS + (
-            f"{version_core(self.current)} (up to date)",)
+            f"{version_name(self.current)} (up to date)",)
         widest = 0
         for text in reserved:
             self.checked_label.configure(text=text)
@@ -330,7 +330,7 @@ class UpdateStatus:
 
     def render(self, latest, when_iso, error):
         """The three widgets, from one (latest, when, error) triple."""
-        if latest and self.current and version_core(latest) == version_core(
+        if latest and self.current and version_name(latest) == version_name(
                 self.current):
             self.latest_label.config(text=f"{latest} (up to date)")
         else:

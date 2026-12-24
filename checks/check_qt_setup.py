@@ -151,7 +151,7 @@ def _share_panel_lines_up(window, tab):
     width = update.width()
     client = _panel(tab, "client_status")
     client_width = client.width()
-    readings = ([(release_check.version_core(update.current) + " (up to "
+    readings = ([(release_check.version_name(update.current) + " (up to "
                   "date)", "Never", "")]
                 + [("", text, "") for text in
                    release_check.RESERVED_READINGS]
