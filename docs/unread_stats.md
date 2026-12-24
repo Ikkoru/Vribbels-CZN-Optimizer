@@ -163,11 +163,15 @@ Galactic Disaster season 6's own content (`ds06_workshop`): cooking, a daily dis
 | ----- | ------------ | ----- |
 | `workshop` | `workshop_assignment/get_assignment_slot_list`, `cooking/get_bookmark` | `reroll_day_id` and `free_reroll_count`: the day's free Search Agains, three a day by the client's `workshop_assignment_define` |
 | `slot_list`, `slot` | `get_assignment_slot_list`, `open_assignment_slot`, `set_assignment_leader`, `start_assignment`, `receive_assignment_result` | a dispatch slot each: `slot_num`, `candidate_area_res_ids` the two sites offered, `leader_res_id`, and once sent `area_res_id` and `assignment_day_id`, the game's day (`weekly_reset.day_index`) it was sent on; 0 before. No row until the slot is first opened; the client gates slots 2 and 3 behind `ds06_mis_leader_slot_1` and `_2` |
-| `workshop_progress_mission_entities`, `workshop_progress_entities` | `mission/get_list` | the Workshop levels' missions and the levels claimed, by their names; empty in the one login held, from before any was done. The client's ladder is ten levels (`workshop@workshop_progress_step`) of 62 missions |
+| `workshop_progress_mission_entities`, `workshop_progress_entities` | `mission/get_list` | the Workshop levels' missions and the levels claimed, by their names; empty in every login held, from before any was done. The client's ladder is ten levels (`workshop@workshop_progress_step`) of 62 missions |
 | `note_info_map` | `workshop/assign_story_note`, `workshop/view_story_note` | the story notes, each with its `view_time` |
-| `recipe_record_list` | `cooking/get_recipe_record_list` | the dishes made; empty so far |
+| `recipe_record_list` | `cooking/get_recipe_record_list` | per recipe (`s6_recipe_<nn>`) `acquire_time`, `total_craft_count`, `total_sp` the Research Data its dishes made, and when the first Legendary and first Mythic dish came (`first_legend_time`, `first_unique_time`); 0 for never |
 
 Collecting (`receive_assignment_result`) answers every dispatch at once: a `reward_list` row per slot with its site, leader, `event_res_id`, `is_great_success`, `items` and `great_items`, the `slot_list` emptied (`area_res_id` blank, `assignment_day_id` 0), and the items under `add_result`. The page offers it once the day after the dispatch has begun, at 18:00 UTC.
+
+**A dish cooked during a Chaos run pays Research Data, item 3920050, and never the season's currency** (`cooking/craft_food_ingame`: `add_result`): 10 for a Rare or a Legendary dish, 60 for a Mythic. A run's own payouts follow the same rules as the seasons before (`chaos_estimate`), whatever was cooked, gathered or dispatched in it. `cooking/preserve_food_material` is the Preservation Box: the ingredients a finished run takes home, `materials` as `res_id` and `amount`.
+
+**A dish cooked at the Workshop can be handed in for the season's currency, 3920049**, says the client: 10 for a Rare one, 25 Legendary, 300 Mythic (`cooking_food@cooking_food`, whose `tribute_link_item_id` is 3920049), up to 100 dishes a submission (`s6_tribute_select_max_count`), with no daily cap listed. The client's craft rates, 62.5%, 27.5% and 10%, make that about 43 a dish. Every recipe takes one Legendary ingredient, so the Legendary ingredients, from the dispatches and the Preservation Box, set how many can be made. **No submission has been captured, and `SEASON_ESTIMATE` counts none of it.**
 
 #### The Display Case
 
@@ -242,7 +246,7 @@ What the client cannot say, read off captures:
 | `tower_entities` | `tower/get_tower`; a clear's `return_info.tower_result.tower_entity` | no | per Tower (`spiral_tower_01`): `last_cleared_floor` and `restart_floor`. The clear's `tower_result.item_result` is what those floors paid, and is read. `tower_clear_info_entities` beside it has always been `{}` |
 | `zero_orb_archive_entities`, `zero_orb_codex_entities`, `zero_orb_codex_special_entities` | `zero_orb/get_list` | no | the Chaos Matrix's archive (`complete_time` per entry), codex pieces (`lv`, `coordinate`, options) and special codex counts. `zero_orb_entity` itself is read |
 | `card_archive` | `load/user` | in `characters` | every card id the account has seen |
-| `archive_gift_data`, `archive_supporters` | `load/user` | in `characters` | per combatant the gift items given and rewards received; the supporters recorded |
+| `archive_supporters` | `load/user` | in `characters` | the supporters recorded |
 | `chaos_complete_archive`, `chaos_week_reward_reward_info` | `chaos_report_reward/get_chaos_reward_info` | no | a finished run's collection, and the week's Chaos report rewards as `[res_id, amount]` pairs |
 
 The counseling records (`counseling_archive`, in `characters`) and a combatant's breakdown (its roster row's `psychosis_id`) are the Epione tab's (`docs/epione.md`).

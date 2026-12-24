@@ -200,6 +200,8 @@ The excursion board and the Great Rift standings arrive in a frame carrying no r
 
 Each is replaced whole rather than merged: the reply IS the board, so a row's absence is a reading. `excursions.py` reads `char_visits`; `checklist_tab.py` reads `disaster_boss_rank_entities` and `disaster_boss_reward_entities` for the Great Rift, the week's higher score winning, and colours a reached week orange until `week_total_score_reward` says its reward is claimed.
 
+**A combatant's Favorite Presents** need no attribute of their own: the login holds every row in `characters.archive_gift_data`, and `town/give_gift` and `receive_visit_archive_reward` answer with the one combatant's row as `archive_gift`, which `_read_presents` puts in its place there. `reward_received_item_id_list` is the rewards claimed, what the Combatants list counts (`presents.py`); `item_id_list` is every present given, favorite or not.
+
 The standings arrive whole only when the Great Rift's screen lists them (`disaster/get_list`). Every reply about one rank -- entering it, finishing a run, claiming its weekly reward -- carries that rank's row alone, as `disaster_boss_rank_entity`, singular, and it is merged into its season and slot. Without it a run's new score waits for the next time the list is opened. The row's `week_total_score_reward` reads 0 until the week's reward is claimed and the threshold after, so a 0 there is not a target.
 
 Three more join them, for what the recurring tasks stand at. The Checklist tab reads the Activities claim off `point_entity` and lists `mission_entities`; `season_pass` is captured so a snapshot taken before anything needs it already carries the history:

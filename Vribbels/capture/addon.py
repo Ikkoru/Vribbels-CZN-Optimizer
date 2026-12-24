@@ -1353,6 +1353,7 @@ class Addon:
         self._read_currencies(data)
         self._read_issued_limits(data)
         self._read_town(data)
+        self._read_presents(data)
         self._read_basin(data)
         self._read_shops(data)
         self._read_rift_scores(data)
@@ -2264,6 +2265,21 @@ class Addon:
                     break
             else:
                 self.char_visits.append(visit)
+            self._save_pending = True
+
+    def _read_presents(self, data):
+        # One combatant's Favorite Presents row, alone: what giving a
+        # present (`town/give_gift`) and claiming its reward
+        # (`receive_visit_archive_reward`) answer with. The login holds
+        # them all, by res_id, in `characters`; `presents.py` reads
+        # them there, and nothing sends the whole again.
+        row = data.get("archive_gift")
+        if isinstance(row, dict) and row.get("char_res_id") is not None \
+                and isinstance(self.character_data, dict):
+            held = self.character_data.get("archive_gift_data")
+            if not isinstance(held, dict):
+                held = self.character_data["archive_gift_data"] = {}
+            held[str(row["char_res_id"])] = row
             self._save_pending = True
 
     def _read_basin(self, data):

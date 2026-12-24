@@ -58,6 +58,7 @@ Snapshots are the maintainer's captured game data. Read them; never write to `Vr
 | A debug capture's login played into the Qt window on screen, ten times as fast as captured, over a scratch copy of the settings | `docs/qt_replay_login.py` |
 | One Qt tab rendered offscreen to a PNG, over a scratch copy of the settings and the newest snapshot (`TAB OUT.png [--scale S] [--select NAME]`, `--list` for the tabs; `all FOLDER --real` for every tab in the program's real fonts) | `checks/qt_shot.py` |
 | Where two such renders differ, region by region, with marked images: a Qt style change's before and after | `checks/qt_shot_diff.py` |
+| Folding what a tested exe captured (`Vribbels/dist/snapshots/`: Chaos runs, base stat readings, Gacha History) into the repo's own stores | `docs/adopt_exe_data.py`, `--write` to do it; the dated files are moved by hand |
 | Folding superseded captures into the archive | `Vribbels/capture/archive.py`, run by hand with `docs/snapshots_archive.py` |
 | The Gacha History: pull records, pity, 50/50s, luck, imports | `docs/gacha_history.md` |
 | `game_data/*.py`, the launch-time validator, stat vocabularies | `docs/game_data_files.md` |

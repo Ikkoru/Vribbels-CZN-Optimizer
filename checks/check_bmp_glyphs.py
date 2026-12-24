@@ -11,7 +11,9 @@ Nothing reports it. An emoji draws correctly, the tab works, and the
 only symptom is a first open that takes longer than the next.
 
 Every string literal under `Vribbels/` is read, docstrings aside.
-Captured game data is not: the game's own names are what they are.
+Captured game data is not: the game's own names are what they are. Nor
+is `ui_qt/`, whose text Tk never draws: Qt asks one fallback font for
+the character, a few milliseconds the first time.
 """
 
 import ast
@@ -22,6 +24,8 @@ NAME = "drawn text stays under U+FFFF"
 
 # Folders under `Vribbels/` that hold no program text.
 SKIPPED = {"__pycache__", "build", "dist", "snapshots", "settings"}
+# Folders whose text Tk never draws.
+QT_ONLY = {"ui_qt"}
 
 
 def _docstrings(tree):
@@ -41,7 +45,7 @@ def _docstrings(tree):
 def run():
     problems = []
     for path in sorted(SOURCE_ROOT.rglob("*.py")):
-        if SKIPPED & set(path.relative_to(SOURCE_ROOT).parts):
+        if (SKIPPED | QT_ONLY) & set(path.relative_to(SOURCE_ROOT).parts):
             continue
         try:
             tree = ast.parse(path.read_text(encoding="utf-8",

@@ -67,6 +67,7 @@ from tkinter import ttk, messagebox
 from tkinter import font as tkfont
 
 import excursions
+import presents
 import perf_log
 import sortie_progress
 
@@ -356,10 +357,10 @@ def _char_panel_w(content_px):
 # value, plus a little room -- measured, not guessed.
 #
 # Preset stretches, so its number is a minimum in the other sense as
-# well: it also takes the leftover width. Excursion and Sortie sit to
+# well: it also takes the leftover width. The last three sit to
 # its right and are fixed, which is why the stretch column can be in
 # the middle.
-HERO_COL_PX = [67, 17, 58, 59, 25, 42, 26, 45, 25, 66, 25, 130, 55, 36]
+HERO_COL_PX = [67, 17, 58, 59, 25, 42, 26, 45, 25, 66, 25, 130, 55, 25, 36]
 
 
 def _default_font():
@@ -1001,6 +1002,7 @@ class HeroesTab(BaseTab):
 
         sortie = self._sortie_progress()
         board = excursions.counts(getattr(self.optimizer, "raw_data", None))
+        gifts = presents.counts(getattr(self.optimizer, "raw_data", None))
 
         owned, all_heroes = view.roster(
             self.optimizer, self.show_missing_var is not None
@@ -1012,7 +1014,7 @@ class HeroesTab(BaseTab):
             self.hero_data_list.append(view.hero_row(
                 hero, self.optimizer.character_info.get(hero), preset_name,
                 self._hero_gs(gear, preset_name), hero not in owned, board,
-                sortie))
+                sortie, gifts))
 
         view.sort_rows(self.hero_data_list, self.hero_sort_col,
                        self.hero_sort_reverse)

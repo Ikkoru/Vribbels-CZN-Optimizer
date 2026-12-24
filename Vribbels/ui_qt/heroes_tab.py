@@ -16,9 +16,10 @@ Tk tab, where the colour says the Element across the whole row.
 applied weights; the list's GS column and the cells' agree.
 
 The words, the rows and every value shown are `views.heroes`'s, shared
-with the Tk tab; the tab stops and the cell's size are the Tk tab's
-stated numbers.
+with the Tk tab; the tab stops are the Tk tab's stated numbers.
 """
+
+import math
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import (QColor, QFont, QFontMetrics, QPalette,
@@ -28,6 +29,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QMessageBox,
                                QSizePolicy, QWidget)
 
 import excursions
+import presents
 import sortie_progress
 from game_data import (ATTRIBUTE_COLORS, RARITY_BG_COLORS, RARITY_COLORS,
                        get_character_by_name)
@@ -55,11 +57,12 @@ TEXT_INSET = (4, 1)
 # One Equipped Memory Fragments cell: its width, stated (the set
 # description wraps to it), the inset of its text across and down, and
 # the room under each of its lines but the set description's.
-GEAR_CELL_W = 405
+GEAR_CELL_W = 391
 GEAR_CELL_INSET = (4, 1)
 GEAR_LINE_GAP = 4
-# Rows of set description a cell holds: the longest in the game wraps
-# to three. A longer one clips rather than growing the cell.
+# Rows of set description a cell is made to hold. A longer one takes
+# its room from the gaps between the cell's lines, so every cell stays
+# one height (`GearCell.show_piece`).
 GEAR_SET_ROWS = 3
 # A substat's roll-quality stop (right) and where its text starts
 # (left).
@@ -79,6 +82,9 @@ GEAR_TONES = {"gs": "accent", "pot": "fg_dim", "quality": "accent",
               "min_roll": "red", "normal": "yellow", "set_live": "fg",
               "set_dim": "fg_dim", "placeholder": "fg_dim"}
 GEAR_BOLD = ("rarity", "gs")
+# Headings this list draws in place of the shared titles: Tk stalls on
+# an emoji (`check_bmp_glyphs`), Qt does not.
+HEADINGS = {"present": "\N{WRAPPED PRESENT}"}
 # Which columns read left; the rest are centred.
 LEFT_COLUMNS = ("name", "partner", "preset")
 # The longest combatant name the preset caption is sized for.
@@ -218,7 +224,14 @@ class GearCell(TipText):
             tip_format(fmt, QUALITY_TIP)
         return fmt
 
-    def _render(self, lines, rarity="fg_dim"):
+    def _overflow(self):
+        """How far the cell's text runs past it, in pixels."""
+        document = self.document()
+        document.setTextWidth(self.width() - 2 * self.frameWidth())
+        return document.size().height() - (self.height()
+                                           - 2 * self.frameWidth())
+
+    def _render(self, lines, rarity="fg_dim", gap=GEAR_LINE_GAP):
         self.clear()
         self.apply_inset()
         cursor = QTextCursor(self.document())
@@ -234,7 +247,7 @@ class GearCell(TipText):
             block.setTabPositions(stops.get(line_tag, []))
             # The room under each line but the last, the set's.
             if line_tag is not None:
-                block.setBottomMargin(GEAR_LINE_GAP)
+                block.setBottomMargin(gap)
             cursor.setBlockFormat(block)
             for text, tags in runs:
                 cursor.insertText(text, self._format(tags, rarity))
@@ -249,9 +262,14 @@ class GearCell(TipText):
         pal = self.palette()
         pal.setColor(QPalette.Base, QColor(background))
         self.setPalette(pal)
-        self._render(view.gear_cell(slot_num, piece, gear, piece_gs,
-                                    GEAR_GS_POT_GAP, GEAR_SLOT_LEVEL_GAP),
-                     rarity)
+        lines = view.gear_cell(slot_num, piece, gear, piece_gs,
+                               GEAR_GS_POT_GAP, GEAR_SLOT_LEVEL_GAP)
+        self._render(lines, rarity)
+        over = self._overflow()
+        if over > 0:
+            # A gap under each line but the last, the set's.
+            self._render(lines, rarity, max(
+                0, GEAR_LINE_GAP - math.ceil(over / (len(lines) - 1))))
         self.moveCursor(QTextCursor.Start)
 
 
@@ -303,7 +321,8 @@ class HeroesTab(QWidget, Asks):
         self.user_line = label("No data loaded", self)
         self.user_line.setObjectName("user_line")
         left.addWidget(self.user_line)
-        columns = [(key, title, "w" if key in LEFT_COLUMNS else "c")
+        columns = [(key, HEADINGS.get(key, title),
+                    "w" if key in LEFT_COLUMNS else "c")
                    for key, title in zip(view.HERO_COL_IDS,
                                          view.HERO_COL_TITLES, strict=True)]
         self.model = KeyedTable(columns, self)
@@ -417,6 +436,7 @@ class HeroesTab(QWidget, Asks):
             self.signature = None
         self.user_line.setText(view.user_line(optimizer.user_info))
         board = excursions.counts(getattr(optimizer, "raw_data", None))
+        gifts = presents.counts(getattr(optimizer, "raw_data", None))
         sortie = self._sortie()
         owned, listed = view.roster(optimizer, self.show_missing.isChecked())
         rows = []
@@ -427,7 +447,7 @@ class HeroesTab(QWidget, Asks):
                                                      preset))
             rows.append(view.hero_row(
                 hero, optimizer.character_info.get(hero), preset, gs,
-                hero not in owned, board, sortie))
+                hero not in owned, board, sortie, gifts))
         view.sort_rows(rows, self.sort_col, self.sort_reverse)
         self.rows = {h["name"]: h for h in rows}
         table = []

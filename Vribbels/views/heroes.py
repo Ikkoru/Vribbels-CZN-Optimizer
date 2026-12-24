@@ -2,6 +2,7 @@
 """
 
 import excursions
+import presents
 import game_client
 import sortie_progress
 from game_data.characters import CHARACTERS
@@ -160,15 +161,17 @@ def char_card_plain_lines():
 # key, so a heading click needs no lookup table.
 HERO_COL_IDS = ("name", "grade", "attribute", "class", "level", "nodes",
                 "ego", "affinity", "gs", "partner", "partner_level",
-                "preset", "excursion", "sortie")
+                "preset", "excursion", "present", "sortie")
 HERO_COL_TITLES = ("Combatant", "★", "Attribute", "Class", "LVL",
                    "Nodes", "Ego", "Affinity", "GS", "Partner", "LVL",
-                   "Preset", "Excursion", "Sortie")
+                   "Preset", "Excursion", "Gift", "Sortie")
 
 # What the Excursion column reads where the capture has not carried the
 # excursion board. NOT `0/7`, which is what a combatant who has been on
 # no excursion reads.
 HERO_EXCURSION_NO_DATA = "-"
+# The same for the Favorite Presents column.
+HERO_PRESENT_NO_DATA = "-"
 
 # Tag for a row whose Element the program does not know, so it still gets
 # an explicit foreground rather than inheriting the theme's.
@@ -268,6 +271,9 @@ def display_signature(optimizer):
     # excursion taken during a live capture would leave the count
     # showing its old value with nothing to say it had moved.
     board = tuple(sorted(excursions.counts(optimizer.raw_data).items()))
+    # Same for the Favorite Presents column: a claimed reward moves
+    # nothing else here.
+    gifts = tuple(sorted((presents.counts(optimizer.raw_data) or {}).items()))
     # Same for the Sortie column, which reads the two ladders off
     # the raw snapshot. Finishing a rung during a live capture has
     # to move it, and nothing else here would notice.
@@ -280,6 +286,7 @@ def display_signature(optimizer):
         tuple(chars),
         tuple(gear),
         board,
+        gifts,
         ladders,
     )
 
@@ -300,6 +307,17 @@ def excursion_cell(board, char_info):
         return None, HERO_EXCURSION_NO_DATA
     count = board.get(char_info.res_id, 0)
     return count, f"{count}/{excursions.total(char_info.res_id)}"
+
+
+def present_cell(gifts, char_info):
+    """(count, shown) for one combatant's Favorite Presents cell: the
+    rewards collected, out of the four a combatant has. `gifts` is
+    `presents.counts`: a combatant with no row in it reads 0, and None,
+    a snapshot without the rows, reads `-` for everyone."""
+    if char_info is None or gifts is None:
+        return None, HERO_PRESENT_NO_DATA
+    count = gifts.get(char_info.res_id, 0)
+    return count, f"{count}/{presents.TOTAL}"
 
 
 def user_line(user):
@@ -385,7 +403,7 @@ def roster(optimizer, show_missing):
     return owned, listed
 
 
-def hero_row(hero, char_info, preset_name, gs, missing, board, sortie):
+def hero_row(hero, char_info, preset_name, gs, missing, board, sortie, gifts):
     """One combatant's row data: the numbers the sort reads and the
     words the cells show."""
     hero_data = get_character_by_name(hero)
@@ -415,6 +433,7 @@ def hero_row(hero, char_info, preset_name, gs, missing, board, sortie):
         partner_str = partner_name_part = "-"
         partner_level_part = ""
     excursion_done, excursion_str = excursion_cell(board, char_info)
+    present_done, present_str = present_cell(gifts, char_info)
     return {
         "name": hero,
         # Not in the capture at all: every number on the row is a
@@ -442,6 +461,9 @@ def hero_row(hero, char_info, preset_name, gs, missing, board, sortie):
         # the cell shows.
         "excursion_done": excursion_done,
         "excursion": excursion_str,
+        # Favorite Present rewards collected, likewise.
+        "present_done": present_done,
+        "present": present_str,
         # How many Sortie rungs this combatant has finished, or None
         # where the capture has not carried the ladders. The NUMBER,
         # so the column sorts 10 after 3 rather than before it.
@@ -467,6 +489,8 @@ SORT_KEYS = {
     # everyone being equally behind.
     "excursion": lambda h: (h["excursion_done"] is not None,
                             h["excursion_done"] or 0),
+    "present": lambda h: (h["present_done"] is not None,
+                          h["present_done"] or 0),
     "sortie": lambda h: (h["sortie_done"] is not None,
                          h["sortie_done"] or 0),
 }
@@ -480,7 +504,7 @@ def sort_rows(rows, column, reverse):
 def first_reverse(column):
     """A column's first click: the numbers largest first."""
     return column in ["gs", "grade", "ego", "affinity", "partner_level",
-                      "excursion", "sortie"]
+                      "excursion", "present", "sortie"]
 
 
 def row_cells(h):
@@ -496,7 +520,7 @@ def row_cells(h):
               f"E{h['ego']}" if owned else "-",
               str(h["affinity"]) if owned else "-", gs_cell(h["gs"]),
               h["partner_name_part"], h["partner_level_part"],
-              h["preset"], h["excursion"], sortie_str)
+              h["preset"], h["excursion"], h["present"], sortie_str)
     tag = (h["attribute"] if h["attribute"] in ATTRIBUTE_COLORS
            else HERO_TAG_UNKNOWN)
     if h.get("missing"):

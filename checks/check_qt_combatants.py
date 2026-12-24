@@ -360,7 +360,36 @@ def _gear_cells_take_the_stated_width(tab):
     return out
 
 
+def _every_set_description_shows_whole(tab):
+    """A cell's text ends inside it whatever set the fragment is of:
+    the vertical scrollbar is off, so the rows past the cell are cut
+    with nothing said."""
+    from game_data.sets import named_sets, set_name
+    out = []
+    piece = next((p for gear in tab.optimizer.characters.values()
+                  for p in gear if len(p.substats) == 4), None)
+    if piece is None:
+        _say("no fragment of four substats is worn, so whether each set's "
+             "description fits its cell was not measured")
+        return out
+    cell = tab.cells[piece.slot_num]
+    was = piece.set_id
+    try:
+        for set_id in sorted(named_sets()):
+            piece.set_id = set_id
+            cell.show_piece(piece.slot_num, piece, [piece], 50.0)
+            over = cell._overflow()
+            if over > 0:
+                out.append(f"{set_name(set_id)}'s description runs "
+                           f"{over:.0f}px past its gear cell, cut off.")
+    finally:
+        piece.set_id = was
+        tab.show_details(tab.current)
+    return out
+
+
 STEPS = (_character_card_lines_fit, _hero_columns_line_up,
+         _every_set_description_shows_whole,
          _show_missing_adds_rather_than_replaces,
          _combatant_selection_survives_a_rebuild,
          _node_lines_carry_the_games_words,
@@ -452,6 +481,10 @@ FAULTS = [
      "        if info is not None and gear:\n            values = "
      "view.stat_values(",
      "wearing no Memory Fragments"),
+    ("a long set description cut off",
+     "ui_qt.heroes_tab:GearCell.show_piece",
+     "        if over > 0:\n", "        if False:\n",
+     "past its gear cell, cut off"),
     ("a gear cell short of its width", _cell_narrowed, None, None,
      "not GEAR_CELL_W"),
 ]

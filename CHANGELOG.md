@@ -7,6 +7,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 
 This fork was branched from [Vorbroker/Vribbels-CZN-Optimizer](https://github.com/Vorbroker/Vribbels-CZN-Optimizer) at v1.7.0 (2026-02-07) and restarts versioning from v1.0.0. For the pre-fork history, see the upstream repository's CHANGELOG.
 
+## [Unreleased]
+
+### Added
+
+- Combatants tab (new UI): a 🎁 column, the Favorite Present rewards collected out of 4. It moves as you claim them while capturing.
+
+### Changed
+
+- Checklist: the season estimate uses the first season 6 Chaos runs captured.
+
+### Fixed
+
+- Combatants tab (new UI): Snowflake of OFM's description was cut off on its Memory Fragments.
+
 ## [2.7.1-beta] - Season 6, New UI (Beta)
 
 A beta: the new UI is unfinished, and the changes for the 2026.12.23 patch aren't fully tested. A finished and fully tested version comes later.
