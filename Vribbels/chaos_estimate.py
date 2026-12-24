@@ -132,6 +132,20 @@ SHIPPED = {
         },
     },
     # chaos-runs block end disaster_s05
+    # chaos-runs block start disaster_s06
+    # Written by docs/chaos_runs.py --ship over 2 whole run(s), the mark rates made up with 28 of the season before.
+    "disaster_s06": {
+        "bosses": {1: {1: 144, 2: 144}},
+        "flat": (3,),
+        "nodes": (13,),
+        "marks": {
+            "b1": (0, 0.45),
+            "b1+k5": (48, 0.1),
+            "e": (72, 0.13),
+            "k5": (48, 1.17),
+        },
+    },
+    # chaos-runs block end disaster_s06
 }
 
 # A run's Memory Resonance Amplification nodes, off the Zero System

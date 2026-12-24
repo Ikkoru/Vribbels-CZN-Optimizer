@@ -15,6 +15,8 @@ a build unreviewed:
 3. **The maintainer's entry is never overwritten**: a season in
    `SHIPPED` without markers is left alone; a season `SHIPPED` lacks
    gets its entry, with markers, inside the table.
+   A season with few runs of its own has its mark rates made up with the
+   season before's: two runs that met three marks each are not a rate.
 4. **The season's terms are the client's**, the story scaled from the
    parts whose reward ladder the client holds to the parts its chapters
    name, and a term only some seasons have written for those alone.
@@ -62,6 +64,42 @@ def _table(text):
     return held["SHIPPED"]
 
 
+def _row(season, marks):
+    """One whole run's row, as `chaos_runs.tsv` holds it, that met
+    `marks` Rare Species."""
+    return {"season": season, "part": "part 1", "difficulty": "8",
+            "floors": "0-34", "amplified": "0", "mode": "delegated",
+            "payouts": "17:boss:144 34:boss:144 " + " ".join(
+                f"{floor}:elite:48+k5" for floor in range(20, 20 + marks)),
+            "marked": f"k5:{marks}" if marks else "", "lost": "",
+            "gaps": "", "invasion": ""}
+
+
+def _few_runs_borrow(chaos_runs):
+    """A new season's mark rates are over `UNSHIPPED_RATE_RUNS` whole
+    runs, the season before's newest making up what it lacks, and its
+    own alone once it has that many. Returns complaints."""
+    from chaos_estimate import UNSHIPPED_RATE_RUNS as enough
+    out = []
+    # The older runs of season 4 met none, its newest `enough` one each:
+    # what is borrowed is the newest.
+    rows = {f"2026-09-{day:02d} {hour:02d}:00":
+            _row("s04", 1 if day >= 3 else 0)
+            for day in range(1, 13) for hour in range(5)}
+    for own in (2, enough):
+        fresh = {f"2026-10-{1 + n // 20:02d} {n % 20:02d}:00":
+                 _row("s05", 3) for n in range(own)}
+        got = chaos_runs.measured_figures({**rows, **fresh})["disaster_s05"]
+        want = round((3 * own + enough - own) / enough, 2)
+        rate = (got["marks"].get("k5") or (0, 0))[1]
+        if got["whole"] != own or rate != want:
+            out.append(f"a season of {own} whole run(s) that met 3 marks "
+                       f"each, after one meeting 1 a run, ships {rate} a "
+                       f"run over {got['whole']}, not {want}: a few runs' "
+                       f"luck ships as the season's rate.")
+    return out
+
+
 def run():
     add_source_to_path()
     from pathlib import Path
@@ -74,6 +112,8 @@ def run():
 
     out = []
     want = {k: FIGURES[k] for k in ("bosses", "flat", "nodes", "marks")}
+
+    out.extend(_few_runs_borrow(chaos_runs))
 
     # 1 and 2
     written, said = chaos_runs.ship_figures({"disaster_s05": FIGURES},
@@ -178,6 +218,12 @@ FAULTS = [
     ("the mark rates written as 0", "chaos_runs:shipped_entry",
      "% (mark, amount, rate)", "% (mark, amount, 0)",
      "numbers no run measured"),
+    ("a new season's rates over its own few runs",
+     "chaos_runs:measured_figures",
+     "        borrowed = earlier[-short:] if short > 0 else []\n",
+     "        borrowed = []\n", "a few runs' luck"),
+    ("the oldest runs borrowed", "chaos_runs:measured_figures",
+     "earlier[-short:]", "earlier[:short]", "a few runs' luck"),
     ("a hand entry written over", "chaos_runs:ship_figures",
      "        if season in chaos_estimate.SHIPPED:",
      "        if False:",

@@ -185,7 +185,8 @@ mark fight by fight. A run inside one of `chaos_estimate.RATE_EVENTS`
 the figures the Checklist's season estimate ships with
 (`chaos_estimate.SHIPPED`), as the runs measure them, for the release
 step to copy: a line is green where it matches what ships, yellow,
-with what ships beside it, where it differs.
+with what ships beside it, where it differs. A season with few runs
+borrows the season before's for its mark rates (`measured_figures`).
 
 **A rate a run is not a rate a fight, and a map's own mix of fights can
 move the first alone.** Season 5's Chaos -- and any Chaos given its
@@ -2343,19 +2344,29 @@ def measured_figures(rows):
     bosses as paid); each mark per whole run, the break-in marks' at no
     Invasion raise (`chaos_estimate.base_rates`); `nodes` the client's
     tree, every node of each part, as the maintainer buys them all
-    within a season's first days. Beside them, `whole` the whole runs
-    the marks are over and `most` the most nodes a part's runs had. The
-    runs on `HARD` are left out, which pays more a boss
-    (`chaos_estimate.is_measured`)."""
+    within a season's first days. Beside them, `whole` the season's own
+    whole runs and `most` the most nodes a part's runs had. The runs on
+    `HARD` are left out, which pays more a boss
+    (`chaos_estimate.is_measured`).
+
+    **A season short of `chaos_estimate.UNSHIPPED_RATE_RUNS` whole runs
+    has its mark rates made up to that many with the newest of the
+    seasons before it** (`borrowed`, how many): a couple of runs that
+    met three Rare Species each would otherwise ship as the rate. The
+    count is the estimate's own for when one season's runs outweigh
+    another's rates."""
     by_season = collections.defaultdict(dict)
     for date, row in rows.items():
         if row["season"] != "?" and not on_hard(row):
             by_season[row["season"]][date] = row
     out = {}
+    earlier, paid = [], {}
     for season in sorted(by_season):
         members = by_season[season]
         flat = chaos_estimate.flat_places("disaster_" + season)
-        bosses, amounts, most = {}, {}, {}
+        # A mark the season has not met is paid as the one before paid
+        # it: a borrowed run may have met one.
+        bosses, amounts, most = {}, dict(paid), {}
         for date in sorted(members):
             row = members[date]
             nodes = _nodes(row)
@@ -2377,24 +2388,37 @@ def measured_figures(rows):
                 if table and not row.get("lost"):
                     bosses[part] = table
         whole = _whole_runs(members)
+        short = chaos_estimate.UNSHIPPED_RATE_RUNS - len(whole)
+        borrowed = earlier[-short:] if short > 0 else []
         counted = collections.Counter()
-        for row in whole:
+        for row in borrowed + whole:
             for key, n in counts_of(row.get("marked")).items():
                 counted[key] += n
+        over = len(borrowed) + len(whole)
         # The break-in marks at no Invasion raise, as SHIPPED keeps them.
         rates = chaos_estimate.base_rates(
-            {mark: counted[mark] / len(whole) for mark in counted},
-            [(met_of(row), raise_of(row) or 0.0) for row in whole]) \
-            if whole else {}
+            {mark: counted[mark] / over for mark in counted},
+            [(met_of(row), raise_of(row) or 0.0)
+             for row in borrowed + whole]) if over else {}
         marks = {mark: (amounts.get(mark, 0), round(rates.get(mark, 0), 2))
                  for mark in sorted(set(amounts) | set(counted))}
+        earlier, paid = earlier + whole, amounts
         tree = game_client.known_season_nodes().get("disaster_" + season)
         out["disaster_" + season] = {
             "bosses": dict(sorted(bosses.items())),
             "flat": tuple(sorted(flat)), "nodes": tuple(tree or ()),
-            "marks": marks, "whole": len(whole),
+            "marks": marks, "whole": len(whole), "borrowed": len(borrowed),
             "most": dict(sorted(most.items()))}
     return out
+
+
+def _rate_runs(got):
+    """What a season's mark rates are counted over, in words."""
+    said = "%d whole run(s)" % got["whole"]
+    if got.get("borrowed"):
+        said += ", the mark rates made up with %d of the season before" \
+            % got["borrowed"]
+    return said
 
 
 def shipped_figures(figures):
@@ -2420,7 +2444,7 @@ def shipped_figures(figures):
         line("flat", got["flat"])
         line("nodes", got["nodes"], "  # the client's tree; runs had "
              "at most %s" % got["most"])
-        line("marks", got["marks"], "  # %d whole run(s)" % got["whole"])
+        line("marks", got["marks"], "  # %s" % _rate_runs(got))
         print('       },')
 
 
@@ -2438,8 +2462,8 @@ def shipped_entry(season, got):
     as source lines at the table's indent."""
     missing = [p for p in range(1, len(got["nodes"]) + 1)
                if p not in got["bosses"]]
-    note = "    # Written by docs/chaos_runs.py --ship over %d whole run(s)" \
-        % got["whole"]
+    note = "    # Written by docs/chaos_runs.py --ship over %s" \
+        % _rate_runs(got)
     if missing:
         note += ("; part%s %s never captured: the program borrows a "
                  "neighbour's" % ("s" if len(missing) > 1 else "",
@@ -2490,8 +2514,7 @@ def ship_figures(figures, text):
             tail, SHIP_TAG, season, body, r"^}", "    ")
     if new == text:
         return text, "%s: SHIPPED already says what the runs measure" % season
-    return new, "%s: SHIPPED written over %d whole run(s)" % (season,
-                                                             got["whole"])
+    return new, "%s: SHIPPED written over %s" % (season, _rate_runs(got))
 
 
 def period_of(row):
