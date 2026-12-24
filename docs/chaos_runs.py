@@ -556,22 +556,31 @@ def snapshots():
 
 
 def season_parts(raw):
-    """{season: [when each part opened, first to last]} for the season
-    live in `raw`, dated the way the Checklist dates its shop pages; {}
-    where nothing dates it."""
+    """{season: [when each part opened, first to last]} for every past
+    season the Checklist keeps the rounds of (`SUPPLY_ROUNDS`, days, no
+    run clearing between a day's start and its maintenance's end), and
+    for the season live in `raw`, dated the way the Checklist dates its
+    shop pages.
+
+    A past season has to be here: a log of it replayed is stamped by
+    the days the client opens the LIVE season's parts on, and its last
+    runs would read as a part the season never had."""
+    from views import checklist
+    past = {name: [datetime.datetime.strptime(day, "%Y-%m-%d").replace(
+                       tzinfo=datetime.UTC).timestamp() for day in days]
+            for name, days in checklist.SUPPLY_ROUNDS.items()}
     if not raw:
-        return {}
+        return past
     try:
         import schedules
         import shop_stock
-        from views import checklist
         group = shop_stock.season_group_of(
             checklist.SEASONAL_SHOP_CATEGORY)
         name, season = schedules.live(group, raw, time.time())
         starts = checklist._page_openings(raw, name, season)
     except Exception:                                         # noqa: BLE001
-        return {}
-    return {name: list(starts)} if name and starts else {}
+        return past
+    return {**past, **({name: list(starts)} if name and starts else {})}
 
 
 def short(season):

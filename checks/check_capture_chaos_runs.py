@@ -472,6 +472,7 @@ def run():
     failures.extend(_the_senectus_place(Addon))
     failures.extend(_the_map_and_route(Addon))
     failures.extend(_the_report_counts_each_mark_once())
+    failures.extend(_the_table_dates_a_past_season())
     failures.extend(_the_report_pools_and_steps())
     failures.extend(_the_report_pools_by_default())
     failures.extend(_the_table_keeps_a_replayed_row())
@@ -1444,6 +1445,30 @@ def _the_report_counts_each_mark_once():
     return out
 
 
+def _the_table_dates_a_past_season():
+    """`docs/chaos_runs.py` dates a past season's run by that season's
+    own rounds, over the part a replay stamped it with: the replay runs
+    on the live season's days. Returns complaints."""
+    import datetime
+    tool = _tool()
+
+    def part(day, stamped):
+        closed = datetime.datetime.strptime(day, "%Y-%m-%d").replace(
+            tzinfo=datetime.UTC).timestamp() + 12 * 3600
+        return tool.row_of(
+            {"closed": closed, "season": "disaster_s05", "part": stamped,
+             "floors": [0, 28], "paid": []},
+            "a log", tool.season_parts(None))["part"]
+    got = [part("2026-10-10", 1), part("2026-10-21", 2),
+           part("2026-12-01", 3), part("2026-12-10", 4)]
+    want = ["preseason", "part 1", "part 2", "part 3"]
+    if got != want:
+        return [f"season 5's runs replayed under season 6's days read as "
+                f"{got}, not {want} (`chaos_runs.season_parts`): `--ship` "
+                f"would write a part the season never had."]
+    return []
+
+
 def _the_report_pools_and_steps():
     """`docs/chaos_runs.py`'s bosses table puts every Chaos but a
     season's own on one `offseason` row while they keep one pattern, and
@@ -1636,6 +1661,18 @@ def _report_offseason_all_kept():
     _tool = loaded
 
 
+def _past_seasons_undated():
+    """Fault: chaos_runs.py dating the live season alone."""
+    global _tool
+    real = _tool
+
+    def loaded():
+        tool = real()
+        tool.season_parts = lambda raw: {}
+        return tool
+    _tool = loaded
+
+
 def _report_steps_unshifted():
     """Fault: chaos_runs.py's version steps never calling a step
     shifted, so no finer step is ever shown."""
@@ -1776,6 +1813,8 @@ FAULTS = [
      _report_effects_unknown, None, None, "the season whose Effect shapes"),
     ("the bosses table hiding an odd Chaos in the offseason row",
      _report_offseason_all_kept, None, None, "on an exception row"),
+    ("a past season dated by the live one's days", _past_seasons_undated,
+     None, None, "a part the season never had"),
     ("the version steps never shifted", _report_steps_unshifted, None, None,
      "the part step and the version step"),
     ("the rate pools never finding an odd map", _report_pools_never_odd,
