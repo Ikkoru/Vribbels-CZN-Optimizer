@@ -154,13 +154,69 @@ def _checklist(window):
     return ChecklistTab(window.core, window)
 
 
-def _ported(module, name):
-    """A tab's factory: the tab over the window's core, or alone over
-    the mockups' canned one."""
+# Each tab's class, its module imported when the tab is first built.
+#
+# **Written as plain imports, never `importlib` over a name**:
+# PyInstaller finds the exe's modules by reading the source's import
+# statements. A tab loaded by name runs from source and is missing from
+# the exe, which then dies at launch or at the tab's first showing with
+# `No module named 'ui_qt.<tab>'` (`check_exe_contents`).
+
+def _scoring_tab():
+    from .scoring_tab import ScoringTab
+    return ScoringTab
+
+
+def _heroes_tab():
+    from .heroes_tab import HeroesTab
+    return HeroesTab
+
+
+def _inventory_tab():
+    from .inventory_tab import InventoryTab
+    return InventoryTab
+
+
+def _capture_tab():
+    from .capture_tab import CaptureTab
+    return CaptureTab
+
+
+def _setup_tab():
+    from .setup_tab import SetupTab
+    return SetupTab
+
+
+def _materials_tab():
+    from .materials_tab import MaterialsTab
+    return MaterialsTab
+
+
+def _readjust_tab():
+    from .readjust_tab import ReadjustTab
+    return ReadjustTab
+
+
+def _disaster_tab():
+    from .disaster_tab import DisasterTab
+    return DisasterTab
+
+
+def _gacha_tab():
+    from .gacha_tab import GachaTab
+    return GachaTab
+
+
+def _epione_tab():
+    from .epione_tab import EpioneTab
+    return EpioneTab
+
+
+def _ported(load):
+    """A tab's factory: the tab class `load` returns, over the window's
+    core, or alone over the mockups' canned one."""
     def make(window):
-        import importlib
-        cls = getattr(importlib.import_module(f".{module}", __package__),
-                      name)
+        cls = load()
         if window is None:
             from .mockups import canned_core
             return cls(canned_core())
@@ -172,16 +228,16 @@ def _ported(module, name):
 PLACEHOLDERS = {key: _placeholder(key) for key, _title in shell.TABS}
 PLACEHOLDERS["optimizer"] = _optimizer
 PLACEHOLDERS["checklist"] = _checklist
-PLACEHOLDERS["scoring"] = _ported("scoring_tab", "ScoringTab")
-PLACEHOLDERS["heroes"] = _ported("heroes_tab", "HeroesTab")
-PLACEHOLDERS["inventory"] = _ported("inventory_tab", "InventoryTab")
-PLACEHOLDERS["capture"] = _ported("capture_tab", "CaptureTab")
-PLACEHOLDERS["setup"] = _ported("setup_tab", "SetupTab")
-PLACEHOLDERS["materials"] = _ported("materials_tab", "MaterialsTab")
-PLACEHOLDERS["readjust"] = _ported("readjust_tab", "ReadjustTab")
-PLACEHOLDERS["disaster"] = _ported("disaster_tab", "DisasterTab")
-PLACEHOLDERS["gacha"] = _ported("gacha_tab", "GachaTab")
-PLACEHOLDERS["epione"] = _ported("epione_tab", "EpioneTab")
+PLACEHOLDERS["scoring"] = _ported(_scoring_tab)
+PLACEHOLDERS["heroes"] = _ported(_heroes_tab)
+PLACEHOLDERS["inventory"] = _ported(_inventory_tab)
+PLACEHOLDERS["capture"] = _ported(_capture_tab)
+PLACEHOLDERS["setup"] = _ported(_setup_tab)
+PLACEHOLDERS["materials"] = _ported(_materials_tab)
+PLACEHOLDERS["readjust"] = _ported(_readjust_tab)
+PLACEHOLDERS["disaster"] = _ported(_disaster_tab)
+PLACEHOLDERS["gacha"] = _ported(_gacha_tab)
+PLACEHOLDERS["epione"] = _ported(_epione_tab)
 
 
 class TabSlot:

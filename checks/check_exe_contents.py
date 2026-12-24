@@ -5,13 +5,16 @@ on `build_tools/vribbels.spec`, which reads `exe_contents`. Each link
 fails late: a spec that hard-codes a list of its own builds an exe the
 checks reading `exe_contents` no longer describe; a `DROP` entry that
 matches nothing lets a renamed file back into the exe unnoticed; a spec
-that git ignores leaves a fresh clone with nothing to build.
+that git ignores leaves a fresh clone with nothing to build; a module
+imported by a name worked out at run time is one PyInstaller cannot see,
+so the program runs from source and its exe dies on the import.
 
 Held by executing the spec with stand-ins for PyInstaller's
 `Analysis`, `PYZ` and `EXE`, which record what they are given, so no
 build runs.
 """
 
+import ast
 import subprocess
 import sys
 
@@ -187,6 +190,44 @@ def _sources_exist(exe_contents):
             if not (SOURCE_ROOT / src).exists()]
 
 
+# Where the exe's own modules live: everything under Vribbels/ but the
+# folders of scripts, data and the user's files.
+NOT_SHIPPED = ("build_tools", "build_tcl", "default_settings", "settings",
+               "snapshots", "client_archive", "cache", "dist", "build")
+
+
+def _shipped_sources():
+    for path in sorted(SOURCE_ROOT.rglob("*.py")):
+        if path.relative_to(SOURCE_ROOT).parts[0] not in NOT_SHIPPED:
+            yield (path.relative_to(SOURCE_ROOT).as_posix(),
+                   path.read_text(encoding="utf-8"))
+
+
+def _imports_are_seen(exe_contents):
+    """No module is imported by a computed name, or by a literal one
+    neither exe's hidden imports hold."""
+    out = []
+    hidden = set(exe_contents.HIDDEN_IMPORTS) | set(
+        exe_contents.QT_HIDDEN_IMPORTS)
+    for name, text in _shipped_sources():
+        for node in ast.walk(ast.parse(text)):
+            if not isinstance(node, ast.Call):
+                continue
+            called = getattr(node.func, "attr",
+                             getattr(node.func, "id", None))
+            if called not in ("import_module", "__import__"):
+                continue
+            first = node.args[0] if node.args else None
+            if isinstance(first, ast.Constant) and first.value in hidden:
+                continue
+            out.append(f"{name}:{node.lineno} imports a module through "
+                       f"{called}, which PyInstaller does not see: the exe "
+                       f"lacks the module and dies on the import. Write a "
+                       f"plain import, inside the function if it should "
+                       f"wait.")
+    return out
+
+
 def _launcher():
     out = []
     text = BAT.read_text(encoding="ascii", errors="replace")
@@ -217,10 +258,27 @@ def run():
     return (_spec_uses_contents(exe_contents, "tk")
             + _spec_uses_contents(exe_contents, "qt")
             + _toolkits_apart(exe_contents) + _drops(exe_contents)
-            + _sources_exist(exe_contents) + _launcher())
+            + _sources_exist(exe_contents) + _imports_are_seen(exe_contents)
+            + _launcher())
+
+
+def _a_tab_by_name():
+    """Fault: a source file that loads a tab through `importlib`."""
+    global _shipped_sources
+    real = _shipped_sources
+
+    def sources():
+        yield from real()
+        yield ("ui_qt/by_name.py",
+               "import importlib\n"
+               "def make(tab):\n"
+               "    return importlib.import_module(f'.{tab}', 'ui_qt')\n")
+    _shipped_sources = sources
 
 
 FAULTS = [
+    ("a tab loaded by its name", _a_tab_by_name, None, None,
+     "which PyInstaller does not see"),
     ("a pattern that matched nothing not reported",
      "build_tools.exe_contents:drop",
      "unmatched = [p for p in patterns if p not in used]",
