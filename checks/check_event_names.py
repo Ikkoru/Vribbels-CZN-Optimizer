@@ -326,6 +326,27 @@ def _totals(gc):
             f"retired one under the same schedule, and an event with "
             f"nothing to count is left out."]
     out = []
+    goals = gc.event_goals(_FakeClient({
+        gc.EVENT_TABLE: [_event("event_%d" % n, "t",
+                                link_event_schedule_id="event_goal_%d" % n)
+                         for n in range(1, 6)],
+        gc.MISSION_TABLE: [
+            {"id": "one", "link_event_id": "event_1", "count": "12"},
+            {"id": "ladder", "link_event_id": "event_2", "count": "2100"},
+            {"id": "two_1", "link_event_id": "event_3", "count": "5"},
+            {"id": "two_2", "link_event_id": "event_3", "count": "5"},
+            {"id": "once", "link_event_id": "event_4", "count": "1"},
+            {"id": "final", "link_event_id": "event_5", "count": "9"}],
+        gc.STEP_TABLE: [{"link_event_mission_id": "ladder"}] * 21,
+        gc.DEFINE_TABLE: [{"id": "d", "link_event_id": "event_5",
+                           "special_reward_link_item_id": "3000001"}]}, {}))
+    if goals != {"event_goal_1": 12}:
+        out.append(
+            f"the events of one mission read {goals}, not the one of "
+            f"twelve. A step track's count is its ladder's, several "
+            f"missions are counted by their rewards, a count of 1 says "
+            f"nothing more than the reward, and a final reward is one more "
+            f"than the mission (`event_goals`).")
     events = gc.payment_events(client)
     tiers = [["payment_reward_01_01", 300], ["payment_reward_01_02", 1000],
              ["payment_reward_01_03", 2000]]
@@ -511,6 +532,7 @@ def _shipped_kept(gc):
     for table, known in (("STORY_STARS", gc.known_story_stars),
                          ("DISPATCHES", gc.known_dispatches),
                          ("PAYMENT_EVENTS", gc.known_payment_events),
+                         ("EVENT_GOALS", gc.known_event_goals),
                          ("TRAUMA_CODES", gc.known_trauma_codes),
                          ("FREE_GACHAS", gc.known_free_gachas),
                          ("LOGIN_REWARDS", gc.known_login_rewards),
@@ -1102,7 +1124,11 @@ FAULTS = [
      "for key, (family, _define) in feature_events(client).items():",
      "for key, (family, _define) in {}.items():",
      "run inside another's screen is named"),
-    ("a feature's missions left with the host", "game_client:event_totals",
+    ("a step track read as one goal", "game_client:event_goals",
+     'and rows[0].get("id") not in laddered', "", "events of one mission"),
+    ("several missions read as one goal", "game_client:event_goals",
+     "len(rows) == 1 and", "", "events of one mission"),
+    ("a feature's missions left with the host", "game_client:_event_missions",
      "        if owner:\n", "        if False:\n", "the host's count gives"),
     ("an earlier build's read never the fallback", "game_client:fallback",
      "held = json.loads((Path(settings_dir) / CACHE_FILE).read_text(",

@@ -11,7 +11,7 @@ ASCII throughout: a name's other characters are written as escapes.
 """
 
 
-BUILD = 229
+BUILD = 230
 
 # {schedule id: English name}. See game_client.event_names.
 EVENT_NAMES = {
@@ -528,6 +528,14 @@ EVENT_TOTALS = {
     'schedule_trc_1062': (6, 1, 0),
     'schedule_trc_30048': (6, 1, 0),
     'schedule_trc_30134': (6, 1, 0),
+}
+
+# {schedule id: count}, an event of one mission. See game_client.event_goals.
+EVENT_GOALS = {
+    'event_chaos_assault_season_1': 12,
+    'event_chaos_assault_support_1': 2,
+    'event_chaos_inspection_1': 2,
+    'event_chaos_inspection_2': 2,
 }
 
 # {trial id: (slot ids)}. See game_client.trial_slots.

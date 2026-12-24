@@ -269,6 +269,16 @@ Overturned, `_client_steps` and `_step_progress` would take `version` as the ste
 
 `_step_records` finds them: a record paired to the event with `reward_step` above 0. A track the client holds reads the steps claimed against the client's ladder, `7/21`, plus a final reward where the client lists one (`_client_steps`). One it does not hold reads the record alone (`_step_progress`): the steps over themselves with `+?`, `~7/21` where two of its family's instalments in the client agree, green on the flag. **Before the first step is claimed there is no record**: a track the client holds reads `0/21`, and one it does not reads its lone row, `0/1+?`, which is true: at least one reward, none taken.
 
+### Events of one mission
+
+**An event can be a single mission done so many times**, with one reward and no ladder: `event_chaos_assault_season_1`, the Sortie cleared 12 times. Counted by its rewards it would read `0/1` until the end, so it reads the mission's own `score` against the client's `count`, `5/12`, as the game's screen does (`game_client.event_goals`, `_goal_progress`). It stays red at `12/12` until the reward is claimed (`complete_time`), and then goes green.
+
+### Before the first row
+
+**The game issues a mission row only once something counts toward it**, so an event untouched since it opened has no row at all. One the client holds reads 0 of its total then, `0/12`, or 0 of its ladder; one it does not hold shows its deadline alone. A snapshot with no mission table reads nothing, and neither does a payment event with no claims table, whose tiers are not missions.
+
+**The risk is an event whose rows never pair**: it would sit at 0 for its whole run. After a patch, `docs/events_replay.py` shows one, an event at 0 in every login while the account played it; its rows need a route in `_event_rows`.
+
 ### Story chapters
 
 **A story-chapter event has nothing to claim.** Escape from Judgment, `event_disaster_s05_c0`, is the fifth Galactic Disaster's prologue: a chapter of the story map, seven story episodes, each paying its reward as it is cleared. No mission row, no completion record, no claim, so every reader above finds nothing and the row showed its deadline alone. The game's event screen shows a **Progress** percentage instead, and that is the chapter's episodes cleared.

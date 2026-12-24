@@ -264,7 +264,7 @@ SEASON_ESTIMATE = {
             30000,                                  # Annihilation Reward
             12000,                                  # Seasonal Chaos first clear
             8000,                                   # Workshop missions and levels
-            32000,                                  # Story: 1 of 4 parts on build 229, the rest as theirs
+            32000,                                  # Story: 1 of 4 parts on build 230, the rest as theirs
             # client-season block end disaster_s06
         ),
     },
@@ -2401,12 +2401,28 @@ def _event_progress(raw, name):
     `FINAL_WAITING`. See `_final_reward`.
 
     A step-track event is read off its record instead: see
-    `_step_progress`.
+    `_step_progress`. An event of one mission done so many times reads
+    the times: see `_goal_progress`.
+
+    **An event with no row yet reads 0 of the client's total**: the game
+    issues a row once something counts toward it. An event the client
+    does not hold, or a snapshot with no mission table, reads nothing;
+    so does a payment event whose claims the snapshot lacks, which
+    counts no missions (`_payment_progress`).
     """
     rows = _event_mission_rows(raw, name)
-    if not rows:
-        return []
     client = _client_total(raw, name)
+    if not rows:
+        if (client is None or name in game_client.known_payment_events()
+                or not isinstance((raw or {}).get(PASS_MISSION_FIELD),
+                                  dict)):
+            return []
+        if not client[2] and _event_finished(raw, name):
+            whole = client[0] + client[1]
+            return [("%d/%d" % (whole, whole), DONE)]
+    goal = ((raw or {}).get(EVENT_GOALS_FIELD) or {}).get(name)
+    if goal and len(rows) <= 1:
+        return _goal_progress(rows, goal)
     steps = _step_records(raw, name)
     if client is not None and client[2]:
         return _client_steps(steps, client)
@@ -2422,7 +2438,7 @@ def _event_progress(raw, name):
             return FINAL_WAITING
         return usual
 
-    if claimed >= len(rows) and _event_finished(raw, name):
+    if rows and claimed >= len(rows) and _event_finished(raw, name):
         return [("%d/%d" % (claimed + taken, len(rows) + final), DONE)]
     # **The client's total**, unless the rows in hand already outnumber
     # it: then the rows were paired wrongly or the event grew since the
@@ -2485,6 +2501,21 @@ def _event_progress(raw, name):
     # as those in hand: `_4` held beside `_2` is a `_3` not issued yet.
     return [("%d/%d%s" % (claimed + taken, known + final, UNKNOWN_MORE),
              _state(known, FLOOR))]
+
+
+def _goal_progress(rows, goal):
+    """[(words, state)] for an event of one mission done `goal` times
+    (`game_client.event_goals`): the times done, as the game's own
+    screen counts them, and 0 before its row is issued.
+
+    Red at the goal too, until the reward is claimed; a claimed row is
+    the whole goal, whatever its score."""
+    row = rows[0] if rows else {}
+    if row.get("complete_time"):
+        return [("%d/%d" % (goal, goal), DONE)]
+    score = row.get("score")
+    done = min(score, goal) if _is_count(score) else 0
+    return [("%d/%d" % (done, goal), TODO)]
 
 
 def _step_progress(raw, name, steps):
@@ -2584,27 +2615,30 @@ def family_final(name, known):
                and _stem(key) == family)
 
 
-def event_totals_onto(raw, now, known=None, stories=None):
+def event_totals_onto(raw, now, known=None, stories=None, goals=None):
     """Put what the game client says each live event holds onto `raw`.
 
     `EVENT_CLIENT_FIELD` for every live event the client holds, by its
     id or by the id the game also gives it; `EVENT_TOTALS_FIELD` for
     one it does not, its family's agreed total; `EVENT_FINALS_FIELD`
     for the ones paying a final reward, by the same two routes;
-    `EVENT_STORY_FIELD` for the story-chapter events, their episodes.
-    The readers take all four off `raw`.
+    `EVENT_STORY_FIELD` for the story-chapter events, their episodes;
+    `EVENT_GOALS_FIELD` for the events of one mission, its count.
+    The readers take all five off `raw`.
 
-    `known` defaults to `game_client.known_event_totals()` and
-    `stories` to `game_client.known_story_chapters()`: this machine's
-    client over the copy the program ships.
+    `known` defaults to `game_client.known_event_totals()`, `stories`
+    to `game_client.known_story_chapters()` and `goals` to
+    `game_client.known_event_goals()`: this machine's client over the
+    copy the program ships.
     """
     if not isinstance(raw, dict):
         return
     known = game_client.known_event_totals() if known is None else known
     stories = (game_client.known_story_chapters() if stories is None
                else stories)
-    by_key = _known_by_key(known)
-    client, totals, finals, chapters = {}, {}, set(), {}
+    goals = game_client.known_event_goals() if goals is None else goals
+    by_key, goals_by_key = _known_by_key(known), _known_by_key(goals)
+    client, totals, finals, chapters, counts = {}, {}, set(), {}, {}
     for group in EVENT_GROUPS:
         for name, _window in schedules.all_live(group, raw, now):
             if stories.get(name):
@@ -2614,6 +2648,12 @@ def event_totals_onto(raw, now, known=None, stories=None):
                 client[name] = tuple(held)
                 if held[1]:
                     finals.add(name)
+                # Only where the total is one plain reward: two events
+                # can share a key (`_names_season`), one of them a
+                # ladder.
+                goal = goals.get(name) or goals_by_key.get(_event_key(name))
+                if goal and client[name] == (1, 0, 0):
+                    counts[name] = goal
                 continue
             total = family_total(name, known)
             if total is not None:
@@ -2624,6 +2664,7 @@ def event_totals_onto(raw, now, known=None, stories=None):
     raw[EVENT_TOTALS_FIELD] = totals
     raw[EVENT_FINALS_FIELD] = frozenset(finals)
     raw[EVENT_STORY_FIELD] = chapters
+    raw[EVENT_GOALS_FIELD] = counts
 
 
 def _grid_total(rows):
@@ -2990,6 +3031,11 @@ EVENT_FINALS_FIELD = "_checklist_event_finals"
 # episodes, from the game client (`game_client.story_chapters`). Same
 # arrangement.
 EVENT_STORY_FIELD = "_checklist_event_story"
+
+# Where `event_totals_onto` leaves the live events that are one mission
+# done so many times, as {event id: times} (`game_client.event_goals`).
+# Same arrangement.
+EVENT_GOALS_FIELD = "_checklist_event_goals"
 
 # The story-map episodes the account has cleared, a list the capture
 # keeps (`capture/addon.py`, `EPISODES_FIELD`). A story-chapter event

@@ -135,6 +135,13 @@ def shipped_source(client, partners=None):
     lines += [f"    {key!a}: ({rewards}, {final}, {steps}),"
               for key, (rewards, final, steps) in sorted(totals.items())]
     lines += ["}", "",
+              "# {schedule id: count}, an event of one mission. See "
+              "game_client.event_goals.",
+              "EVENT_GOALS = {"]
+    lines += [f"    {key!a}: {count},"
+              for key, count in sorted(game_client.event_goals(
+                  client).items())]
+    lines += ["}", "",
               "# {trial id: (slot ids)}. See game_client.trial_slots.",
               "TRIAL_SLOTS = {"]
     lines += [f"    {key!a}: {tuple(slots)!a},"

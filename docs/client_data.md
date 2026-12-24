@@ -17,6 +17,7 @@ What changes every patch and the server never sends. A row marked *below* has mo
 | ---- | ---------------------- | -------- |
 | each event's name | `event_names` | the Checklist's Events |
 | how many rewards each event holds, and whether it pays a final reward: a countdown's days, a payment event's tiers, a Trauma Code's rewards among them | `event_totals` | the same rows |
+| the count of an event that is one mission done so many times | `event_goals` | its row, `5/12` |
 | every slot each Combatant Trial offers, which is its total | `trial_slots` | its row |
 | each payment event's tiers, the tokens each takes, and the token | `payment_events` | the Exchange's row |
 | a Trauma Code's event and code, and the schedule each battle opens behind | `trauma_codes` | the ids the wire files its claims under, where not the schedule's |

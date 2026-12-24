@@ -16,9 +16,11 @@ This fork was branched from [Vorbroker/Vribbels-CZN-Optimizer](https://github.co
 ### Changed
 
 - Checklist: the season estimate uses the first season 6 Chaos runs captured.
+- Chizuru's Gear Score preset assumes 4 pieces of Orb of Inhibition: Critical Chance counts for a little more, and Critical Damage for less.
 
 ### Fixed
 
+- Checklist: an event shows its count before you start on it. Sortie: Beyond the Singularity counts its 12 clears.
 - Combatants tab (new UI): Snowflake of OFM's description was cut off on its Memory Fragments.
 
 ## [2.7.1-beta] - Season 6, New UI (Beta)

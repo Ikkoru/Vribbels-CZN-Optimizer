@@ -19,6 +19,10 @@ Every one of these misreads as a plausible number rather than an error:
   padded to three a banner a finished trial stays red;
 * a **countdown check-in** and a **payment event** keep their claims in
   tables no mission reader looks at, and read nothing without their own;
+* an event's **first mission row** comes only once something counts, and
+  until then an event the client holds must read 0 of its total;
+* an event of **one mission done N times** is one reward, and counted
+  as rewards says 0/1 for the event's whole run;
 * a row with **nothing read** but its deadline has no way to be done
   unless it is asked.
 
@@ -54,11 +58,11 @@ def _raw(missions=(), records=(), schedules=None):
     return raw
 
 
-def _onto(ct, raw, known=None):
+def _onto(ct, raw, known=None, goals=None):
     """`raw` with the client's totals put on it, as a refresh does.
-    `known` is {event id: (rewards, final, steps)}; none where not
-    given, never the machine's own client."""
-    ct.event_totals_onto(raw, NOW, known or {}, {})
+    `known` is {event id: (rewards, final, steps)} and `goals` {event
+    id: count}; none where not given, never the machine's own client."""
+    ct.event_totals_onto(raw, NOW, known or {}, {}, goals or {})
     return raw
 
 
@@ -422,6 +426,87 @@ def _step_tracks(ct):
                  "version": 0, ct.EVENT_DONE_FLAG: ct.EVENT_DONE_VALUE}])
     if ct._step_records(raw, "event_bartender_01"):
         out.append("a final reward's (0, 0, 1) record read as a step track.")
+    return out
+
+
+def _no_row_yet(ct):
+    """An event the client holds reads 0 of its total before the game
+    issues its first row, and one it does not reads nothing."""
+    import game_client as gc
+    out = []
+    live = {"start_time": NOW - DAY, "end_time": NOW + 10 * DAY}
+    name = "event_schedule_probe_2"
+
+    def event(known, raw=None, records=()):
+        raw = _raw(records=records) if raw is None else raw
+        raw["event_schedules"] = {"EVENT_SCHEDULE": {name: live}}
+        return ct._event_missions(_onto(ct, raw, known), name, live, NOW)
+
+    for known, want, why in (
+            ({name: (6, 1, 0)}, [("0/7", ct.TODO)],
+             "six rewards and a final one"),
+            ({name: (21, 0, 1)}, [("0/21", ct.TODO)], "a step track"),
+            ({}, [], "an event the client does not hold")):
+        got = event(known)
+        if got != want:
+            out.append(f"{why}, no row issued yet, reads {got!r}, not "
+                       f"{want!r}: the game issues a row once something "
+                       f"counts toward it.")
+    got = event({name: (6, 1, 0)}, raw={})
+    if got != []:
+        out.append(f"a snapshot with no mission table reads {got!r}: a "
+                   f"missing table is not nothing done.")
+    got = event({name: (6, 1, 0)}, records=[{
+        "res_id": "event_probe_2", "reward_step": 0, "version": 0,
+        ct.EVENT_DONE_FLAG: ct.EVENT_DONE_VALUE}])
+    if got != [("7/7", ct.DONE)]:
+        out.append(f"an event the game calls finished, its rows gone, "
+                   f"reads {got!r}, not 7/7 done.")
+    gc.use({"payment_events": {name: {
+        "define": "payment_define_99", "item": 1, "tiers": [["t_1", 1]]}}})
+    try:
+        got = event({name: (1, 0, 0)})
+    finally:
+        gc.use(None)
+    if got != []:
+        out.append(f"a payment event whose claims the snapshot lacks reads "
+                   f"{got!r}: its tiers are not missions, and 0 of them is "
+                   f"a claim nothing made.")
+    return out
+
+
+def _one_mission_goals(ct):
+    """An event of one mission done N times reads the times, as the
+    game's screen does, and is done only once its reward is claimed."""
+    out = []
+    live = {"start_time": NOW - DAY, "end_time": NOW + 10 * DAY}
+    name, older = "event_chaos_assault_season_1", "event_chaos_assault_1"
+    known = {name: (1, 0, 0), older: (3, 0, 1)}
+
+    def event(score=None, claimed=False, asked=name):
+        rows = []
+        if score is not None:
+            rows = [dict(_mission(name, issued=NOW - 9, claimed=claimed),
+                         score=score)]
+        raw = _onto(ct, _raw(rows, schedules={
+            "EVENT_SCHEDULE": {name: live, older: live}}), known, {name: 12})
+        return ct._event_missions(raw, asked, live, NOW)
+
+    for score, claimed, want, why in (
+            (None, False, ("0/12", ct.TODO), "no row issued yet"),
+            (5, False, ("5/12", ct.TODO), "five of twelve done"),
+            (12, False, ("12/12", ct.TODO), "the reward waiting"),
+            (15, False, ("12/12", ct.TODO), "a score past the goal"),
+            (12, True, ("12/12", ct.DONE), "the reward claimed")):
+        got = event(score, claimed)
+        if got != [want]:
+            out.append(f"a mission done twelve times, {why}, reads {got!r}, "
+                       f"not {[want]!r}. See `_goal_progress`.")
+    # The two share a normalised key (`_names_season`).
+    got = event(asked=older)
+    if got != [("0/3", ct.TODO)]:
+        out.append(f"the older Sortie event reads {got!r}, not 0/3: the "
+                   f"newer one's goal is not its own.")
     return out
 
 
@@ -977,6 +1062,7 @@ def run():
     for probe in (_node_lists, _earlier_instalments, _season_namesakes,
                   _client_totals,
                   _one_instalment_votes_once, _final_rewards, _step_tracks,
+                  _no_row_yet, _one_mission_goals,
                   _numbering, _family_corroborates, _split_trials,
                   _countdown, _payment_events, _payment_stalls,
                   _done_for_the_day_order,
@@ -988,6 +1074,30 @@ def run():
 
 # What this check must catch, for `checks/faults.py`.
 FAULTS = [
+    ("nothing read before the first row", "views.checklist:_event_progress",
+     "        if (client is None or name in",
+     "        if (True or name in", "no row issued yet, reads"),
+    ("a missing mission table read as nothing done",
+     "views.checklist:_event_progress",
+     "                or not isinstance((raw or {}).get(PASS_MISSION_FIELD),\n"
+     "                                  dict)", "",
+     "missing table is not nothing done"),
+    ("a payment event's tiers read as missions",
+     "views.checklist:_event_progress",
+     "name in game_client.known_payment_events()", "False",
+     "its tiers are not missions"),
+    ("a finished event with no rows at 0", "views.checklist:_event_progress",
+     "if not client[2] and _event_finished(raw, name):", "if False:",
+     "calls finished, its rows gone"),
+    ("a goal counted as one reward", "views.checklist:_event_progress",
+     "if goal and len(rows) <= 1:", "if False:", "done twelve times"),
+    ("a goal reached taken for claimed", "views.checklist:_goal_progress",
+     "    return [(\"%d/%d\" % (done, goal), TODO)]",
+     "    return [(\"%d/%d\" % (done, goal), _done(done >= goal))]",
+     "the reward waiting, reads"),
+    ("a namesake's goal taken", "views.checklist:event_totals_onto",
+     "if goal and client[name] == (1, 0, 0):", "if goal:",
+     "the newer one's goal is not its own"),
     ("a namesake's rows taken", "views.checklist:_names_season",
      "return SEASON_WORD not in str(event).split(\"_\") \\\n"
      "        or SEASON_WORD in str(res_id).split(\"_\")",

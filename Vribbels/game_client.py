@@ -77,7 +77,7 @@ GAMERES = Path("bin") / "appdata" / "cznlive" / "gameres"
 # reader that changes what it reads raises this: every install then
 # reads its client again once, rather than at the next patch.
 CACHE_FILE = "game_client.json"
-CACHE_FORMAT = 39
+CACHE_FORMAT = 40
 
 # The manifest layout this reads. A different version is a different
 # layout until shown otherwise.
@@ -875,48 +875,12 @@ def event_totals(client):
     alone, those being the rewards the wire records claims for: the
     summer event's puzzles and stories are not in its 20.
     """
-    defines = {row.get("id"): row for row in client.rows(DEFINE_TABLE)}
-    # A feature's event's missions, taken out of the host's.
-    featured = {}
-    for schedule, (_family, define) in feature_events(client).items():
-        key = (defines.get(define) or {}).get("link_event_mission_set_key")
-        if key not in NO_LINK + (None,):
-            featured[schedule] = (key + "_", define)
-    missions = collections.defaultdict(list)
-    owned = collections.defaultdict(list)
-    for row in client.rows(MISSION_TABLE):
-        mission = row.get("id") or ""
-        owner = next((schedule for schedule, (prefix, _d)
-                      in featured.items() if mission.startswith(prefix)),
-                     None)
-        if owner:
-            owned[owner].append(mission)
-        else:
-            missions[row.get("link_event_id")].append(mission)
     steps = collections.Counter(row.get("link_event_mission_id")
                                 for row in client.rows(STEP_TABLE))
-    finals = {row.get("link_event_id") for row in client.rows(DEFINE_TABLE)
-              if row.get("special_reward_link_item_id") not in NO_REWARD}
     out = {}
-    for schedule, ids in owned.items():
-        ladder = sum(steps.get(mission, 0) for mission in ids)
-        final = (defines[featured[schedule][1]].get(
-            "special_reward_link_item_id") not in NO_REWARD)
-        out[schedule] = [ladder or len(ids), int(final), int(bool(ladder))]
-    events = sorted(client.rows(EVENT_TABLE),
-                    key=lambda row: row.get(EVENT_DELETED[0])
-                    == EVENT_DELETED[1])
-    for row in events:
-        ids = missions.get(row.get("id")) or []
-        if not ids:
-            continue
-        ladder = sum(steps.get(mission, 0) for mission in ids)
-        entry = [ladder or len(ids), int(row.get("id") in finals),
-                 int(bool(ladder))]
-        for column in SCHEDULE_JOINS:
-            key = row.get(column)
-            if key and key not in NO_REWARD:
-                out.setdefault(key, entry)
+    for schedule, (rows, final) in _event_missions(client).items():
+        ladder = sum(steps.get(row.get("id"), 0) for row in rows)
+        out[schedule] = [ladder or len(rows), int(final), int(bool(ladder))]
     days = collections.Counter(row.get("id", "").rsplit("_", 1)[0]
                                for row in client.rows(CHECK_IN_DAYS))
     for row in client.rows(CHECK_IN_DEFINES):
@@ -936,6 +900,66 @@ def event_totals(client):
             out.setdefault(row["link_trauma_code_schedule_id"], [
                 len(held), int(row.get("style_link_item_id") not in NO_LINK),
                 0])
+    return out
+
+
+def event_goals(client):
+    """{schedule id: count} for every event that is ONE mission done
+    `count` times for one reward, with no ladder of steps on it: the
+    Sortie cleared twelve times.
+
+    Its total in `event_totals` is that one reward, which says nothing
+    of how far along it is; the game's own screen shows the mission's
+    score against this count."""
+    laddered = {row.get("link_event_mission_id")
+                for row in client.rows(STEP_TABLE)}
+    out = {}
+    for schedule, (rows, final) in _event_missions(client).items():
+        count = _figure(rows[0].get("count"))
+        if (len(rows) == 1 and not final and isinstance(count, int)
+                and count > 1 and rows[0].get("id") not in laddered):
+            out[schedule] = count
+    return out
+
+
+def _event_missions(client):
+    """{schedule id: (its mission rows, whether a final reward follows
+    them)} for every event with missions."""
+    defines = {row.get("id"): row for row in client.rows(DEFINE_TABLE)}
+    # A feature's event's missions, taken out of the host's.
+    featured = {}
+    for schedule, (_family, define) in feature_events(client).items():
+        key = (defines.get(define) or {}).get("link_event_mission_set_key")
+        if key not in NO_LINK + (None,):
+            featured[schedule] = (key + "_", define)
+    missions = collections.defaultdict(list)
+    owned = collections.defaultdict(list)
+    for row in client.rows(MISSION_TABLE):
+        mission = row.get("id") or ""
+        owner = next((schedule for schedule, (prefix, _d)
+                      in featured.items() if mission.startswith(prefix)),
+                     None)
+        if owner:
+            owned[owner].append(row)
+        else:
+            missions[row.get("link_event_id")].append(row)
+    finals = {row.get("link_event_id") for row in client.rows(DEFINE_TABLE)
+              if row.get("special_reward_link_item_id") not in NO_REWARD}
+    out = {}
+    for schedule, rows in owned.items():
+        out[schedule] = (rows, defines[featured[schedule][1]].get(
+            "special_reward_link_item_id") not in NO_REWARD)
+    events = sorted(client.rows(EVENT_TABLE),
+                    key=lambda row: row.get(EVENT_DELETED[0])
+                    == EVENT_DELETED[1])
+    for row in events:
+        rows = missions.get(row.get("id"))
+        if not rows:
+            continue
+        for column in SCHEDULE_JOINS:
+            key = row.get(column)
+            if key and key not in NO_REWARD:
+                out.setdefault(key, (rows, row.get("id") in finals))
     return out
 
 
@@ -3064,6 +3088,7 @@ def read_facts(install):
         "build": client.archive.build,
         "event_names": event_names(client),
         "event_totals": event_totals(client),
+        "event_goals": event_goals(client),
         "trial_slots": trial_slots(client),
         "payment_events": payment_events(client),
         "trauma_codes": trauma_codes(client),
@@ -3283,6 +3308,16 @@ def known_event_totals():
                 and all(isinstance(n, int) and n >= 0 for n in value)):
             out[key] = tuple(value)
     return out
+
+
+def known_event_goals():
+    """{schedule id: count}: the shipped table, with what this machine's
+    client says over it. See `event_goals`."""
+    from game_data import from_client
+    own = (_facts or {}).get("event_goals") or {}
+    return {**getattr(from_client, "EVENT_GOALS", {}),
+            **{key: count for key, count in own.items()
+               if isinstance(count, int) and count > 1}}
 
 
 def known_limits():
